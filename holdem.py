@@ -27,21 +27,6 @@ def PickRandomCards(number):
     return SortCardsByRank(list(cards))
 
 
-def Action(options):
-    while True:
-        print("Action:")
-        for idx, element in enumerate(options):
-            print("{}) {}".format(idx + 1, element))
-        i = input("Enter number: ")
-        try:
-            if 0 < int(i) <= len(options):
-                return options[int(i) - 1]
-            else:
-                continue
-        except:
-            continue
-
-
 class Player(object):
     @property
     def stack(self):
@@ -279,6 +264,7 @@ class Pot(object):
                     hand.pots.append(Pot())
                 hand.pots[next_index].Add(bet.value, player)
 
+
 class Hand(object):
     def __init__(self, debug=False):
         self.init = False
@@ -411,7 +397,6 @@ class Hand(object):
                     )
                     and idx == len(self.players) - 1
                 )
-                #
             ):
                 return True
         return False
@@ -482,21 +467,16 @@ class Hand(object):
                         end = True
                         break
                     continue
-                os.system("cls")
-                PrintHistory(self.history)
-                PrintPlayers(self)
-                PrintPots(self)
-                print("\n%s (You) %s\n" % (p.name, p.position))
-                # print("Your Cards:", PrintCards(p.cards), "Your Hand:", p.hand['hand'], PrintCards(p.hand['cards']), "Strength:", p.hand['strength'])
-                if hand.comcards:
-                    print("Board Cards:", PrintCardsAsString(hand.comcards))
-                print("\n")
-                # Debug everybody all-in
-                # bet = getattr(p, 'AllIn')(minbet=self.minbet)
+                os.system("cls" if os.name == "nt" else "clear")
+                PrintTableState(self, p)
+                PrintRecentHistory(self.history)
+
                 player_options = p.GenOptions()
-                # Let's give the player some info to decide
-                p.info = []
-                p.info.append("Your stack: $%s" % p.stack.value)
+                pos = (p.position or "").strip()
+                print(f"\n{YELLOW}--- Your Turn: {p.name} ({pos}) ---{RESET}")
+                print(f"  Cards: {FormatCards(p.cards)}  ({p.hand['hand']})")
+
+                status_parts = [f"Stack: {GREEN}${p.stack.value}{RESET}"]
                 if "Call" in player_options:
                     to_call = (
                         (self.minbet - p.curbet)
@@ -509,27 +489,14 @@ class Hand(object):
                         if total_pots_value < p.stack.value
                         else p.stack.value
                     )
-                    p.info.append("To Call: $%s" % to_call)
-                    p.info.append(
-                        "Pot Odds: %s or %s"
-                        % (
-                            round((to_call / stand_to_win), 2),
-                            OddsToFraction((to_call / stand_to_win)),
+                    status_parts.append(f"To Call: {YELLOW}${to_call}{RESET}")
+                    if stand_to_win > 0:
+                        odds = to_call / stand_to_win
+                        status_parts.append(
+                            f"Pot Odds: {round(odds, 2)} ({OddsToFraction(odds)})"
                         )
-                    )
-                p.info.append(
-                    " ".join(
-                        [
-                            "Your Cards:",
-                            " ".join(PrintCards(p.cards)),
-                            "Your Hand:",
-                            p.hand["hand"],
-                        ]
-                    )
-                )
-                # Have to think minraise over
-                # if "Raise" in player_options: p.info.append("Min Raise: $%s", % )
-                PrintInfo(p.info)
+                print("  " + "  |  ".join(status_parts))
+
                 bet = getattr(p, Action(player_options))(minbet=self.minbet)
                 if not p.curbet == "Fold":
                     self.curbet = bet
@@ -562,27 +529,10 @@ class Hand(object):
                 break
 
     def ShowDown(self):
-        print("SHOWDOWN\n\n")
-        for p in self.players:
-            print(
-                p.name,
-                "CARDS",
-                PrintCards(p.cards),
-                "HAND",
-                p.hand["hand"],
-                PrintCards(p.hand["cards"]),
-                p.hand["strength"],
-            )
-        print("BOARD", PrintCardsAsString(self.comcards))
-        # Let's find if there are any ties
-        # print(Counter([hand['strength'] for hand in [p.hand for p in self.players]]))
-        # PrintPlayers(self)
-        # PrintPotsDebug(self)
         active_players = ActivePlayers(self.players)
         ranked_unique_hands = sorted(
             list(set(p.hand["strength"] for p in active_players)), reverse=True
         )
-        # PrintPotsDebug(self)
         for hand in ranked_unique_hands:
             hand_value = 0
             players_with_hand = ActivePlayersWithHand(self.players, hand)
@@ -591,19 +541,14 @@ class Hand(object):
                 hand_players_in_pot = GetPlayersInPot(players_with_hand, pot)
                 # We take our share, once taken we need decrease the share divisor
                 share = len(hand_players_in_pot)
-                # print(hand, self.pots.index(pot), [p.name for p in hand_players_in_pot])
                 # If we are iterating, we are in the pot!
                 for player in hand_players_in_pot:
                     # We get the value of the pot divided by the number of the hand_players in pot
-                    # print(player.name, "starting stack", player.starting_stack)
                     value_taken = TakeValueFromPot(pot, share)
-                    # print(player.name, self.pots.index(pot), value_taken)
-                    # print("taken", value_taken, "from pot", self.pots.index(pot))
                     player.stack.value += value_taken
                     player.hand_winnings += value_taken
                     hand_value += value_taken
                     share -= 1
-                    # print(player.name, "new stack", player.stack.value)
             # Nothing more to take, we are done
             self.winning_hands += [
                 GetHandCards(GetHandWithStrength(hand, active_players)),
@@ -615,6 +560,11 @@ class Hand(object):
             # Nothing more to take, we are done
             if not len(PotsWithValue(self.pots)):
                 break
+
+        payouts = [
+            (p.name, p.hand_winnings) for p in self.players if p.hand_winnings > 0
+        ]
+        PrintShowdown(self, payouts)
 
     def PositionPlayersForFlop(self):
         # Sort remaining players based on their flop_index, unless it's heads up and they need to be swapped

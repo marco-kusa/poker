@@ -1,6 +1,23 @@
 from pprint import pprint
 from modules.helper_funcs import *
 
+RESET = "\033[0m"
+BOLD = "\033[1m"
+DIM = "\033[2m"
+RED = "\033[91m"
+GREEN = "\033[92m"
+YELLOW = "\033[93m"
+BLUE = "\033[94m"
+CYAN = "\033[96m"
+WHITE = "\033[97m"
+
+SUIT_COLORS = {
+    "♥": RED,
+    "♦": BLUE,
+    "♣": GREEN,
+    "♠": WHITE,
+}
+
 
 def PLAYERS():
     players = [
@@ -136,3 +153,118 @@ def GetHandWithStrength(strength, players):
 
 def GetPlayerNames(players):
     return [p.name for p in players]
+
+
+def FormatCard(card):
+    s = f"{card.rank}{card.suit}" if hasattr(card, "rank") else str(card)
+    for suit, color in SUIT_COLORS.items():
+        if suit in s:
+            return f"{color}{BOLD}{s}{RESET}"
+    return f"{WHITE}{BOLD}{s}{RESET}"
+
+
+def FormatCards(cards):
+    if not cards:
+        return "--"
+    return "[ " + "  ".join(FormatCard(c) for c in cards) + " ]"
+
+
+def PrintTableState(hand, current_player):
+    street_name = StreetIdxToStreet(hand.street).upper()
+    board_str = FormatCards(hand.comcards)
+    pots_str = (
+        "  |  ".join(
+            f"POT {i + 1}: {YELLOW}${pot.value}{RESET}"
+            for i, pot in enumerate(hand.pots)
+            if pot.value > 0
+        )
+        or f"POT 1: {YELLOW}$0{RESET}"
+    )
+
+    bar = "═" * 64
+    print(f"\n{CYAN}{bar}{RESET}")
+    print(f"  {BOLD}{street_name}{RESET}  |  BOARD: {board_str}  |  {pots_str}")
+    print(f"{CYAN}{bar}{RESET}\n")
+
+    print(f"  {'PLAYER':<11} {'POSITION':<14} {'STACK':>8} {'BET':>9}   {'STATUS'}")
+    print(f"  {'-' * 56}")
+
+    for p in hand.players:
+        is_current = p is current_player
+        prefix = f"{YELLOW}>{RESET} " if is_current else "  "
+        pos = (p.position or "").strip()
+        stack_str = f"${p.stack.value}"
+
+        if p.curbet == "Fold":
+            bet_str = "--"
+            status = f"{DIM}FOLDED{RESET}"
+            row = f"{DIM}{prefix}{p.name:<11} {pos:<14} {stack_str:>8} {bet_str:>9}   FOLDED{RESET}"
+            print(row)
+            continue
+
+        bet_str = f"${p.curbet}" if p.curbet else "$0"
+        if is_current:
+            status = f"{YELLOW}{BOLD}<< YOU{RESET}"
+            print(
+                f"{prefix}{BOLD}{p.name:<11}{RESET} {pos:<14} {GREEN}{stack_str:>8}{RESET} {bet_str:>9}   {status}"
+            )
+        elif p.stack.value == 0:
+            status = f"{RED}ALL-IN{RESET}"
+            print(
+                f"{prefix}{p.name:<11} {pos:<14} {stack_str:>8} {bet_str:>9}   {status}"
+            )
+        else:
+            status = p.last_action or ""
+            print(
+                f"{prefix}{p.name:<11} {pos:<14} {stack_str:>8} {bet_str:>9}   {status}"
+            )
+
+
+def PrintRecentHistory(history, limit=8):
+    if not history:
+        return
+    print(f"\n{DIM}--- Recent Action ---{RESET}")
+    for entry in history[-limit:]:
+        if isinstance(entry, (list, tuple)):
+            clean = " ".join(str(x).strip() for x in entry if str(x).strip())
+        else:
+            clean = str(entry).replace("Hand History:", "").strip()
+        print(f"  {DIM}{clean}{RESET}")
+
+
+def PrintShowdown(hand, payouts):
+    bar = "═" * 64
+    print(f"\n{CYAN}{bar}{RESET}")
+    print(f"  {BOLD}SHOWDOWN{RESET}  |  BOARD: {FormatCards(hand.comcards)}")
+    print(f"{CYAN}{bar}{RESET}\n")
+
+    for p in hand.players:
+        if p.curbet == "Fold":
+            continue
+        hole = FormatCards(p.cards)
+        best = FormatCards(p.hand["cards"])
+        rank_name = p.hand["hand"]
+        print(f"  {p.name:<12} {hole}  ->  {BOLD}{rank_name:<14}{RESET} {best}")
+
+    if payouts:
+        print(f"\n{GREEN}--- Payouts ---{RESET}")
+        for player_name, amount in payouts:
+            stack = next(
+                (p.stack.value for p in hand.players if p.name == player_name), 0
+            )
+            print(f"  {player_name:<12} {GREEN}+${amount}{RESET}  (Stack: ${stack})")
+
+
+def Action(options):
+    menu = "   ".join(f"{BOLD}{i}){RESET} {opt}" for i, opt in enumerate(options, 1))
+    print(f"\n  {menu}")
+    while True:
+        choice = input("  > ").strip()
+        if choice.isdigit():
+            idx = int(choice) - 1
+            if 0 <= idx < len(options):
+                return options[idx]
+        for opt in options:
+            if choice.lower() == opt.lower():
+                return opt
+        print(f"  Invalid choice. Enter 1-{len(options)} or an action name.")
