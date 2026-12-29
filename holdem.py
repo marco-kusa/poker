@@ -319,7 +319,9 @@ class Hand(object):
         self.comcards = (
             [*self.comcards, *PickRandomCards(number)]
             if not self.debug_board
-            else GetCardsfromPrintCards(self.debug_board[: (self.street)])
+            else GetCardsfromPrintCards(
+                self.debug_board[: len(self.comcards) + number]
+            )
         )
 
     def NewStreet(self):
