@@ -30,14 +30,17 @@ def PotsWithValue(pots):
 
 
 def TakeValueFromPot(pot, portion):
-    from modules.player_funcs import ValueContainer
-
-    return sum(
-        [
-            TakeValue(stake, (stake.value / portion))
-            for stake in pot.players_stakes.values()
-        ]
-    )
+    if portion <= 0 or pot.value == 0:
+        return 0
+    remaining = (pot.value + portion - 1) // portion
+    taken = 0
+    for stake in pot.players_stakes.values():
+        if remaining == 0:
+            break
+        chunk = TakeValue(stake, remaining)
+        taken += chunk
+        remaining -= chunk
+    return taken
 
 
 def GetHandCards(hand):
