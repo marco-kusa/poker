@@ -2,18 +2,20 @@ from modules.hand_funcs import *
 from modules.player_funcs import *
 from fractions import Fraction
 
-#and 2 pair
+# and 2 pair
 
 # a = ['A♦', 'A♥']
 # a = ['Q♦', 'K♦']
 # a = ['A♠', 'A♦', 'A♥', '2♣', '3♥']
 
+
 class Card:
-	def __init__(self, rank, suit):
-		self.rank = rank
-		self.suit = suit
-	def __eq__(self, other):
-		return self.rank == other.rank and self.suit == other.suit
+    def __init__(self, rank, suit):
+        self.rank = rank
+        self.suit = suit
+
+    def __eq__(self, other):
+        return self.rank == other.rank and self.suit == other.suit
 
 
 # def reverse_enumerate(L):
@@ -43,10 +45,10 @@ class Card:
 # print(hand['hand'], PrintCards(hand['cards']))
 
 
-# def PLAYERS(): 
-# 	players = [	(['Player0', 500], {'debug_cards': ['6♣', '2♦']}), 
-# 				(['Player1', 750], {'debug_cards': ['8♥', '5♣']}), 
-# 				(['Player2', 800], {'debug_cards': ['8♣', '2♠']}), 
+# def PLAYERS():
+# 	players = [	(['Player0', 500], {'debug_cards': ['6♣', '2♦']}),
+# 				(['Player1', 750], {'debug_cards': ['8♥', '5♣']}),
+# 				(['Player2', 800], {'debug_cards': ['8♣', '2♠']}),
 # 				(['Player3', 350], {'debug_cards': ['7♦', '2♣']})
 # 				]
 # 	#return players
@@ -67,10 +69,11 @@ class Card:
 
 
 def OddsToFraction(odds):
-	fraction = odds.as_integer_ratio()
-	numerator = fraction[0]/fraction[0]
-	denominator = fraction[1]/fraction[0]
-	return "(%s in %s)" % ( int(round(numerator, 0)), round(denominator, 1) )
+    fraction = odds.as_integer_ratio()
+    numerator = fraction[0] / fraction[0]
+    denominator = fraction[1] / fraction[0]
+    return "(%s in %s)" % (int(round(numerator, 0)), round(denominator, 1))
+
 
 fraction = OddsToFraction(0.27)
 
