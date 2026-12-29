@@ -70,22 +70,11 @@ class Player(object):
         self.GetHandRank()
 
     def GetMinRaise(self):
-        # Let's get all the bets in the current session, and sort them by size:
-        bets = sorted(
-            list(set([p.curbet for p in hand.players if isinstance(p.curbet, int)])),
-            reverse=True,
+        highest_bet = max(
+            (p.curbet for p in hand.players if isinstance(p.curbet, int)),
+            default=0,
         )
-        # Big blind preflop is a raise if everybody called, but would break as there  is no smaller bet
-        try:
-            bets[1]
-        except IndexError:
-            bets.append(0)
-        # Min raise is twice the difference betweem the larger and second larger bet, adding self.curbet as it's going to be subtracted
-        minraise = bets[0] + (bets[0] - bets[1])
-        # Only exception is the first raise preflop that has to be at least 2*BB
-        if bets[0] == 2 * hand.small_blind:
-            minraise = 4 * hand.small_blind
-        return minraise
+        return highest_bet + hand.min_raise_delta
 
     def GenOptions(self):
         options = []
@@ -281,6 +270,7 @@ class Hand(object):
         self.street = 2
         self.debug_board = ["J♥", "T♥", "9♦", "7♠", "T♠"] if debug == True else None
         self.small_blind = 10
+        self.min_raise_delta = 2 * self.small_blind
         self._comcards = []
         self.folded_players = []
         self.winning_hands = []
@@ -293,7 +283,7 @@ class Hand(object):
         )
         # Static dealer for testing
         # Debug fixed dealer
-        # self.first_dealer_idx = 1
+        self.first_dealer_idx = 1
         self.players[self.first_dealer_idx].isdealer = True
         # Now let's rotate the players so that the dealer is in position -3
         rotate = (len(self.players) - self.first_dealer_idx) - 3
@@ -349,6 +339,7 @@ class Hand(object):
         # and set the minimum bet to the big blind again
         self.minbet = self.small_blind * 2
         self.curbet = self.minbet
+        self.min_raise_delta = 2 * self.small_blind
 
     def PlayerBettingOver(self):
         # Skip betting turn if player has folded or is all in
@@ -497,10 +488,18 @@ class Hand(object):
                         )
                 print("  " + "  |  ".join(status_parts))
 
+                prev_highest = max(
+                    (pl.curbet for pl in self.players if isinstance(pl.curbet, int)),
+                    default=0,
+                )
                 bet = getattr(p, Action(player_options))(minbet=self.minbet)
-                if not p.curbet == "Fold":
+                if p.curbet != "Fold" and bet > prev_highest:
+                    raise_delta = bet - prev_highest
+                    if raise_delta > self.min_raise_delta:
+                        self.min_raise_delta = raise_delta
                     self.curbet = bet
-                    self.minbet = bet if bet > self.minbet else self.minbet
+                    self.minbet = bet
+
                 # This is the point of save of the single player betting action
                 self.last_player_to_act = {
                     "index": self.players.index(p),
@@ -642,6 +641,6 @@ class Hand(object):
         )
 
 
-hand = Hand()
+hand = Hand(debug=True)
 # hand = LoadHand()
 hand.Run()
