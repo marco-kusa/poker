@@ -266,7 +266,7 @@ class Pot(object):
             self.MAX = MAX
 
     def Add(self, value, player):
-        if value <= self.MAX:
+        if self.players_stakes[player].value + value <= self.MAX:
             self.players_stakes[player].value += value
         else:
             bet = ValueContainer(value)
@@ -274,9 +274,10 @@ class Pot(object):
             pot_max = TakeValue(bet, player_max)
             self.players_stakes[player].value += pot_max
             if bet.value > 0:
-                next_pot = hand.pots[hand.pots.index(self) + 1]
-                next_pot.Add(bet.value, player)
-
+                next_index = hand.pots.index(self) + 1
+                if next_index >= len(hand.pots):
+                    hand.pots.append(Pot())
+                hand.pots[next_index].Add(bet.value, player)
 
 class Hand(object):
     def __init__(self, debug=False):
