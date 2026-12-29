@@ -543,10 +543,13 @@ class Hand(object):
                 if self.StreetBettingOver(idx):
                     # We want to close the street and save the hand immediately after dealing the next table cards
                     if self.HandBettingOver():
-                        cards_to_deal = 5 - (len(self.comcards))
-                    else:
+                        cards_to_deal = 5 - len(self.comcards)
+                    elif self.street < 5:
                         cards_to_deal = 3 if self.street == 2 else 1
-                    self.DealOntable(cards_to_deal)
+                    else:
+                        cards_to_deal = 0
+                    if cards_to_deal > 0:
+                        self.DealOntable(cards_to_deal)
                     if self.street == 2:
                         self.PositionPlayersForFlop()
                     self.street_complete = True
