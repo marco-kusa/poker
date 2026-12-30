@@ -304,7 +304,13 @@ class Hand(object):
         # The last player to act was the big blind, or straddle when we introduce it..
         # So we might change this to player with biggest bet etc
         self.last_player_to_act = {}
-
+        
+        if self.debug:
+            for card_str in self.debug_board or []:
+                self._reserve_debug_card(card_str)
+            for p in self.players:
+                for card_str in p.debug_cards or []:
+                    self._reserve_debug_card(card_str)
     @property
     def comcards(self):
         return self._comcards
@@ -314,6 +320,18 @@ class Hand(object):
         self._comcards = cards
         for p in self.players:
             p.GetHandRank()
+
+    def _reserve_debug_card(self, card_str):
+        if len(card_str) != 2:
+            raise ValueError(f"Invalid debug card format: {card_str!r}")
+        rank, suit = card_str[0], card_str[1]
+        match = next(
+            (c for c in self.deck.contents if c.rank == rank and c.suit == suit),
+            None,
+        )
+        if match is None:
+            raise ValueError(f"Duplicate or invalid debug card: {card_str}")
+        self.deck.RemoveCard(match)
 
     def DealOntable(self, number):
         self.comcards = (
