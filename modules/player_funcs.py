@@ -174,11 +174,14 @@ def FormatCards(cards):
 def PrintTableState(hand, current_player, show_cards=False):
     street_name = StreetIdxToStreet(hand.street).upper()
     board_str = FormatCards(hand.comcards)
-    pots_str = "  |  ".join(
-        f"POT {i + 1}: {YELLOW}${pot.value}{RESET}"
-        for i, pot in enumerate(hand.pots)
-        if pot.value > 0
-    ) or f"POT 1: {YELLOW}$0{RESET}"
+    pots_str = (
+        "  |  ".join(
+            f"POT {i + 1}: {YELLOW}${pot.value}{RESET}"
+            for i, pot in enumerate(hand.pots)
+            if pot.value > 0
+        )
+        or f"POT 1: {YELLOW}$0{RESET}"
+    )
 
     bar = "═" * (76 if show_cards else 64)
     print(f"\n{CYAN}{bar}{RESET}")
@@ -243,6 +246,7 @@ def PrintTableState(hand, current_player, show_cards=False):
                 f"{prefix}{p.name:<11} {pos:<14} {stack_str:>8} {bet_str:>9}{cards_col}   {status}"
             )
 
+
 def PrintRecentHistory(history, limit=8):
     if not history:
         return
@@ -277,6 +281,7 @@ def PrintShowdown(hand, payouts):
             print(f"  {player_name:<12} {GREEN}+${amount}{RESET}  (Stack: ${stack})")
     # Always show the full action log at showdown so bot-only streets aren't invisible
     PrintRecentHistory(hand.history, limit=None)
+
 
 def Action(options):
     menu = "   ".join(f"{BOLD}{i}){RESET} {opt}" for i, opt in enumerate(options, 1))

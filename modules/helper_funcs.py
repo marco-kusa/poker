@@ -3,6 +3,7 @@ import os, pickle, glob
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HANDS_DIR = os.path.join(ROOT_DIR, "hands")
 
+
 def TakeValue(fromthis, thismuch):
     if fromthis.value > thismuch:
         fromthis.value = fromthis.value - thismuch

@@ -298,9 +298,13 @@ class Hand(object):
         # We need to know how many players were in the hand originally
         self.start_players_n = len(self.players)
         # If it's the first round, we need to randompy choose a dealer
-        self.first_dealer_idx = list(self.players).index(
-            np.random.choice(self.players, 1, replace=False)[0]
-        ) if not debug else 1
+        self.first_dealer_idx = (
+            list(self.players).index(
+                np.random.choice(self.players, 1, replace=False)[0]
+            )
+            if not debug
+            else 1
+        )
 
         self.players[self.first_dealer_idx].isdealer = True
         # Now let's rotate the players so that the dealer is in position -3
@@ -322,13 +326,14 @@ class Hand(object):
         # The last player to act was the big blind, or straddle when we introduce it..
         # So we might change this to player with biggest bet etc
         self.last_player_to_act = {}
-        
+
         if self.debug:
             for card_str in self.debug_board or []:
                 self._reserve_debug_card(card_str)
             for p in self.players:
                 for card_str in p.debug_cards or []:
                     self._reserve_debug_card(card_str)
+
     @property
     def comcards(self):
         return self._comcards
@@ -355,9 +360,7 @@ class Hand(object):
         self.comcards = (
             [*self.comcards, *PickRandomCards(number)]
             if not self.debug_board
-            else GetCardsfromPrintCards(
-                self.debug_board[: len(self.comcards) + number]
-            )
+            else GetCardsfromPrintCards(self.debug_board[: len(self.comcards) + number])
         )
 
     def NewStreet(self):
@@ -491,8 +494,8 @@ class Hand(object):
                         break
                     continue
                 if self.clear_screen:
-                        # Clear only the visible viewport without erasing terminal scrollback
-                        print("\033[2J\033[H", end="")
+                    # Clear only the visible viewport without erasing terminal scrollback
+                    print("\033[2J\033[H", end="")
                 player_options = p.GenOptions()
                 prev_highest = max(
                     (pl.curbet for pl in self.players if isinstance(pl.curbet, int)),
@@ -507,9 +510,7 @@ class Hand(object):
 
                 if p.agent is not None:
                     # Bot turn: choose action/size programmatically without blocking on CLI input
-                    chosen_action, bot_betsize = p.agent.decide(
-                        self, p, player_options
-                    )
+                    chosen_action, bot_betsize = p.agent.decide(self, p, player_options)
                     if chosen_action in ("Bet", "Raise"):
                         bet = getattr(p, chosen_action)(
                             minbet=self.minbet, betsize=bot_betsize
@@ -690,7 +691,9 @@ try:
     hand.Run()
 except Exception:
     # Print the failing hand state above the traceback so context is never lost
-    print(f"\n{RED}{BOLD}=== CRASH STATE (Hand {hand.id}, street={hand.street}) ==={RESET}")
+    print(
+        f"\n{RED}{BOLD}=== CRASH STATE (Hand {hand.id}, street={hand.street}) ==={RESET}"
+    )
     print(f"  Board: {FormatCards(hand.comcards)}")
     PrintRecentHistory(hand.history, limit=20)
     PrintPotsDebug(hand)
