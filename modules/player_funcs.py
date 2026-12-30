@@ -223,7 +223,12 @@ def PrintTableState(hand, current_player, show_cards=False):
 
         bet_str = f"${p.curbet}" if p.curbet else "$0"
         if is_current:
-            status = f"{YELLOW}{BOLD}<< YOU{RESET}"
+            # Show a distinct indicator when a bot is currently acting
+            status = (
+                f"{YELLOW}{BOLD}<< THINKING{RESET}"
+                if p.agent is not None
+                else f"{YELLOW}{BOLD}<< YOU{RESET}"
+            )
             print(
                 f"{prefix}{BOLD}{p.name:<11}{RESET} {pos:<14} {GREEN}{stack_str:>8}{RESET} {bet_str:>9}{cards_col}   {status}"
             )

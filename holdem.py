@@ -481,11 +481,6 @@ class Hand(object):
                     if self.last_player_to_act["index"] != prev_idx:
                         continue
                     seeking = False
-                if self.last_player_to_act["street"] == self.street:
-                    if not self.last_player_to_act["index"] == self.players.index(
-                        self.players[self.players.index(p) - 1]
-                    ):
-                        continue
                 if self.HandBettingOver():
                     end = True
                     break
@@ -504,6 +499,12 @@ class Hand(object):
                     default=0,
                 )
 
+                # Always redraw the table and recent history so bot turns have full context
+                if self.clear_screen:
+                    print("\033[2J\033[H", end="")
+                PrintTableState(self, p, show_cards=self.show_cards)
+                PrintRecentHistory(self.history)
+
                 if p.agent is not None:
                     # Bot turn: choose action/size programmatically without blocking on CLI input
                     chosen_action, bot_betsize = p.agent.decide(
@@ -515,17 +516,8 @@ class Hand(object):
                         )
                     else:
                         bet = getattr(p, chosen_action)(minbet=self.minbet)
-
-                    pos = (p.position or "").strip()
-                    amt = f" ${bet}" if isinstance(bet, int) and bet > 0 else ""
-                    print(f"  {p.name} ({pos}): {BOLD}{chosen_action}{amt}{RESET}")
-
                 else:
-                    # Human turn: render the full table state and prompt for action
-                    os.system("cls" if os.name == "nt" else "clear")
-                    PrintTableState(self, p, show_cards=self.show_cards)
-                    PrintRecentHistory(self.history)
-
+                    # Human turn: show hole cards, pot odds, and prompt for action
                     pos = (p.position or "").strip()
                     print(f"\n{YELLOW}--- Your Turn: {p.name} ({pos}) ---{RESET}")
                     print(f"  Cards: {FormatCards(p.cards)}  ({p.hand['hand']})")
