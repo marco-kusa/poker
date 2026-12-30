@@ -254,7 +254,7 @@ class Pot(object):
 
 
 class Hand(object):
-    def __init__(self, debug=False, show_cards=True):
+    def __init__(self, debug=False, show_cards=True, clear_screen=True):
         self.init = False
         self.id = str(uuid1().hex)
         self.history = []
@@ -262,6 +262,7 @@ class Hand(object):
         self.over = False
         self.complete = False
         self.street_complete = True
+        self.clear_screen = clear_screen if not debug else True
         self.betting = True
         self.debug = debug
         self.show_cards = show_cards
@@ -477,7 +478,9 @@ class Hand(object):
                         end = True
                         break
                     continue
-                os.system("cls" if os.name == "nt" else "clear")
+                if self.clear_screen:
+                        # Clear only the visible viewport without erasing terminal scrollback
+                        print("\033[2J\033[H", end="")
                 player_options = p.GenOptions()
                 prev_highest = max(
                     (pl.curbet for pl in self.players if isinstance(pl.curbet, int)),
@@ -669,4 +672,12 @@ class Hand(object):
 
 hand = Hand(debug=True)
 # hand = LoadHand()
-hand.Run()
+try:
+    hand.Run()
+except Exception:
+    # Print the failing hand state above the traceback so context is never lost
+    print(f"\n{RED}{BOLD}=== CRASH STATE (Hand {hand.id}, street={hand.street}) ==={RESET}")
+    print(f"  Board: {FormatCards(hand.comcards)}")
+    PrintRecentHistory(hand.history, limit=20)
+    PrintPotsDebug(hand)
+    raise
