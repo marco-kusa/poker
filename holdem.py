@@ -10,6 +10,7 @@ import inspect
 from collections import defaultdict
 from modules.hand_funcs import *
 from modules.player_funcs import *
+from modules import cli_ui
 from pprint import pprint
 from fractions import Fraction
 from uuid import uuid1
@@ -40,11 +41,15 @@ class Player(object):
         if self._stack.value == 0 and getattr(self, "starting_stack", 0) > 0:
             hand.pots[0].SetMax(self.starting_stack)
 
-    def __init__(self, name, stack, straddle=0, debug_cards=None, agent=None):
+    def __init__(
+        self, name, stack, straddle=0, debug_cards=None, agent=None, is_bot=None
+    ):
         self.index = None
         self.last_action = None
         self.debug_cards = debug_cards
         self.agent = agent
+        # Explicit is_bot flag; defaults from whether an agent is attached
+        self.is_bot = (agent is not None) if is_bot is None else is_bot
         self.straddle = straddle
         self.flop_index = None
         self.position = None
@@ -69,6 +74,7 @@ class Player(object):
     def cards(self, cards):
         self._cards = cards
         self.GetHandRank()
+
 
     def GetMinRaise(self):
         highest_bet = max(
@@ -273,8 +279,9 @@ class Pot(object):
 
 
 class Hand(object):
-    def __init__(self, debug=False, show_cards=False, clear_screen=True):
+    def __init__(self, debug=False, show_cards=False, clear_screen=True, ui=None):
         self.init = False
+        self.ui = ui
         self.id = str(uuid1().hex)
         self.history = []
         self.history.append(["Hand Id:", self.id])
@@ -333,6 +340,12 @@ class Hand(object):
             for p in self.players:
                 for card_str in p.debug_cards or []:
                     self._reserve_debug_card(card_str)
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        # Exclude the UI module from pickled hand state
+        state["ui"] = None
+        return state
 
     @property
     def comcards(self):
@@ -524,22 +537,20 @@ class Hand(object):
                         end = True
                         break
                     continue
-                if self.clear_screen:
-                    # Clear only the visible viewport without erasing terminal scrollback
-                    print("\033[2J\033[H", end="")
+
                 player_options = p.GenOptions()
                 prev_highest = max(
                     (pl.curbet for pl in self.players if isinstance(pl.curbet, int)),
                     default=0,
                 )
 
-                # Always redraw the table and recent history so bot turns have full context
-                if self.clear_screen:
-                    print("\033[2J\033[H", end="")
-                PrintTableState(self, p, show_cards=self.show_cards)
-                PrintRecentHistory(self.history)
+                # Delegate all table and history rendering to the UI layer
+                if self.ui:
+                    self.ui.render_table(
+                        self, StreetIdxToStreet(self.street), active_player=p
+                    )
 
-                if p.agent is not None:
+                if p.is_bot:
                     # Bot turn: choose action/size programmatically without blocking on CLI input
                     chosen_action, bot_betsize = p.agent.decide(self, p, player_options)
                     if chosen_action in ("Bet", "Raise"):
@@ -549,25 +560,11 @@ class Hand(object):
                     else:
                         bet = getattr(p, chosen_action)(minbet=self.minbet)
                 else:
-                    # Human turn: show hole cards, pot odds, and prompt for action
-                    pos = (p.position or "").strip()
-                    print(f"\n{YELLOW}--- Your Turn: {p.name} ({pos}) ---{RESET}")
-                    print(f"  Cards: {FormatCards(p.cards)}  ({p.hand['hand']})")
-
-                    status_parts = [f"Stack: {GREEN}${p.stack.value}{RESET}"]
-                    raw_to_call = prev_highest - p.curbet
-                    if raw_to_call > 0:
-                        to_call = min(raw_to_call, p.stack.value)
-                        total_pots_value = GetTotalPotsValue(self.pots)
-                        status_parts.append(f"To Call: {YELLOW}${to_call}{RESET}")
-                        if total_pots_value > 0:
-                            odds = to_call / total_pots_value
-                            status_parts.append(
-                                f"Pot Odds: {round(odds, 2)} ({OddsToFraction(odds)})"
-                            )
-                    print("  " + "  |  ".join(status_parts))
-
+                    # Human turn: render turn details via UI, then prompt for action
+                    if self.ui:
+                        self.ui.render_turn_prompt(self, p, prev_highest)
                     bet = getattr(p, Action(player_options))(minbet=self.minbet)
+
                 if p.curbet != "Fold" and bet > prev_highest:
                     raise_delta = bet - prev_highest
                     if raise_delta > self.min_raise_delta:
@@ -585,7 +582,6 @@ class Hand(object):
                     self._close_street()
                     end = True
                     break
-                print("\n\n\n\n")
             if end:
                 break
 
@@ -622,10 +618,11 @@ class Hand(object):
             if not len(PotsWithValue(self.pots)):
                 break
 
-        payouts = [
-            (p.name, p.hand_winnings) for p in self.players if p.hand_winnings > 0
-        ]
-        PrintShowdown(self, payouts)
+        if self.ui:
+            showdown_entries = [
+                (p, p.hand["hand"], GetHandCards(p.hand)) for p in active_players
+            ]
+            self.ui.render_showdown(self, showdown_entries)
 
     def PositionPlayersForFlop(self):
         # Sort remaining players based on their flop_index, unless it's heads up and they need to be swapped
@@ -688,22 +685,26 @@ class Hand(object):
             # Skip completed streets if we are resuming
             if StreetNameToIdx(street) >= self.street:
                 getattr(self, street)()
-        PrintPotsDebug(self)
-        pprint(self.winning_hands)
-        pprint(
-            [
-                (
-                    p.name,
-                    p.starting_stack,
-                    p.stack.value,
-                    (p.stack.value - p.starting_stack),
-                )
-                for p in self.players
-            ]
-        )
+        # If the hand ended by fold-out before River, ShowDown() never ran—still render payouts
+        if self.over and not self.winning_hands and self.ui:
+            self.ui.render_showdown(self, [])
+        if self.debug:
+            PrintPotsDebug(self)
+            pprint(self.winning_hands)
+            pprint(
+                [
+                    (
+                        p.name,
+                        p.starting_stack,
+                        p.stack.value,
+                        (p.stack.value - p.starting_stack),
+                    )
+                    for p in self.players
+                ]
+            )
 
 
-hand = Hand(debug=False)
+hand = Hand(debug=False, ui=cli_ui)
 # hand = LoadHand()
 try:
     hand.Run()

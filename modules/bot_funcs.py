@@ -186,9 +186,6 @@ class PokerBot(object):
     def decide(self, hand, player, options):
         """Return (action_name, betsize_or_False) where betsize is additional chips to put in."""
         if self.delay:
-            pos = (player.position or "").strip()
-            # Plain print avoids a circular import with player_funcs.py
-            print(f"  {player.name} ({pos}) is thinking...", flush=True)
             time.sleep(random.uniform(*self.delay))
 
         highest_bet = max(
