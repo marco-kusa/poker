@@ -337,8 +337,9 @@ class Hand(object):
             )
 
         self.players[self.first_dealer_idx].isdealer = True
-        # Now let's rotate the players so that the dealer is in position -3
-        rotate = (len(self.players) - self.first_dealer_idx) - 3
+        # Rotate so the dealer is at -3 (or -2 in heads-up, where Dealer is Small Blind)
+        dealer_offset = 2 if len(self.players) == 2 else 3
+        rotate = (len(self.players) - self.first_dealer_idx) - dealer_offset
         self.players.rotate(rotate)
         # Lets write the initial index inside the players so that we never loose track of what the inital positions were
         for idx, p in enumerate(self.players):
@@ -667,8 +668,10 @@ class Hand(object):
         # Small and big blind, pay!
         # Do not pay again if Preflop is being resumed
         if not self.last_player_to_act:
-            self.players[-2]._bet(betsize=self.small_blind)
-            self.players[-1]._bet(betsize=self.small_blind * 2)
+            sb_bet = self.players[-2]._bet(betsize=self.small_blind)
+            bb_bet = self.players[-1]._bet(betsize=self.small_blind * 2)
+            self.curbet = max(sb_bet, bb_bet)
+            self.minbet = self.curbet
             self.last_player_to_act["index"] = self.start_players_n - 1
             self.last_player_to_act["street"] = self.street
         # Start betting round
@@ -694,7 +697,8 @@ class Hand(object):
         self.NewStreet()
         if self.betting:
             self.BettingRound()
-        self.ShowDown()
+        if not self.over:
+            self.ShowDown()
 
     # Streets are starting to look the same, we might want to generalize this
     def Run(self):
