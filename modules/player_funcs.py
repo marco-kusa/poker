@@ -169,25 +169,26 @@ def FormatCards(cards):
     return "[ " + "  ".join(FormatCard(c) for c in cards) + " ]"
 
 
-def PrintTableState(hand, current_player):
+def PrintTableState(hand, current_player, show_cards=False):
     street_name = StreetIdxToStreet(hand.street).upper()
     board_str = FormatCards(hand.comcards)
-    pots_str = (
-        "  |  ".join(
-            f"POT {i + 1}: {YELLOW}${pot.value}{RESET}"
-            for i, pot in enumerate(hand.pots)
-            if pot.value > 0
-        )
-        or f"POT 1: {YELLOW}$0{RESET}"
-    )
+    pots_str = "  |  ".join(
+        f"POT {i + 1}: {YELLOW}${pot.value}{RESET}"
+        for i, pot in enumerate(hand.pots)
+        if pot.value > 0
+    ) or f"POT 1: {YELLOW}$0{RESET}"
 
-    bar = "═" * 64
+    bar = "═" * (76 if show_cards else 64)
     print(f"\n{CYAN}{bar}{RESET}")
     print(f"  {BOLD}{street_name}{RESET}  |  BOARD: {board_str}  |  {pots_str}")
     print(f"{CYAN}{bar}{RESET}\n")
 
-    print(f"  {'PLAYER':<11} {'POSITION':<14} {'STACK':>8} {'BET':>9}   {'STATUS'}")
-    print(f"  {'-' * 56}")
+    # Add a fixed-width CARDS column only when show_cards is enabled on the hand
+    cards_header = f"  {'CARDS':<10}" if show_cards else ""
+    print(
+        f"  {'PLAYER':<11} {'POSITION':<14} {'STACK':>8} {'BET':>9}{cards_header}   {'STATUS'}"
+    )
+    print(f"  {'-' * (68 if show_cards else 56)}")
 
     for p in hand.players:
         is_current = p is current_player
@@ -197,28 +198,43 @@ def PrintTableState(hand, current_player):
 
         if p.curbet == "Fold":
             bet_str = "--"
-            status = f"{DIM}FOLDED{RESET}"
-            row = f"{DIM}{prefix}{p.name:<11} {pos:<14} {stack_str:>8} {bet_str:>9}   FOLDED{RESET}"
+            # Render folded cards without inner color codes so ANSI resets don't cancel DIM
+            if show_cards:
+                plain_cards = (
+                    f"[ {p.cards[0].rank}{p.cards[0].suit}  {p.cards[1].rank}{p.cards[1].suit} ]"
+                    if p.cards
+                    else f"{'--':<10}"
+                )
+                cards_col = f"  {plain_cards}"
+            else:
+                cards_col = ""
+            row = f"{DIM}{prefix}{p.name:<11} {pos:<14} {stack_str:>8} {bet_str:>9}{cards_col}   FOLDED{RESET}"
             print(row)
             continue
+
+        # Every 2-card hand is 10 visible chars ("[ 6♣  2♦ ]"), avoiding ANSI-width padding issues
+        if show_cards:
+            cards_str = FormatCards(p.cards) if p.cards else f"{'--':<10}"
+            cards_col = f"  {cards_str}"
+        else:
+            cards_col = ""
 
         bet_str = f"${p.curbet}" if p.curbet else "$0"
         if is_current:
             status = f"{YELLOW}{BOLD}<< YOU{RESET}"
             print(
-                f"{prefix}{BOLD}{p.name:<11}{RESET} {pos:<14} {GREEN}{stack_str:>8}{RESET} {bet_str:>9}   {status}"
+                f"{prefix}{BOLD}{p.name:<11}{RESET} {pos:<14} {GREEN}{stack_str:>8}{RESET} {bet_str:>9}{cards_col}   {status}"
             )
         elif p.stack.value == 0:
             status = f"{RED}ALL-IN{RESET}"
             print(
-                f"{prefix}{p.name:<11} {pos:<14} {stack_str:>8} {bet_str:>9}   {status}"
+                f"{prefix}{p.name:<11} {pos:<14} {stack_str:>8} {bet_str:>9}{cards_col}   {status}"
             )
         else:
             status = p.last_action or ""
             print(
-                f"{prefix}{p.name:<11} {pos:<14} {stack_str:>8} {bet_str:>9}   {status}"
+                f"{prefix}{p.name:<11} {pos:<14} {stack_str:>8} {bet_str:>9}{cards_col}   {status}"
             )
-
 
 def PrintRecentHistory(history, limit=8):
     if not history:

@@ -255,7 +255,7 @@ class Pot(object):
 
 
 class Hand(object):
-    def __init__(self, debug=False):
+    def __init__(self, debug=False, show_cards=True):
         self.init = False
         self.id = str(uuid1().hex)
         self.history = []
@@ -265,6 +265,7 @@ class Hand(object):
         self.street_complete = True
         self.betting = True
         self.debug = debug
+        self.show_cards = show_cards
         self.deck = Deck()
         self.pots = [Pot()]
         self.street = 2
@@ -478,7 +479,7 @@ class Hand(object):
                         break
                     continue
                 os.system("cls" if os.name == "nt" else "clear")
-                PrintTableState(self, p)
+                PrintTableState(self, p, show_cards=self.show_cards)
                 PrintRecentHistory(self.history)
 
                 player_options = p.GenOptions()
