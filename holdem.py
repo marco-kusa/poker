@@ -382,6 +382,32 @@ class Hand(object):
         self.curbet = self.minbet if self.street == 2 else 0
         self.min_raise_delta = 2 * self.small_blind
 
+    def _close_street(self):
+        # 1. Decide how many community cards to deal
+        if self.HandBettingOver():
+            # Betting is finished for the whole hand:
+            # - All-in showdown (not self.over) -> run out whatever is left to reach 5 board cards
+            # - Fold-out win (self.over is True) -> deal nothing
+            cards_to_deal = 5 - len(self.comcards) if not self.over else 0
+        elif self.street < 5:
+            # Normal street advance: 3 cards for flop (street 2), 1 for turn (3) or river (4)
+            cards_to_deal = 3 if self.street == 2 else 1
+        else:
+            # River (street 5) just finished -> no more cards to deal
+            cards_to_deal = 0
+
+        if cards_to_deal > 0:
+            self.DealOntable(cards_to_deal)
+
+        # 2. Rotate seating order from pre-flop (UTG first) to post-flop (SB first)
+        if self.street == 2:
+            self.PositionPlayersForFlop()
+
+        # 3. Mark street finished, advance street counter, and save state
+        self.street_complete = True
+        self.street += 1
+        PersistHand(self)
+
     def PlayerBettingOver(self):
         # Skip betting turn if player has folded or is all in
         return True if p.curbet == "Fold" or p.stack.value == 0 else False
@@ -448,25 +474,28 @@ class Hand(object):
         else:
             self.betting = False
         # Note that betting might be over but we still need to go to showdown
-        if not self.betting and len(active_players) == 1:
+        # Guard with `not self.over` so repeated calls (e.g. from _close_street) never pay out twice
+        if not self.over and not self.betting and len(active_players) == 1:
             self.over = True
             winning_player = next(filter(lambda p: p.curbet != "Fold", self.players))
             for pot in self.pots:
                 value_taken = TakeValueFromPot(pot, 1)
                 winning_player.stack.value += value_taken
                 winning_player.hand_winnings += value_taken
-        PrintPotsDebug(self)
-        pprint(
-            [
-                (
-                    p.name,
-                    p.starting_stack,
-                    p.stack.value,
-                    (p.stack.value - p.starting_stack),
-                )
-                for p in self.players
-            ]
-        )
+
+        if self.debug:
+            PrintPotsDebug(self)
+            pprint(
+                [
+                    (
+                        p.name,
+                        p.starting_stack,
+                        p.stack.value,
+                        (p.stack.value - p.starting_stack),
+                    )
+                    for p in self.players
+                ]
+            )
         return not self.betting
 
     def SkipBettingTurn(self, player):
@@ -485,11 +514,13 @@ class Hand(object):
                         continue
                     seeking = False
                 if self.HandBettingOver():
+                    self._close_street()
                     end = True
                     break
                 if self.SkipBettingTurn(p):
                     # Skip if player has folded or is all in
                     if self.StreetBettingOver(idx):
+                        self._close_street()
                         end = True
                         break
                     continue
@@ -551,20 +582,7 @@ class Hand(object):
                 }
                 PersistHand(self)
                 if self.StreetBettingOver(idx):
-                    # We want to close the street and save the hand immediately after dealing the next table cards
-                    if self.HandBettingOver():
-                        cards_to_deal = 5 - len(self.comcards)
-                    elif self.street < 5:
-                        cards_to_deal = 3 if self.street == 2 else 1
-                    else:
-                        cards_to_deal = 0
-                    if cards_to_deal > 0:
-                        self.DealOntable(cards_to_deal)
-                    if self.street == 2:
-                        self.PositionPlayersForFlop()
-                    self.street_complete = True
-                    self.street += 1
-                    PersistHand(self)
+                    self._close_street()
                     end = True
                     break
                 print("\n\n\n\n")
