@@ -198,6 +198,8 @@ def StraightFlush(cards):
         return []
     straightflush_ranks = [ranks for ranks in flush_ranks if ranks in straight_ranks]
     cards = SortCardsByRank(cards)
+    if not straightflush_ranks:
+        return False
     if straightflush_ranks[0] == "5432A":
         cards = SortCardsByRank(cards, rankdict=ranks_to_rankdict(RANKS(acehigh=False)))
     return [
