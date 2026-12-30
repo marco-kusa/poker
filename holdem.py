@@ -435,17 +435,16 @@ class Hand(object):
         return True if (player.curbet == "Fold" or player.stack.value == 0) else False
 
     def BettingRound(self):
-        # Start betting round
+        # If resuming mid-street, seek forward once to the player after last_player_to_act
+        seeking = self.last_player_to_act.get("street") == self.street
         end = False
         while True:
             for idx, p in enumerate(self.players):
-                # We need to start this at the playter after the last who acted
-                # This won't be the case if we are resuming, in that case we go forward until that't true again
-                print(
-                    self.last_player_to_act,
-                    "Should Be:",
-                    self.players.index(self.players[self.players.index(p) - 1]),
-                )
+                if seeking:
+                    prev_idx = (idx - 1) % len(self.players)
+                    if self.last_player_to_act["index"] != prev_idx:
+                        continue
+                    seeking = False
                 if self.last_player_to_act["street"] == self.street:
                     if not self.last_player_to_act["index"] == self.players.index(
                         self.players[self.players.index(p) - 1]
