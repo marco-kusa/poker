@@ -19,6 +19,15 @@ SUIT_COLORS = {
     "♠": WHITE,
 }
 
+ACTION_KEYS = {
+    "Fold": "1",
+    "Check": "2",
+    "Call": "3",
+    "Bet": "4",
+    "Raise": "5",
+    "AllIn": "6",
+}
+
 
 def PLAYERS():
     # Player0 is human (agent=None); bot seats pick a random style on init
@@ -284,15 +293,12 @@ def PrintShowdown(hand, payouts):
 
 
 def Action(options):
-    menu = "   ".join(f"{BOLD}{i}){RESET} {opt}" for i, opt in enumerate(options, 1))
-    print(f"\n  {menu}")
+    key_to_action = {ACTION_KEYS[opt]: opt for opt in options}
+    prompt = "   ".join(f"{ACTION_KEYS[opt]}) {opt}" for opt in options)
+    print(f"\n  {prompt}")
     while True:
         choice = input("  > ").strip()
-        if choice.isdigit():
-            idx = int(choice) - 1
-            if 0 <= idx < len(options):
-                return options[idx]
-        for opt in options:
-            if choice.lower() == opt.lower():
-                return opt
-        print(f"  Invalid choice. Enter 1-{len(options)} or an action name.")
+        if choice in key_to_action:
+            return key_to_action[choice]
+        valid = ", ".join(key_to_action.keys())
+        print(f"  Invalid choice. Pick one of: {valid}")

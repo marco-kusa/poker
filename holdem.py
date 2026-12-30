@@ -95,38 +95,28 @@ class Player(object):
         return highest_bet + hand.min_raise_delta
 
     def GenOptions(self):
-        options = []
-        # You can always fold
-        options.append("Fold")
-        # Let's differentiate between call, raise and check, bet
-        # You call if there is a bet which is higher than you current bet
-        if any(
-            p.curbet > self.curbet
-            for p in [p for p in hand.players if isinstance(p.curbet, int)]
-        ):
-            options.append("Call")
-            options.append("Raise")
+        options = ["Fold"]
+        highest_bet = max(
+            (p.curbet for p in hand.players if isinstance(p.curbet, int)),
+            default=0,
+        )
+        max_total_bet = self.curbet + self.stack.value
+
+        if highest_bet > self.curbet:
+            if highest_bet < max_total_bet:
+                options.append("Call")
+            if self.GetMinRaise() < max_total_bet:
+                options.append("Raise")
         elif hand.street == 2 and self.curbet == hand.small_blind * 2:
             options.append("Check")
-            options.append("Raise")
+            if self.GetMinRaise() < max_total_bet:
+                options.append("Raise")
         else:
             options.append("Check")
-            options.append("Bet")
+            if hand.minbet < self.stack.value:
+                options.append("Bet")
+
         options.append("AllIn")
-        # and they are in the same pot, which they wouldnt be if they went all in on flop with smaller stack
-        if (
-            any(
-                [
-                    p
-                    for p in hand.players
-                    if isinstance(p.curbet, int) and p.curbet >= self.stack.value
-                ]
-            )
-            or
-            # if minraise is bigger than our stack, we can only call or go all in
-            self.GetMinRaise() > self.stack.value
-        ):
-            options.remove("Raise")
         return options
 
     def BetPrompt(self, minbet):
@@ -152,7 +142,8 @@ class Player(object):
         if betsize is False:
             betsize = self.BetPrompt(minbet)
         ## Action special definitions
-        if betsize == self.stack.value:
+        actual_bet = TakeValue(self.stack, betsize)
+        if self.stack.value == 0 and actual_bet > 0:
             self.last_action = "AllIn"
         ## Big and small blind "Post" the blinds
         if (
@@ -162,17 +153,16 @@ class Player(object):
             and self.curbet == 0
         ):
             self.last_action = "Post"
-        if self.last_action == "Raise" and betsize == minbet:
+        if self.last_action == "Raise" and actual_bet == minbet:
             self.last_action = "MinRaise"
         TakeValue(self.stack, betsize)
-        self.curbet = self.curbet + betsize
+        self.curbet = self.curbet + actual_bet
         # Need to trigger value change
         self.stack = self.stack
-        # self.stack = self.stack - betsize
         main_pot = hand.pots[0]
-        main_pot.Add((betsize), self.name)
+        main_pot.Add(actual_bet, self.name)
         # hand.minbet = self.curbet
-        betsize_in_hand_history = str(betsize) if self.last_action != "Check" else ""
+        betsize_in_hand_history = str(actual_bet) if self.last_action != "Check" else ""
         hand.history.append(
             [
                 StreetIdxToStreet(hand.street),
