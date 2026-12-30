@@ -45,8 +45,7 @@ def SortUniqueRanks(cards, rankdict=ranks_to_rankdict(RANKS())):
 
 
 def SortCardsByRank(cards, rankdict=ranks_to_rankdict(RANKS())):
-    cards.sort(key=lambda x: rankdict[x.rank], reverse=True)
-    return cards
+    return sorted(cards, key=lambda x: rankdict[x.rank], reverse=True)
 
 
 def GetRankHandRanks(cards, n):
@@ -59,17 +58,14 @@ def GetRankHandRanks(cards, n):
 
 # Pairs, sets and quads are one rank hands, changing only the number of cards
 def OneRankHand(cards, n):
-    # Kickers are the best cards left between the hand and the total 5
     kickers = 5 - n
-    # Return highest pair + highest kickers
     rankhand_ranks = GetRankHandRanks(cards, n)
-    if len(rankhand_ranks) == 0:
+    if not rankhand_ranks:
         return []
-    highest_rankhand = [card for card in cards if card.rank in rankhand_ranks[0]]
-    for card in highest_rankhand:
-        cards.remove(card)
-    cards = SortCardsByRank(cards)[:kickers]
-    return highest_rankhand + cards
+    target_rank = rankhand_ranks[0]
+    highest_rankhand = [card for card in cards if card.rank == target_rank]
+    remaining = [card for card in cards if card.rank != target_rank]
+    return highest_rankhand + SortCardsByRank(remaining)[:kickers]
 
 
 def GetStraightRanks(cards):
@@ -128,17 +124,16 @@ def Pair(cards):
 
 
 def TwoPair(cards):
-    # Kickers are the best cards left between the hand and the total 5
-    kickers = 1
     pairs = []
     for rank in SortUniqueRanks(cards):
         if sum(card.rank == rank for card in cards) == 2:
             pairs.append([card for card in cards if card.rank == rank])
     if len(pairs) >= 2:
-        for card in [card for pair in pairs[:2] for card in pair]:
-            cards.remove(card)
-        kicker = SortCardsByRank(cards)[0]
-        return [card for pair in pairs[:2] for card in pair] + [kicker]
+        top_two = [card for pair in pairs[:2] for card in pair]
+        used_ranks = {pair[0].rank for pair in pairs[:2]}
+        remaining = [card for card in cards if card.rank not in used_ranks]
+        kicker = SortCardsByRank(remaining)[:1]
+        return top_two + kicker
     return []
 
 
@@ -177,14 +172,20 @@ def Flush(cards):
 
 
 def FullHouse(cards):
-    set_ranks = GetRankHandRanks(cards, 3)
-    pair_ranks = GetRankHandRanks(cards, 2)
-    if len(cards) < 5 or len(set_ranks) == 0 or len(pair_ranks) == 0:
+    if len(cards) < 5:
         return []
-    return [card for card in cards if card.rank in set_ranks[0]] + [
-        card for card in cards if card.rank in pair_ranks[0]
-    ]
-    # we want to order the full house with set first..
+    set_ranks = GetRankHandRanks(cards, 3)
+    if not set_ranks:
+        return []
+    # Pair part can come from a 2-of-a-kind OR a second 3-of-a-kind (e.g. KKK 888 2)
+    pair_candidates = GetRankHandRanks(cards, 2) + set_ranks[1:]
+    if not pair_candidates:
+        return []
+    rankdict = ranks_to_rankdict(RANKS())
+    best_pair_rank = max(pair_candidates, key=lambda r: rankdict[r])
+    trips = [card for card in cards if card.rank == set_ranks[0]][:3]
+    pair = [card for card in cards if card.rank == best_pair_rank][:2]
+    return trips + pair
 
 
 def Quads(cards):
