@@ -379,7 +379,7 @@ class Hand(object):
             p.curbet = 0
         # and set the minimum bet to the big blind again
         self.minbet = self.small_blind * 2
-        self.curbet = self.minbet
+        self.curbet = self.minbet if self.street == 2 else 0
         self.min_raise_delta = 2 * self.small_blind
 
     def PlayerBettingOver(self):
