@@ -111,7 +111,7 @@ def _chen_score(cards):
     return max(0.05, min(0.95, (score + 1.0) / 21.0))
 
 
-def _monte_carlo_equity(hole_cards, board_cards, num_opponents, simulations=150):
+def _monte_carlo_equity(hole_cards, board_cards, num_opponents, simulations=600):
     """Estimate win/tie equity via random runouts against active opponents."""
     if num_opponents <= 0:
         return 1.0
@@ -152,7 +152,7 @@ def _monte_carlo_equity(hole_cards, board_cards, num_opponents, simulations=150)
 
 
 class PokerBot(object):
-    def __init__(self, style=None, simulations=150, delay=(1, 15)):
+    def __init__(self, style=None, simulations=150, delay=(1, 5)):
         # Pick a random personality unless one is explicitly passed in
         if style is None:
             style = random.choice(list(STYLES.keys()))
