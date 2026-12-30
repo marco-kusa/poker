@@ -35,10 +35,10 @@ class Player(object):
     @stack.setter
     def stack(self, stack):
         self._stack = stack
-        # The stack is updated at every bet, if the stack becomes zero, the player is all in
-        # And we need to lock the pot to his last bet size
-        if self._stack.value == 0:
-            hand.pots[0].SetMax(self.curbet)
+        # When a player hits 0 chips, cap pots at their total hand commitment (starting_stack),
+        # not curbet which resets on every street
+        if self._stack.value == 0 and getattr(self, "starting_stack", 0) > 0:
+            hand.pots[0].SetMax(self.starting_stack)
 
     def __init__(self, name, stack, straddle=0, debug_cards=None, agent=None):
         self.index = None
@@ -215,8 +215,15 @@ class Pot(object):
         return sum([x.value for x in self.players_stakes.values()])
 
     def SetMax(self, MAX):
-        if not self.MAX == float("inf"):
-            if MAX >= self.MAX:
+        # Ignore non-positive caps so we never create a dead 0-cap side pot
+        if MAX <= 0:
+            return
+
+        if self.MAX != float("inf"):
+            # Pot is already capped at this exact amount (e.g., two equal stacks all-in)
+            if MAX == self.MAX:
+                return
+            if MAX > self.MAX:
                 try:
                     next_pot = hand.pots[hand.pots.index(self) + 1]
                 except IndexError:
@@ -226,7 +233,6 @@ class Pot(object):
             else:
                 new_pot_index = hand.pots.index(self)
                 hand.pots.insert(new_pot_index, Pot(MAX=MAX))
-                # print(GetPotStakes(hand.pots[new_pot_index+1]))
                 for player, potstake in hand.pots[
                     new_pot_index + 1
                 ].players_stakes.items():
@@ -237,6 +243,19 @@ class Pot(object):
                 self.MAX = self.MAX - MAX
         else:
             self.MAX = MAX
+            # Spill any chips already above the new cap into the next side pot
+            excess_stakes = []
+            for player, potstake in self.players_stakes.items():
+                if potstake.value > MAX:
+                    excess = potstake.value - MAX
+                    potstake.value = MAX
+                    excess_stakes.append((player, excess))
+            if excess_stakes:
+                next_index = hand.pots.index(self) + 1
+                if next_index >= len(hand.pots):
+                    hand.pots.append(Pot())
+                for player, excess in excess_stakes:
+                    hand.pots[next_index].Add(excess, player)
 
     def Add(self, value, player):
         if self.players_stakes[player].value + value <= self.MAX:
@@ -254,7 +273,7 @@ class Pot(object):
 
 
 class Hand(object):
-    def __init__(self, debug=False, show_cards=True, clear_screen=True):
+    def __init__(self, debug=False, show_cards=False, clear_screen=True):
         self.init = False
         self.id = str(uuid1().hex)
         self.history = []
@@ -265,7 +284,7 @@ class Hand(object):
         self.clear_screen = clear_screen if not debug else True
         self.betting = True
         self.debug = debug
-        self.show_cards = show_cards
+        self.show_cards = show_cards if not debug else True
         self.deck = Deck()
         self.pots = [Pot()]
         self.street = 2
@@ -281,10 +300,8 @@ class Hand(object):
         # If it's the first round, we need to randompy choose a dealer
         self.first_dealer_idx = list(self.players).index(
             np.random.choice(self.players, 1, replace=False)[0]
-        )
-        # Static dealer for testing
-        # Debug fixed dealer
-        self.first_dealer_idx = 1
+        ) if not debug else 1
+
         self.players[self.first_dealer_idx].isdealer = True
         # Now let's rotate the players so that the dealer is in position -3
         rotate = (len(self.players) - self.first_dealer_idx) - 3
@@ -670,7 +687,7 @@ class Hand(object):
         )
 
 
-hand = Hand(debug=True)
+hand = Hand(debug=False)
 # hand = LoadHand()
 try:
     hand.Run()
