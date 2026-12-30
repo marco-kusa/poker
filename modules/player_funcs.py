@@ -241,13 +241,12 @@ def PrintTableState(hand, current_player, show_cards=False):
 def PrintRecentHistory(history, limit=8):
     if not history:
         return
-    print(f"\n{DIM}--- Recent Action ---{RESET}")
-    for entry in history[-limit:]:
-        if isinstance(entry, (list, tuple)):
-            clean = " ".join(str(x).strip() for x in entry if str(x).strip())
-        else:
-            clean = str(entry).replace("Hand History:", "").strip()
-        print(f"  {DIM}{clean}{RESET}")
+    # Slice only when a limit is provided; limit=None dumps the entire hand
+    entries = history[-limit:] if limit is not None else history
+    header = "Recent Action" if limit is not None else "Full Hand History"
+    print(f"\n{CYAN}--- {header} ---{RESET}")
+    for entry in entries:
+        print("  " + " ".join(str(x) for x in entry))
 
 
 def PrintShowdown(hand, payouts):
@@ -271,7 +270,8 @@ def PrintShowdown(hand, payouts):
                 (p.stack.value for p in hand.players if p.name == player_name), 0
             )
             print(f"  {player_name:<12} {GREEN}+${amount}{RESET}  (Stack: ${stack})")
-
+    # Always show the full action log at showdown so bot-only streets aren't invisible
+    PrintRecentHistory(hand.history, limit=None)
 
 def Action(options):
     menu = "   ".join(f"{BOLD}{i}){RESET} {opt}" for i, opt in enumerate(options, 1))
