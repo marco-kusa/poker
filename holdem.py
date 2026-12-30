@@ -40,10 +40,11 @@ class Player(object):
         if self._stack.value == 0:
             hand.pots[0].SetMax(self.curbet)
 
-    def __init__(self, name, stack, straddle=0, debug_cards=None):
+    def __init__(self, name, stack, straddle=0, debug_cards=None, agent=None):
         self.index = None
         self.last_action = None
         self.debug_cards = debug_cards
+        self.agent = agent
         self.straddle = straddle
         self.flop_index = None
         self.position = None
@@ -166,16 +167,14 @@ class Player(object):
         )
         return self.curbet
 
-    def Raise(self, *args, **kwargs):
+    def Raise(self, *args, betsize=False, **kwargs):
         self.last_action = "Raise"
         minbet = self.GetMinRaise()
-        betsize = self._bet(minbet=minbet)
-        return betsize
+        return self._bet(minbet=minbet, betsize=betsize)
 
-    def Bet(self, minbet):
+    def Bet(self, minbet, betsize=False):
         self.last_action = "Bet"
-        betsize = self._bet(minbet=minbet)
-        return betsize
+        return self._bet(minbet=minbet, betsize=betsize)
 
     def Check(self, minbet):
         self.last_action = "Check"
@@ -479,40 +478,47 @@ class Hand(object):
                         break
                     continue
                 os.system("cls" if os.name == "nt" else "clear")
-                PrintTableState(self, p, show_cards=self.show_cards)
-                PrintRecentHistory(self.history)
-
                 player_options = p.GenOptions()
-                pos = (p.position or "").strip()
-                print(f"\n{YELLOW}--- Your Turn: {p.name} ({pos}) ---{RESET}")
-                print(f"  Cards: {FormatCards(p.cards)}  ({p.hand['hand']})")
-
-                status_parts = [f"Stack: {GREEN}${p.stack.value}{RESET}"]
-                if "Call" in player_options:
-                    to_call = (
-                        (self.minbet - p.curbet)
-                        if (self.minbet - p.curbet) < p.stack.value
-                        else p.stack.value
-                    )
-                    total_pots_value = GetTotalPotsValue(self.pots)
-                    stand_to_win = (
-                        total_pots_value
-                        if total_pots_value < p.stack.value
-                        else p.stack.value
-                    )
-                    status_parts.append(f"To Call: {YELLOW}${to_call}{RESET}")
-                    if stand_to_win > 0:
-                        odds = to_call / stand_to_win
-                        status_parts.append(
-                            f"Pot Odds: {round(odds, 2)} ({OddsToFraction(odds)})"
-                        )
-                print("  " + "  |  ".join(status_parts))
-
                 prev_highest = max(
                     (pl.curbet for pl in self.players if isinstance(pl.curbet, int)),
                     default=0,
                 )
-                bet = getattr(p, Action(player_options))(minbet=self.minbet)
+
+                if p.agent is not None:
+                    # Bot turn: choose action/size programmatically without blocking on CLI input
+                    chosen_action, bot_betsize = p.agent.decide(
+                        self, p, player_options
+                    )
+                    if chosen_action in ("Bet", "Raise"):
+                        bet = getattr(p, chosen_action)(
+                            minbet=self.minbet, betsize=bot_betsize
+                        )
+                    else:
+                        bet = getattr(p, chosen_action)(minbet=self.minbet)
+                else:
+                    # Human turn: render the full table state and prompt for action
+                    os.system("cls" if os.name == "nt" else "clear")
+                    PrintTableState(self, p, show_cards=self.show_cards)
+                    PrintRecentHistory(self.history)
+
+                    pos = (p.position or "").strip()
+                    print(f"\n{YELLOW}--- Your Turn: {p.name} ({pos}) ---{RESET}")
+                    print(f"  Cards: {FormatCards(p.cards)}  ({p.hand['hand']})")
+
+                    status_parts = [f"Stack: {GREEN}${p.stack.value}{RESET}"]
+                    raw_to_call = prev_highest - p.curbet
+                    if raw_to_call > 0:
+                        to_call = min(raw_to_call, p.stack.value)
+                        total_pots_value = GetTotalPotsValue(self.pots)
+                        status_parts.append(f"To Call: {YELLOW}${to_call}{RESET}")
+                        if total_pots_value > 0:
+                            odds = to_call / total_pots_value
+                            status_parts.append(
+                                f"Pot Odds: {round(odds, 2)} ({OddsToFraction(odds)})"
+                            )
+                    print("  " + "  |  ".join(status_parts))
+
+                    bet = getattr(p, Action(player_options))(minbet=self.minbet)
                 if p.curbet != "Fold" and bet > prev_highest:
                     raise_delta = bet - prev_highest
                     if raise_delta > self.min_raise_delta:

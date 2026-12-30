@@ -1,5 +1,6 @@
 from pprint import pprint
-from modules.helper_funcs import *
+from modules.helper_funcs import StreetIdxToStreet, ValueContainer
+from modules.bot_funcs import PokerBot
 
 RESET = "\033[0m"
 BOLD = "\033[1m"
@@ -20,13 +21,14 @@ SUIT_COLORS = {
 
 
 def PLAYERS():
+    # Player0 is human (agent=None); the other seats use bots with distinct personalities
     players = [
         (["Player0", 500], {"debug_cards": ["6♣", "2♦"]}),
-        (["Player1", 750], {"debug_cards": ["8♥", "5♣"]}),
-        (["Player2", 800], {"debug_cards": ["8♣", "2♠"]}),
-        (["Player3", 850], {"debug_cards": ["7♦", "2♣"]}),
-        (["Player4", 2000], {"debug_cards": ["K♣", "Q♦"]}),
-        (["Player5", 1500], {"debug_cards": ["T♣", "9♠"]}),
+        (["Player1", 750], {"debug_cards": ["8♥", "5♣"], "agent": PokerBot("TAG")}),
+        (["Player2", 800], {"debug_cards": ["8♣", "2♠"], "agent": PokerBot("LAG")}),
+        (["Player3", 850], {"debug_cards": ["7♦", "2♣"], "agent": PokerBot("NIT")}),
+        (["Player4", 2000], {"debug_cards": ["K♣", "Q♦"], "agent": PokerBot("CALLING_STATION")}),
+        (["Player5", 1500], {"debug_cards": ["T♣", "9♠"], "agent": PokerBot("BALANCED")}),
     ]
     return [([p[0][0], ValueContainer(p[0][1])], p[1]) for p in players]
 
