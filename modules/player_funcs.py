@@ -21,14 +21,14 @@ SUIT_COLORS = {
 
 
 def PLAYERS():
-    # Player0 is human (agent=None); the other seats use bots with distinct personalities
+    # Player0 is human (agent=None); bot seats pick a random style on init
     players = [
         (["Player0", 500], {"debug_cards": ["6♣", "2♦"]}),
-        (["Player1", 750], {"debug_cards": ["8♥", "5♣"], "agent": PokerBot("TAG")}),
-        (["Player2", 800], {"debug_cards": ["8♣", "2♠"], "agent": PokerBot("LAG")}),
-        (["Player3", 850], {"debug_cards": ["7♦", "2♣"], "agent": PokerBot("NIT")}),
-        (["Player4", 2000], {"debug_cards": ["K♣", "Q♦"], "agent": PokerBot("CALLING_STATION")}),
-        (["Player5", 1500], {"debug_cards": ["T♣", "9♠"], "agent": PokerBot("BALANCED")}),
+        (["Player1", 750], {"debug_cards": ["8♥", "5♣"], "agent": PokerBot()}),
+        (["Player2", 800], {"debug_cards": ["8♣", "2♠"], "agent": PokerBot()}),
+        (["Player3", 850], {"debug_cards": ["7♦", "2♣"], "agent": PokerBot()}),
+        (["Player4", 2000], {"debug_cards": ["K♣", "Q♦"], "agent": PokerBot()}),
+        (["Player5", 1500], {"debug_cards": ["T♣", "9♠"], "agent": PokerBot()}),
     ]
     return [([p[0][0], ValueContainer(p[0][1])], p[1]) for p in players]
 

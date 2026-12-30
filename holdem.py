@@ -515,6 +515,11 @@ class Hand(object):
                         )
                     else:
                         bet = getattr(p, chosen_action)(minbet=self.minbet)
+
+                    pos = (p.position or "").strip()
+                    amt = f" ${bet}" if isinstance(bet, int) and bet > 0 else ""
+                    print(f"  {p.name} ({pos}): {BOLD}{chosen_action}{amt}{RESET}"))
+                    
                 else:
                     # Human turn: render the full table state and prompt for action
                     os.system("cls" if os.name == "nt" else "clear")

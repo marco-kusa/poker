@@ -1,4 +1,5 @@
 import random
+import time
 from modules.hand_funcs import Deck, HandRank
 from modules.helper_funcs import GetTotalPotsValue
 
@@ -133,7 +134,6 @@ def _monte_carlo_equity(hole_cards, board_cards, num_opponents, simulations=150)
         my_strength = HandRank(list(hole_cards) + sim_board)["strength"]
 
         offset = cards_needed_board
-        best_opp = None
         tied = 0
         beaten = False
         for i in range(num_opponents):
@@ -152,11 +152,13 @@ def _monte_carlo_equity(hole_cards, board_cards, num_opponents, simulations=150)
 
 
 class PokerBot(object):
-    def __init__(self, style="BALANCED", simulations=150):
+    def __init__(self, style=None, simulations=150, delay=(1, 15)):
         if style not in STYLES:
             raise ValueError(f"Unknown bot style: {style!r}")
         self.style = style
         self.simulations = simulations
+        # (min, max) seconds to pause before acting; pass None to disable
+        self.delay = delay
         cfg = STYLES[style]
         self.tightness = cfg["tightness"]
         self.aggression = cfg["aggression"]
@@ -180,6 +182,12 @@ class PokerBot(object):
 
     def decide(self, hand, player, options):
         """Return (action_name, betsize_or_False) where betsize is additional chips to put in."""
+        if self.delay:
+            pos = (player.position or "").strip()
+            # Plain print avoids a circular import with player_funcs.py
+            print(f"  {player.name} ({pos}) is thinking...", flush=True)
+            time.sleep(random.uniform(*self.delay))
+
         highest_bet = max(
             (p.curbet for p in hand.players if isinstance(p.curbet, int)),
             default=0,
@@ -213,7 +221,9 @@ class PokerBot(object):
                 if "Raise" in options:
                     min_add = max(1, player.GetMinRaise() - player.curbet)
                     # Size between min-raise and ~70% pot
-                    desired = max(min_add, int(to_call + pot * random.uniform(0.5, 0.75)))
+                    desired = max(
+                        min_add, int(to_call + pot * random.uniform(0.5, 0.75))
+                    )
                     size = self._size_bet(desired, min_add, player.stack.value)
                     if size >= player.stack.value and "AllIn" in options:
                         return "AllIn", False
