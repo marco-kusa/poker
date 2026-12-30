@@ -126,6 +126,10 @@ def render_table(hand, street_name, active_player=None, recent_limit=8):
     your_hand_line = _format_your_hand(hand)
     if your_hand_line:
         print(your_hand_line)
+    session_line = _format_session_line(hand)
+    if session_line:
+        print(session_line)
+    print(DIVIDER)
     print(DIVIDER)
     print()
 
@@ -151,8 +155,14 @@ def render_table(hand, street_name, active_player=None, recent_limit=8):
 
         bet_raw = f"{f'${p.curbet}':>9}"
         name_col = f"{BOLD}{CYAN}{name_raw}{RESET}" if not p.is_bot else name_raw
-        stack_col = f"{GREEN}{stack_raw}{RESET}" if p.stack.value > 0 else f"{RED}{stack_raw}{RESET}"
-        bet_col = f"{YELLOW}{bet_raw}{RESET}" if p.curbet > 0 else f"{DIM}{bet_raw}{RESET}"
+        stack_col = (
+            f"{GREEN}{stack_raw}{RESET}"
+            if p.stack.value > 0
+            else f"{RED}{stack_raw}{RESET}"
+        )
+        bet_col = (
+            f"{YELLOW}{bet_raw}{RESET}" if p.curbet > 0 else f"{DIM}{bet_raw}{RESET}"
+        )
 
         if is_active:
             status = (
@@ -216,7 +226,9 @@ def render_showdown(hand, showdown_entries, show_full_history=True):
         print()
         for player, rank_name, best_five in showdown_entries:
             name_raw = f"{_display_name(player):<16}"
-            name_col = f"{BOLD}{CYAN}{name_raw}{RESET}" if not player.is_bot else name_raw
+            name_col = (
+                f"{BOLD}{CYAN}{name_raw}{RESET}" if not player.is_bot else name_raw
+            )
             hole_str = _format_cards(player.cards)
             best_str = _format_cards(best_five)
             print(
@@ -235,3 +247,45 @@ def render_showdown(hand, showdown_entries, show_full_history=True):
 
     if show_full_history:
         render_history(hand, title="Full Hand History")
+
+
+def render_session(results):
+    """Display per-hand net results and cumulative session profit/loss."""
+    if not results:
+        return
+    total = sum(r["net"] for r in results)
+    total_color = GREEN if total > 0 else (RED if total < 0 else DIM)
+    total_sign = "+" if total > 0 else ""
+
+    chips = []
+    for r in results[-10:]:
+        net = r["net"]
+        c = GREEN if net > 0 else (RED if net < 0 else DIM)
+        sign = "+" if net > 0 else ""
+        chips.append(f"H{r['hand']}:{c}{sign}${net}{RESET}")
+
+    print(f"\n{DIM}--- Session ({len(results)} hands) ---{RESET}")
+    print("  " + "  ".join(chips))
+    print(f"  Total Net: {BOLD}{total_color}{total_sign}${total}{RESET}")
+
+
+def _format_session_line(hand):
+    results = getattr(hand, "session_results", None)
+    if not results:
+        return None
+    total = sum(r["net"] for r in results)
+    total_color = GREEN if total > 0 else (RED if total < 0 else DIM)
+    total_sign = "+" if total > 0 else ""
+
+    chips = []
+    for r in results[-8:]:
+        net = r["net"]
+        c = GREEN if net > 0 else (RED if net < 0 else DIM)
+        sign = "+" if net > 0 else ""
+        chips.append(f"H{r['hand']}:{c}{sign}${net}{RESET}")
+
+    return (
+        f"  {DIM}SESSION:{RESET} "
+        + "  ".join(chips)
+        + f"  |  Net: {BOLD}{total_color}{total_sign}${total}{RESET}"
+    )
