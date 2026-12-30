@@ -153,7 +153,10 @@ def _monte_carlo_equity(hole_cards, board_cards, num_opponents, simulations=150)
 
 class PokerBot(object):
     def __init__(self, style=None, simulations=150, delay=(1, 15)):
-        if style not in STYLES:
+        # Pick a random personality unless one is explicitly passed in
+        if style is None:
+            style = random.choice(list(STYLES.keys()))
+        elif style not in STYLES:
             raise ValueError(f"Unknown bot style: {style!r}")
         self.style = style
         self.simulations = simulations
