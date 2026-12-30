@@ -25,8 +25,8 @@ def PLAYERS():
         (["Player1", 750], {"debug_cards": ["8♥", "5♣"]}),
         (["Player2", 800], {"debug_cards": ["8♣", "2♠"]}),
         (["Player3", 850], {"debug_cards": ["7♦", "2♣"]}),
-        (["Player4", 2000], {"debug_cards": ["8♣", "2♠"]}),
-        (["Player5", 1500], {"debug_cards": ["7♦", "2♣"]}),
+        (["Player4", 2000], {"debug_cards": ["K♣", "Q♦"]}),
+        (["Player5", 1500], {"debug_cards": ["T♣", "9♠"]}),
     ]
     return [([p[0][0], ValueContainer(p[0][1])], p[1]) for p in players]
 
