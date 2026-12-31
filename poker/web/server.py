@@ -596,6 +596,13 @@ def create_app(
                                         ),
                                     },
                                 )
+                    elif mtype == "FREEZE_TABLE":
+                        await hub.room.set_table_frozen(
+                            table_id=table_id,
+                            frozen=bool(msg.get("frozen", True)),
+                            acting_user=username,
+                            connected_users=hub.connected_usernames(),
+                        )
                     elif mtype == "DELETE_TABLE":
                         await hub.room.delete_table(table_id, deleted_by=username)
                         await hub.broadcast_sync_all(

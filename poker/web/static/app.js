@@ -78,6 +78,8 @@ const els = {
   tableFourColor: document.getElementById("table-four-color"),
   tableRevealWrap: document.getElementById("table-reveal-wrap"),
   tableRevealCards: document.getElementById("table-reveal-cards"),
+  tableFreezeWrap: document.getElementById("table-freeze-wrap"),
+  tableFreezeToggle: document.getElementById("table-freeze-toggle"),
   // Style Options modal
   styleModal: document.getElementById("table-style-modal"),
   btnCloseStyleModal: document.getElementById("btn-close-style-modal"),
@@ -784,7 +786,8 @@ function renderBoardAndPots(table) {
   }
 
   if (table.paused) {
-    els.statusBanner.textContent = `PAUSED — ${table.pause_reason || "Waiting for player to return"}`;
+    const label = table.admin_frozen ? "FROZEN" : "PAUSED";
+    els.statusBanner.textContent = `${label} — ${table.pause_reason || "Waiting for player to return"}`;
     els.statusBanner.classList.remove("hidden");
   } else if (hand.phase === "HAND_OVER") {
     const winners = (hand.players || []).filter((p) => p.hand_winnings > 0);
@@ -1318,8 +1321,10 @@ function renderActiveTable() {
   els.tableFourColor.checked = Boolean(table.four_color);
   const isAdmin = Boolean(state.user?.is_admin);
   els.tableRevealWrap.classList.toggle("hidden", !isAdmin);
+  els.tableFreezeWrap.classList.toggle("hidden", !isAdmin);
   if (isAdmin) {
     els.tableRevealCards.checked = Boolean(table.reveal_cards);
+    els.tableFreezeToggle.checked = Boolean(table.admin_frozen);
   }
   syncStyleModalUI(table);
   renderSeats(table);
@@ -1825,6 +1830,15 @@ els.tableRevealCards.addEventListener("change", () => {
     type: "UPDATE_TABLE_STYLE",
     table_id: state.selectedTab,
     reveal_cards: els.tableRevealCards.checked,
+  });
+});
+
+els.tableFreezeToggle.addEventListener("change", () => {
+  if (!state.tableStates[state.selectedTab] || !state.user?.is_admin) return;
+  sendMsg({
+    type: "FREEZE_TABLE",
+    table_id: state.selectedTab,
+    frozen: els.tableFreezeToggle.checked,
   });
 });
 

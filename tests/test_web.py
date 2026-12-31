@@ -400,6 +400,30 @@ class TestMultiUserWebRoom(unittest.TestCase):
                                 self.assertEqual(len(p["cards"]), 2)
                         break
 
+                # Admin freezes and unfreezes "main"
+                ws.send_json({"type": "FREEZE_TABLE", "table_id": "main", "frozen": True})
+                for _ in range(80):
+                    msg = ws.receive_json()
+                    if (
+                        msg["type"] == "ROOM_EVENT"
+                        and msg["table_id"] == "main"
+                        and msg["event"].get("type") == "TABLE_PAUSED"
+                    ):
+                        self.assertTrue(msg["state"]["paused"])
+                        self.assertTrue(msg["state"]["admin_frozen"])
+                        break
+                ws.send_json({"type": "FREEZE_TABLE", "table_id": "main", "frozen": False})
+                for _ in range(80):
+                    msg = ws.receive_json()
+                    if (
+                        msg["type"] == "ROOM_EVENT"
+                        and msg["table_id"] == "main"
+                        and msg["event"].get("type") == "TABLE_RESUMED"
+                    ):
+                        self.assertFalse(msg["state"]["paused"])
+                        self.assertFalse(msg["state"]["admin_frozen"])
+                        break
+
                 # Delete ALL 3 tables down to 0 active tables
                 for tid in initial_ids:
                     ws.send_json({"type": "DELETE_TABLE", "table_id": tid})

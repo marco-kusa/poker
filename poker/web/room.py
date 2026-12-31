@@ -234,6 +234,7 @@ class LiveTable:
         self._running = False
         self.paused = False
         self.pause_reason: Optional[str] = None
+        self.admin_frozen = False
 
         seats = [self._make_bot() for _ in range(self.max_seats)]
         self.table = Table(
@@ -564,6 +565,7 @@ class LiveTable:
         state["human_buy_in"] = seat_info["buy_in"] if seat_info else 0
         state["paused"] = self.paused
         state["pause_reason"] = self.pause_reason
+        state["admin_frozen"] = self.admin_frozen
         state["card_style"] = self.card_style
         state["four_color"] = self.four_color
         state["recent_hands"] = self.get_recent_hands_for_viewer(viewer, limit=20)
@@ -687,6 +689,7 @@ class LiveTable:
             "seated_humans": len(self.human_seats),
             "paused": self.paused,
             "pause_reason": self.pause_reason,
+            "admin_frozen": self.admin_frozen,
             "card_style": self.card_style,
             "four_color": self.four_color,
             "default_buy_in": self.default_buy_in,
@@ -713,6 +716,7 @@ class LiveTable:
             "pending_sit_ins": dict(self.pending_sit_ins),
             "last_recorded_hand_id": self._last_recorded_hand_id,
             "hand_archive": list(self.hand_archive),
+            "admin_frozen": self.admin_frozen,
             "table": {
                 "seats": self.table.seats,
                 "dealer_idx": self.table.dealer_idx,
@@ -775,7 +779,12 @@ class LiveTable:
                 if p.agent is not None:
                     p.agent.delay = bot_delay
 
-        if lt.has_any_humans():
+        if snap.get("admin_frozen"):
+            lt.admin_frozen = True
+            lt.paused = True
+            lt.pause_reason = "Table frozen by admin"
+            lt.controller._paused = True
+        elif lt.has_any_humans():
             lt.paused = True
             lt.pause_reason = "Waiting for player to return"
             lt.controller._paused = True
@@ -928,16 +937,47 @@ class PokerRoom:
         self._log("ROOM_STOPPED", users=list(self.auth.users.keys()))
 
     async def on_user_connected(self, username: str, connected_users: Set[str]):
-        """Resume any paused tables where this user is seated (and all seated humans are back)."""
+        """Resume any paused tables where this user is seated (unless admin-frozen)."""
         resumed = []
         for lt in self.tables.values():
-            if lt.paused and username in lt.all_human_usernames():
+            if lt.paused and not lt.admin_frozen and username in lt.all_human_usernames():
                 if lt.all_human_usernames().issubset(connected_users):
                     await lt.resume()
                     resumed.append(lt.id)
         self._log("USER_CONNECTED", username=username, resumed_tables=resumed)
         if resumed:
             self.save_state()
+
+    async def set_table_frozen(
+        self,
+        table_id: str,
+        frozen: bool,
+        acting_user: str,
+        connected_users: Optional[Set[str]] = None,
+    ) -> LiveTable:
+        acct = self.auth.users.get(acting_user)
+        if not (acct and acct.is_admin):
+            raise InvalidActionError("Only admins can freeze or unfreeze tables")
+        lt = self.get_table(table_id)
+        lt.admin_frozen = bool(frozen)
+        if lt.admin_frozen:
+            await lt.pause(f"Frozen by admin ({acting_user})")
+        else:
+            connected = connected_users if connected_users is not None else set()
+            missing = lt.all_human_usernames() - connected
+            if missing:
+                missing_name = sorted(missing)[0]
+                await lt.pause(f"Waiting for {missing_name} to return")
+            else:
+                await lt.resume()
+        self._log(
+            "TABLE_FREEZE_UPDATED",
+            table_id=table_id,
+            frozen=lt.admin_frozen,
+            by=acting_user,
+        )
+        self.save_state()
+        return lt
 
     async def on_user_disconnected(self, username: str, connected_users: Set[str]):
         """Pause any tables where this user is seated if they have no remaining connections."""
