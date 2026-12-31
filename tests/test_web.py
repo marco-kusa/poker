@@ -369,12 +369,15 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 initial_ids = [t["id"] for t in sync["room"]["tables"]]
                 self.assertEqual(len(initial_ids), 3)
 
-                # Update card style and admin reveal_cards on "main"
+                # Update card front/back styles, table & background themes, and admin reveal_cards on "main"
                 ws.send_json(
                     {
                         "type": "UPDATE_TABLE_STYLE",
                         "table_id": "main",
                         "card_style": "vintage",
+                        "card_back_style": "parisian",
+                        "bg_theme": "burgundy",
+                        "table_theme": "royal_blue",
                         "four_color": True,
                         "reveal_cards": True,
                     }
@@ -387,6 +390,9 @@ class TestMultiUserWebRoom(unittest.TestCase):
                         and msg["event"].get("type") == "TABLE_STYLE_UPDATED"
                     ):
                         self.assertEqual(msg["state"]["card_style"], "vintage")
+                        self.assertEqual(msg["state"]["card_back_style"], "parisian")
+                        self.assertEqual(msg["state"]["bg_theme"], "burgundy")
+                        self.assertEqual(msg["state"]["table_theme"], "royal_blue")
                         self.assertTrue(msg["state"]["four_color"])
                         self.assertTrue(msg["state"]["reveal_cards"])
                         if msg["state"]["hand"]:
@@ -432,6 +438,9 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 resumed = room_after["tables"][0]
                 self.assertEqual(resumed["id"], "main")
                 self.assertEqual(resumed["card_style"], "vintage")
+                self.assertEqual(resumed["card_back_style"], "parisian")
+                self.assertEqual(resumed["bg_theme"], "burgundy")
+                self.assertEqual(resumed["table_theme"], "royal_blue")
                 self.assertTrue(resumed["four_color"])
 
                 # Purge another archived table permanently

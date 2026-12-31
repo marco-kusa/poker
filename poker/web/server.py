@@ -569,7 +569,10 @@ def create_app(
                             username=username,
                             table_id=table_id,
                             card_style=msg.get("card_style"),
+                            card_back_style=msg.get("card_back_style"),
                             four_color=msg.get("four_color"),
+                            bg_theme=msg.get("bg_theme"),
+                            table_theme=msg.get("table_theme"),
                             reveal_cards=msg.get("reveal_cards"),
                         )
                         # Push updated preference to all of THIS user's connected sockets

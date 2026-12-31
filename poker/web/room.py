@@ -14,6 +14,9 @@ from poker.web.persistence import StateStore
 
 
 VALID_CARD_STYLES = ("classic", "parisian", "vintage", "modern", "noir")
+VALID_CARD_BACK_STYLES = ("classic", "parisian", "vintage", "modern", "noir")
+VALID_BG_THEMES = ("midnight", "obsidian", "emerald_dark", "burgundy", "navy", "mahogany")
+VALID_TABLE_THEMES = ("emerald", "royal_blue", "crimson", "amethyst", "charcoal", "teal")
 
 DEFAULT_TABLES = [
     {
@@ -1359,9 +1362,21 @@ class PokerRoom:
         style = prefs.get("card_style", "classic")
         if style not in VALID_CARD_STYLES:
             style = "classic"
+        back_style = prefs.get("card_back_style", style)
+        if back_style not in VALID_CARD_BACK_STYLES:
+            back_style = style
+        bg_theme = prefs.get("bg_theme", "midnight")
+        if bg_theme not in VALID_BG_THEMES:
+            bg_theme = "midnight"
+        table_theme = prefs.get("table_theme", "emerald")
+        if table_theme not in VALID_TABLE_THEMES:
+            table_theme = "emerald"
         return {
             "card_style": style,
+            "card_back_style": back_style,
             "four_color": bool(prefs.get("four_color", False)),
+            "bg_theme": bg_theme,
+            "table_theme": table_theme,
             "reveal_cards": bool(prefs.get("reveal_cards", False)) if is_admin else False,
         }
 
@@ -1370,7 +1385,10 @@ class PokerRoom:
         username: str,
         table_id: str,
         card_style: Optional[str] = None,
+        card_back_style: Optional[str] = None,
         four_color: Optional[bool] = None,
+        bg_theme: Optional[str] = None,
+        table_theme: Optional[str] = None,
         reveal_cards: Optional[bool] = None,
     ) -> dict:
         self.get_table(table_id)
@@ -1381,8 +1399,20 @@ class PokerRoom:
             if card_style not in VALID_CARD_STYLES:
                 raise InvalidActionError(f"Unknown card style: {card_style!r}")
             current["card_style"] = card_style
+        if card_back_style is not None:
+            if card_back_style not in VALID_CARD_BACK_STYLES:
+                raise InvalidActionError(f"Unknown card back style: {card_back_style!r}")
+            current["card_back_style"] = card_back_style
         if four_color is not None:
             current["four_color"] = bool(four_color)
+        if bg_theme is not None:
+            if bg_theme not in VALID_BG_THEMES:
+                raise InvalidActionError(f"Unknown background theme: {bg_theme!r}")
+            current["bg_theme"] = bg_theme
+        if table_theme is not None:
+            if table_theme not in VALID_TABLE_THEMES:
+                raise InvalidActionError(f"Unknown table theme: {table_theme!r}")
+            current["table_theme"] = table_theme
         if reveal_cards is not None:
             if not is_admin:
                 raise InvalidActionError("Only admins can reveal all cards")
@@ -1393,7 +1423,10 @@ class PokerRoom:
             username=username,
             table_id=table_id,
             card_style=current["card_style"],
+            card_back_style=current["card_back_style"],
             four_color=current["four_color"],
+            bg_theme=current["bg_theme"],
+            table_theme=current["table_theme"],
             reveal_cards=current["reveal_cards"],
         )
         self.save_state()
@@ -1404,7 +1437,10 @@ class PokerRoom:
         pref = self.get_user_table_pref(viewer, table_id)
         state = lt.get_state(viewer=viewer, reveal_all=pref["reveal_cards"])
         state["card_style"] = pref["card_style"]
+        state["card_back_style"] = pref["card_back_style"]
         state["four_color"] = pref["four_color"]
+        state["bg_theme"] = pref["bg_theme"]
+        state["table_theme"] = pref["table_theme"]
         state["reveal_cards"] = pref["reveal_cards"]
         return state
 
@@ -1415,7 +1451,10 @@ class PokerRoom:
             s = lt.get_summary(viewer)
             pref = self.get_user_table_pref(viewer, lt.id)
             s["card_style"] = pref["card_style"]
+            s["card_back_style"] = pref["card_back_style"]
             s["four_color"] = pref["four_color"]
+            s["bg_theme"] = pref["bg_theme"]
+            s["table_theme"] = pref["table_theme"]
             tables_summary.append(s)
 
         summary = {

@@ -52,22 +52,7 @@ function getSuitColor(suit, fourColor, style) {
     return "#1a1d24";
   }
   if (style === "parisian") {
-    return {
-      bgTop: "#ffffff",
-      bgBottom: "#ffffff",
-      stroke: "#d5d8de",
-      innerBorder: "",
-      font: "'Times New Roman', Georgia, serif",
-      courtFrame: "#1a1d24",
-      courtBg: "#ffffff",
-      gold: "#f4c425",
-      crimson: "#d62229",
-      royalBlue: "#1a479e",
-      emerald: "#2b9446",
-      skin: "#fce2c4",
-      hair: "#f2f2f2",
-      ink: "#14161a",
-    };
+    return suit === "♥" || suit === "♦" ? "#d62229" : "#14161a";
   }
   if (style === "vintage") {
     return suit === "♥" || suit === "♦" ? "#9e2328" : "#221e1a";

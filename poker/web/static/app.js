@@ -68,10 +68,20 @@ const els = {
   btnLiveHistory: document.getElementById("btn-live-history"),
   handBadge: document.getElementById("hand-badge"),
   streetBadge: document.getElementById("street-badge"),
-  tableStyleSelect: document.getElementById("table-style-select"),
+  btnOpenStyleModal: document.getElementById("btn-open-style-modal"),
   tableFourColor: document.getElementById("table-four-color"),
   tableRevealWrap: document.getElementById("table-reveal-wrap"),
   tableRevealCards: document.getElementById("table-reveal-cards"),
+  // Style Options modal
+  styleModal: document.getElementById("table-style-modal"),
+  btnCloseStyleModal: document.getElementById("btn-close-style-modal"),
+  btnDoneStyleModal: document.getElementById("btn-done-style-modal"),
+  stylePreviewFront: document.getElementById("style-preview-front"),
+  stylePreviewBack: document.getElementById("style-preview-back"),
+  styleFrontPills: document.getElementById("style-front-pills"),
+  styleBackPills: document.getElementById("style-back-pills"),
+  styleTableSwatches: document.getElementById("style-table-swatches"),
+  styleBgSwatches: document.getElementById("style-bg-swatches"),
   potsBar: document.getElementById("pots-bar"),
   boardCards: document.getElementById("board-cards"),
   statusBanner: document.getElementById("status-banner"),
@@ -577,13 +587,14 @@ function renderSeats(table) {
       .join(" ");
 
     const cardStyle = table.card_style || "classic";
+    const cardBackStyle = table.card_back_style || cardStyle;
     const fourColor = Boolean(table.four_color);
     let cardsKey = "empty";
     if (inHand) {
       if (p.cards && p.cards.length) {
         cardsKey = `${handId}:face:${p.cards.join(",")}:${cardStyle}:${fourColor}`;
       } else if (!isFolded) {
-        cardsKey = `${handId}:back:${cardStyle}`;
+        cardsKey = `${handId}:back:${cardBackStyle}`;
       }
     }
 
@@ -600,8 +611,8 @@ function renderSeats(table) {
         node.cardsEl.innerHTML = "";
       } else if (cardsKey.startsWith(`${handId}:back:`)) {
         node.cardsEl.innerHTML =
-          renderCardBack({ style: cardStyle, extraClass }) +
-          renderCardBack({ style: cardStyle, extraClass });
+          renderCardBack({ style: cardBackStyle, extraClass }) +
+          renderCardBack({ style: cardBackStyle, extraClass });
       } else {
         node.cardsEl.innerHTML = p.cards
           .map((c) => renderCardSVG(c, { style: cardStyle, fourColor, extraClass }))
@@ -1192,18 +1203,64 @@ function tickTurnTimer(now) {
   }
 }
 
+function applyTableThemes(table) {
+  const bgTheme = table?.bg_theme || "midnight";
+  const tableTheme = table?.table_theme || "emerald";
+  document.documentElement.dataset.bgTheme = bgTheme;
+  document.documentElement.dataset.tableTheme = tableTheme;
+}
+
+function syncStyleModalUI(table) {
+  if (!table || els.styleModal.classList.contains("hidden")) return;
+  const front = table.card_style || "classic";
+  const back = table.card_back_style || front;
+  const fourColor = Boolean(table.four_color);
+  const bgTheme = table.bg_theme || "midnight";
+  const tableTheme = table.table_theme || "emerald";
+
+  els.styleFrontPills.querySelectorAll("[data-front]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.front === front);
+  });
+  els.styleBackPills.querySelectorAll("[data-back]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.back === back);
+  });
+  els.styleTableSwatches.querySelectorAll("[data-table-theme]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tableTheme === tableTheme);
+  });
+  els.styleBgSwatches.querySelectorAll("[data-bg-theme]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.bgTheme === bgTheme);
+  });
+
+  els.stylePreviewFront.innerHTML =
+    renderCardSVG("A♠", { style: front, fourColor }) +
+    renderCardSVG("Q♥", { style: front, fourColor });
+  els.stylePreviewBack.innerHTML = renderCardBack({ style: back });
+}
+
+function openStyleModal() {
+  const table = state.tableStates[state.selectedTab];
+  if (!table) return;
+  els.styleModal.classList.remove("hidden");
+  syncStyleModalUI(table);
+}
+
+function closeStyleModal() {
+  els.styleModal.classList.add("hidden");
+}
+
 function renderActiveTable() {
   const table = state.tableStates[state.selectedTab];
   if (!table) return;
   state.renderedTableId = state.selectedTab;
+  applyTableThemes(table);
   els.feltBlinds.textContent = `NO LIMIT  •  BLINDS ${table.blinds}  •  ${table.max_seats || 6}-MAX`;
-  els.tableStyleSelect.value = table.card_style || "classic";
   els.tableFourColor.checked = Boolean(table.four_color);
   const isAdmin = Boolean(state.user?.is_admin);
   els.tableRevealWrap.classList.toggle("hidden", !isAdmin);
   if (isAdmin) {
     els.tableRevealCards.checked = Boolean(table.reveal_cards);
   }
+  syncStyleModalUI(table);
   renderSeats(table);
   renderBoardAndPots(table);
   renderHistoryAndSeatPanel(table);
@@ -1641,12 +1698,54 @@ els.adminCreateForm.addEventListener("submit", async (e) => {
 els.btnEmptyNewTable.addEventListener("click", openCreateTableModal);
 els.btnEmptyHistory.addEventListener("click", () => selectTab("admin"));
 
-els.tableStyleSelect.addEventListener("change", () => {
-  if (!state.tableStates[state.selectedTab]) return;
-  sendMsg({
-    type: "UPDATE_TABLE_STYLE",
-    table_id: state.selectedTab,
-    card_style: els.tableStyleSelect.value,
+els.btnOpenStyleModal.addEventListener("click", openStyleModal);
+els.btnCloseStyleModal.addEventListener("click", closeStyleModal);
+els.btnDoneStyleModal.addEventListener("click", closeStyleModal);
+els.styleModal.addEventListener("click", (e) => {
+  if (e.target === els.styleModal) closeStyleModal();
+});
+
+els.styleFrontPills.querySelectorAll("[data-front]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (!state.tableStates[state.selectedTab]) return;
+    sendMsg({
+      type: "UPDATE_TABLE_STYLE",
+      table_id: state.selectedTab,
+      card_style: btn.dataset.front,
+    });
+  });
+});
+
+els.styleBackPills.querySelectorAll("[data-back]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (!state.tableStates[state.selectedTab]) return;
+    sendMsg({
+      type: "UPDATE_TABLE_STYLE",
+      table_id: state.selectedTab,
+      card_back_style: btn.dataset.back,
+    });
+  });
+});
+
+els.styleTableSwatches.querySelectorAll("[data-table-theme]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (!state.tableStates[state.selectedTab]) return;
+    sendMsg({
+      type: "UPDATE_TABLE_STYLE",
+      table_id: state.selectedTab,
+      table_theme: btn.dataset.tableTheme,
+    });
+  });
+});
+
+els.styleBgSwatches.querySelectorAll("[data-bg-theme]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (!state.tableStates[state.selectedTab]) return;
+    sendMsg({
+      type: "UPDATE_TABLE_STYLE",
+      table_id: state.selectedTab,
+      bg_theme: btn.dataset.bgTheme,
+    });
   });
 });
 
@@ -1721,6 +1820,10 @@ document.querySelectorAll(".btn-preset").forEach((btn) => {
 });
 
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !els.styleModal.classList.contains("hidden")) {
+    closeStyleModal();
+    return;
+  }
   if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
     return;
   }
