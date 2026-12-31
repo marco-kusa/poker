@@ -568,8 +568,13 @@ function renderSeats(table) {
   const handId = hand ? hand.hand_id : "none";
   const seats = getOrderedSeats(table);
   const layout = SEAT_LAYOUTS[seats.length] || SEAT_LAYOUTS[6];
+  const canvasRect = els.stacksLayer.getBoundingClientRect();
   const stackLayout = computeTableStackPositions(
-    seats.map((_, idx) => layout[idx] || [50, 50])
+    seats.map((_, idx) => layout[idx] || [50, 50]),
+    {
+      canvasWidth: canvasRect.width || 1100,
+      canvasHeight: canvasRect.height || 620,
+    }
   );
   const inHand = hand !== null;
   const activeNames = new Set(seats.map((p) => p.name));
@@ -2014,5 +2019,10 @@ async function bootstrapAuth() {
     showLoginScreen("Unable to reach server");
   }
 }
+
+window.addEventListener("resize", () => {
+  const table = state.tableStates[state.selectedTab];
+  if (table) renderSeats(table);
+});
 
 bootstrapAuth();

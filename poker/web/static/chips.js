@@ -286,26 +286,54 @@ function clampInsideFelt(x, y) {
 
 /**
  * Compute optimal, non-overlapping felt positions `[leftPct, topPct]` for any
- * number of seats:
+ * number of seats, scaled to the actual rendered table canvas dimensions so
+ * chip stacks NEVER overlap player cards, seat boxes, the community board, or
+ * each other at any viewport size:
  *  - Central top/bottom players: stacks sit directly in front of them on the felt.
  *  - Side/corner players: stacks sit inward at a 45° angle from their seat box
- *    toward the table, keeping clear of both player cards and community board cards.
+ *    toward the table, then are pushed clear of both seat & board bounding boxes.
  *  - Clamped strictly inside the felt stadium with pairwise repulsion for dense tables.
  */
-export function computeTableStackPositions(seatCoordsPct) {
-  // Center community board + pot exclusion zone in 1100x620 SVG units
-  const boardL = 315;
-  const boardR = 785;
-  const boardT = 195;
-  const boardB = 385;
-  const stackHalfW = 48;
-  const stackH = 40;
-  // Seat box center sits ~35 SVG units below the seat's vertical midpoint (cards are above box)
-  const seatBoxOffsetY = 35;
+export function computeTableStackPositions(
+  seatCoordsPct,
+  { canvasWidth = TABLE_W, canvasHeight = TABLE_H } = {}
+) {
+  const w = Math.max(480, canvasWidth || TABLE_W);
+  const h = Math.max(270, canvasHeight || TABLE_H);
+  // Conversion factors from real CSS pixels to 1100x620 SVG units
+  const pxToSvgX = TABLE_W / w;
+  const pxToSvgY = TABLE_H / h;
 
-  const raw = seatCoordsPct.map(([sxPct, syPct]) => {
+  // Real CSS pixel footprints converted into SVG coordinates
+  const seatHalfW = 78 * pxToSvgX;   // 142px box / 130px cards + margin
+  const seatHalfH = 104 * pxToSvgY;  // cards + box half-height
+  const stackHalfW = 50 * pxToSvgX;  // up to 4 columns of chips
+  const stackH = 44 * pxToSvgY;
+  const seatBoxOffsetY = 34 * pxToSvgY;
+  const gap = 10 * pxToSvgX;
+
+  // Center community board (5x72px + gaps = 392px) + pot + status banner exclusion box
+  const boardHalfW = 204 * pxToSvgX;
+  const boardL = FELT_CX - boardHalfW;
+  const boardR = FELT_CX + boardHalfW;
+  const boardT = FELT_CY - 108 * pxToSvgY;
+  const boardB = FELT_CY + 96 * pxToSvgY;
+
+  const seatRects = seatCoordsPct.map(([sxPct, syPct]) => {
     const sx = (sxPct / 100) * TABLE_W;
     const sy = (syPct / 100) * TABLE_H;
+    return {
+      sx,
+      sy,
+      l: sx - seatHalfW,
+      r: sx + seatHalfW,
+      t: sy - seatHalfH,
+      b: sy + seatHalfH,
+    };
+  });
+
+  const raw = seatRects.map((sr) => {
+    const { sx, sy } = sr;
     const boxY = sy + seatBoxOffsetY;
     const dxCenter = FELT_CX - sx;
     const dyCenter = FELT_CY - sy;
@@ -316,24 +344,49 @@ export function computeTableStackPositions(seatCoordsPct) {
     if (Math.abs(dxCenter) < 30) {
       // Central players (top-center / bottom-center): directly in front on the felt
       px = sx;
-      py = sy > FELT_CY ? 448 : 158;
+      if (sy > FELT_CY) {
+        // Sit right between the status banner bottom and hero's top card edge
+        const minY = boardB + stackH + 8 * pxToSvgY;
+        const maxY = sr.t - 8 * pxToSvgY;
+        py = minY <= maxY ? (minY + maxY) * 0.52 : maxY;
+      } else {
+        // Sit right between top seat bottom (with bet pill clearance) and pot pill top
+        const minY = sr.b + stackH + 14 * pxToSvgY;
+        const maxY = boardT - 8 * pxToSvgY;
+        py = minY <= maxY ? (minY + maxY) * 0.48 : minY;
+      }
     } else if (Math.abs(dyCenter) < 70) {
       // Mid-left / mid-right seats (4-max, 8-max): straight inward onto the felt
       const dirX = dxCenter > 0 ? 1 : -1;
-      px = sx + dirX * 150;
-      py = sy + 12;
+      px = sx + dirX * (seatHalfW + stackHalfW + gap + 6);
+      py = sy + 14 * pxToSvgY;
     } else {
       // Corner / off-center seats: step inward at 45 degrees from the player's seat box
       const dirX = dxCenter > 0 ? 1 : -1;
       const dirY = dyCenter > 0 ? 1 : -1;
-      const diagOffset = 118; // equal X & Y offset = exact 45° inward vector
+      const diagOffset = Math.max(118, seatHalfW + stackHalfW + gap);
       px = sx + dirX * diagOffset;
       py = boxY + dirY * diagOffset;
     }
 
     [px, py] = clampInsideFelt(px, py);
 
-    // Keep clear of the center board & pot exclusion zone
+    // Guarantee clearance from own seat's cards & box
+    if (
+      px + stackHalfW > sr.l - gap &&
+      px - stackHalfW < sr.r + gap &&
+      py > sr.t - gap &&
+      py - stackH < sr.b + gap
+    ) {
+      if (Math.abs(dxCenter) >= 30) {
+        px = dxCenter > 0 ? sr.r + stackHalfW + gap : sr.l - stackHalfW - gap;
+      } else {
+        py = dyCenter > 0 ? sr.b + stackH + gap : sr.t - gap;
+      }
+      [px, py] = clampInsideFelt(px, py);
+    }
+
+    // Guarantee clearance from center board, pot & status banner
     if (
       px + stackHalfW > boardL &&
       px - stackHalfW < boardR &&
@@ -341,7 +394,18 @@ export function computeTableStackPositions(seatCoordsPct) {
       py - stackH < boardB
     ) {
       if (Math.abs(dxCenter) >= 30) {
-        px = px < FELT_CX ? boardL - stackHalfW - 6 : boardR + stackHalfW + 6;
+        const candidateX =
+          px < FELT_CX ? boardL - stackHalfW - 6 : boardR + stackHalfW + 6;
+        // Only pull horizontally if it won't push back into the player's own cards
+        const clearsSeat =
+          dxCenter > 0
+            ? candidateX - stackHalfW >= sr.r + 4
+            : candidateX + stackHalfW <= sr.l - 4;
+        if (clearsSeat) {
+          px = candidateX;
+        } else {
+          py = py > FELT_CY ? boardB + stackH + 6 : boardT - 6;
+        }
       } else {
         py = py > FELT_CY ? boardB + stackH + 6 : boardT - 6;
       }
@@ -352,8 +416,8 @@ export function computeTableStackPositions(seatCoordsPct) {
   });
 
   // Pairwise repulsion so stacks never overlap on dense (7–9 player) tables
-  const minDist = 92;
-  for (let iter = 0; iter < 3; iter++) {
+  const minDist = Math.max(92, stackHalfW * 2 + 6);
+  for (let iter = 0; iter < 4; iter++) {
     for (let i = 0; i < raw.length; i++) {
       for (let j = i + 1; j < raw.length; j++) {
         const dx = raw[j][0] - raw[i][0];
