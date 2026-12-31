@@ -3,6 +3,7 @@ import random
 import time
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Set, Tuple
+from uuid import uuid4
 
 from poker.core.bot import BOT_NAMES, PokerBot
 from poker.core.controller import AsyncTableController
@@ -11,6 +12,8 @@ from poker.core.utils import ValueContainer
 from poker.web.auth import AuthManager, UserAccount
 from poker.web.persistence import StateStore
 
+
+VALID_CARD_STYLES = ("classic", "vintage", "modern", "noir")
 
 DEFAULT_TABLES = [
     {
@@ -204,6 +207,10 @@ class LiveTable:
         self.min_buy_in = config["min_buy_in"]
         self.max_buy_in = config["max_buy_in"]
         self.max_seats = config.get("max_seats", 6)
+        self.card_style = config.get("card_style", "classic")
+        if self.card_style not in VALID_CARD_STYLES:
+            self.card_style = "classic"
+        self.four_color = bool(config.get("four_color", False))
 
         self.get_bankroll = get_bankroll
         self.on_broadcast = on_broadcast
@@ -219,6 +226,7 @@ class LiveTable:
         self.human_seats: Dict[str, dict] = {}  # username -> {buy_in, pending_leave}
         self.pending_sit_ins: Dict[str, int] = {}  # username -> buy_in
         self._last_recorded_hand_id: Optional[str] = None
+        self.hand_archive: List[dict] = []  # Full completed hand histories for this table
         self._auto_loop_task: Optional[asyncio.Task] = None
         self._running = False
         self.paused = False
@@ -355,6 +363,39 @@ class LiveTable:
             if hand is not None and hand.id != self._last_recorded_hand_id:
                 self._last_recorded_hand_id = hand.id
                 all_p = list(hand.players) + list(hand.folded_players)
+                # Archive full hand history on the table for admin review
+                hand_dict = hand.to_dict(viewer=None)
+                self.hand_archive.append(
+                    {
+                        "hand_number": self.table.hand_number,
+                        "hand_id": hand.id,
+                        "timestamp": round(time.time(), 2),
+                        "board": hand_dict["board"],
+                        "pot_total": hand_dict["pot_total"],
+                        "showdown": hand_dict["showdown"],
+                        "players": [
+                            {
+                                "name": p.name,
+                                "is_bot": p.is_bot,
+                                "position": (p.position or "").strip(),
+                                "starting_stack": p.starting_stack,
+                                "ending_stack": p.stack.value,
+                                "won": p.hand_winnings,
+                                "net": p.stack.value - p.starting_stack,
+                                "cards": (
+                                    [f"{c.rank}{c.suit}" for c in p.cards]
+                                    if p.cards
+                                    else []
+                                ),
+                                "folded": p.curbet == "Fold",
+                            }
+                            for p in all_p
+                        ],
+                        "history": [list(entry) for entry in hand.history],
+                    }
+                )
+                self.hand_archive = self.hand_archive[-500:]
+
                 needs_cleanup = False
                 for p in all_p:
                     if not p.is_bot:
@@ -520,7 +561,103 @@ class LiveTable:
         state["human_buy_in"] = seat_info["buy_in"] if seat_info else 0
         state["paused"] = self.paused
         state["pause_reason"] = self.pause_reason
+        state["card_style"] = self.card_style
+        state["four_color"] = self.four_color
+        state["recent_hands"] = self.get_recent_hands_for_viewer(viewer, limit=20)
         return state
+
+    def _sanitize_archived_hand(self, h: dict, viewer: str, is_admin: bool = False) -> dict:
+        """Mask folded/hidden hole cards for non-admin viewers on archived hands."""
+        showdown_names = {s["player"] for s in h.get("showdown", [])}
+        players = []
+        for p in h.get("players", []):
+            reveal = is_admin or (p["name"] == viewer) or (p["name"] in showdown_names and not p.get("folded"))
+            players.append(
+                {
+                    "name": p["name"],
+                    "is_bot": p["is_bot"],
+                    "position": p["position"],
+                    "starting_stack": p["starting_stack"],
+                    "ending_stack": p["ending_stack"],
+                    "won": p["won"],
+                    "net": p["net"],
+                    "cards": p["cards"] if reveal else [],
+                    "folded": p["folded"],
+                }
+            )
+        return {
+            "hand_number": h["hand_number"],
+            "hand_id": h["hand_id"],
+            "timestamp": h["timestamp"],
+            "board": h["board"],
+            "pot_total": h["pot_total"],
+            "showdown": h.get("showdown", []),
+            "players": players,
+            "history": h["history"],
+        }
+
+    def get_recent_hands_for_viewer(
+        self, viewer: str, limit: int = 20, is_admin: bool = False
+    ) -> List[dict]:
+        slice_hands = self.hand_archive[-limit:] if limit else self.hand_archive
+        return [self._sanitize_archived_hand(h, viewer, is_admin=is_admin) for h in slice_hands]
+
+    def get_full_history_for_viewer(
+        self, viewer: str, is_admin: bool = False
+    ) -> dict:
+        hands = self.get_recent_hands_for_viewer(viewer, limit=0, is_admin=is_admin)
+        cur = self.table.current_hand
+        if cur is not None and not any(h["hand_id"] == cur.id for h in hands):
+            all_p = list(cur.players) + list(cur.folded_players)
+            hand_dict = cur.to_dict(viewer=viewer)
+            hands.append(
+                {
+                    "hand_number": self.table.hand_number,
+                    "hand_id": cur.id,
+                    "timestamp": round(time.time(), 2),
+                    "in_progress": cur.phase != "HAND_OVER",
+                    "board": hand_dict["board"],
+                    "pot_total": hand_dict["pot_total"],
+                    "showdown": hand_dict["showdown"],
+                    "players": [
+                        {
+                            "name": p.name,
+                            "is_bot": p.is_bot,
+                            "position": (p.position or "").strip(),
+                            "starting_stack": p.starting_stack,
+                            "ending_stack": p.stack.value,
+                            "won": p.hand_winnings,
+                            "net": p.stack.value - p.starting_stack,
+                            "cards": (
+                                [f"{c.rank}{c.suit}" for c in p.cards]
+                                if (
+                                    p.cards
+                                    and (
+                                        p.name == viewer
+                                        or (cur.phase == "HAND_OVER" and not cur.over and p.curbet != "Fold")
+                                    )
+                                )
+                                else []
+                            ),
+                            "folded": p.curbet == "Fold",
+                        }
+                        for p in all_p
+                    ],
+                    "history": [list(row) for row in cur.history],
+                }
+            )
+        return {
+            "id": self.id,
+            "name": self.name,
+            "blinds": f"${self.small_blind}/${self.big_blind}",
+            "small_blind": self.small_blind,
+            "max_seats": self.max_seats,
+            "hand_number": self.table.hand_number,
+            "card_style": self.card_style,
+            "four_color": self.four_color,
+            "live": True,
+            "hands": hands,
+        }
 
     def get_summary(self, viewer: str) -> dict:
         hand = self.table.current_hand
@@ -547,6 +684,8 @@ class LiveTable:
             "seated_humans": len(self.human_seats),
             "paused": self.paused,
             "pause_reason": self.pause_reason,
+            "card_style": self.card_style,
+            "four_color": self.four_color,
             "default_buy_in": self.default_buy_in,
             "min_buy_in": self.min_buy_in,
             "max_buy_in": self.max_buy_in,
@@ -562,12 +701,15 @@ class LiveTable:
                 "min_buy_in": self.min_buy_in,
                 "max_buy_in": self.max_buy_in,
                 "max_seats": self.max_seats,
+                "card_style": self.card_style,
+                "four_color": self.four_color,
             },
             "bot_counter": self._bot_counter,
             "name_pool": list(self._name_pool),
             "human_seats": {k: dict(v) for k, v in self.human_seats.items()},
             "pending_sit_ins": dict(self.pending_sit_ins),
             "last_recorded_hand_id": self._last_recorded_hand_id,
+            "hand_archive": list(self.hand_archive),
             "table": {
                 "seats": self.table.seats,
                 "dealer_idx": self.table.dealer_idx,
@@ -606,6 +748,7 @@ class LiveTable:
         lt.human_seats = {k: dict(v) for k, v in snap.get("human_seats", {}).items()}
         lt.pending_sit_ins = dict(snap.get("pending_sit_ins", {}))
         lt._last_recorded_hand_id = snap["last_recorded_hand_id"]
+        lt.hand_archive = list(snap.get("hand_archive", []))
 
         t_snap = snap["table"]
         lt.table.seats = t_snap["seats"]
@@ -672,6 +815,7 @@ class PokerRoom:
         self._running = False
         self._table_counter = 0
         self.tables: Dict[str, LiveTable] = {}
+        self.archived_tables: Dict[str, dict] = {}
         self.bankrolls: Dict[str, PlayerBankroll] = {}
 
         restored = self.state_store.load() if self.state_store is not None else None
@@ -679,6 +823,7 @@ class PokerRoom:
             self.auth = AuthManager(users=restored.get("users"))
             self.bankrolls = restored.get("bankrolls", {})
             self._table_counter = restored.get("table_counter", 0)
+            self.archived_tables = dict(restored.get("archived_tables", {}))
             for uname in self.auth.users:
                 self._ensure_bankroll(uname)
             for t_snap in restored["tables"]:
@@ -751,6 +896,7 @@ class PokerRoom:
             "bankrolls": dict(self.bankrolls),
             "table_counter": self._table_counter,
             "tables": [lt.to_snapshot() for lt in self.tables.values()],
+            "archived_tables": dict(self.archived_tables),
         }
         self.state_store.save_atomic(snapshot)
 
@@ -910,6 +1056,8 @@ class PokerRoom:
         default_buy_in: Optional[int] = None,
         min_buy_in: Optional[int] = None,
         max_buy_in: Optional[int] = None,
+        card_style: str = "classic",
+        four_color: bool = False,
     ) -> LiveTable:
         clean_name = (name or "").strip()
         if not clean_name:
@@ -930,6 +1078,8 @@ class PokerRoom:
             or max_seats > 9
         ):
             raise InvalidActionError("Number of players must be between 2 and 9")
+        if card_style not in VALID_CARD_STYLES:
+            raise InvalidActionError(f"Unknown card style: {card_style!r}")
 
         bb = small_blind * 2
         resolved_min = int(min_buy_in) if min_buy_in is not None else bb * 20
@@ -942,10 +1092,9 @@ class PokerRoom:
             raise InvalidActionError("Invalid buy-in limits")
 
         self._table_counter += 1
-        table_id = f"custom-{self._table_counter}"
-        while table_id in self.tables:
-            self._table_counter += 1
-            table_id = f"custom-{self._table_counter}"
+        table_id = f"tbl-{uuid4().hex[:8]}"
+        while table_id in self.tables or table_id in self.archived_tables:
+            table_id = f"tbl-{uuid4().hex[:8]}"
 
         cfg = {
             "id": table_id,
@@ -955,6 +1104,8 @@ class PokerRoom:
             "min_buy_in": resolved_min,
             "max_buy_in": resolved_max,
             "max_seats": max_seats,
+            "card_style": card_style,
+            "four_color": bool(four_color),
         }
         lt = LiveTable(
             config=cfg,
@@ -973,24 +1124,189 @@ class PokerRoom:
             lt.start_autonomous_loop()
         return lt
 
-    async def delete_table(self, table_id: str):
+    async def update_table_appearance(
+        self,
+        table_id: str,
+        card_style: Optional[str] = None,
+        four_color: Optional[bool] = None,
+    ) -> LiveTable:
+        lt = self.get_table(table_id)
+        if card_style is not None:
+            if card_style not in VALID_CARD_STYLES:
+                raise InvalidActionError(f"Unknown card style: {card_style!r}")
+            lt.card_style = card_style
+        if four_color is not None:
+            lt.four_color = bool(four_color)
+        self._log(
+            "TABLE_STYLE_UPDATED",
+            table_id=table_id,
+            card_style=lt.card_style,
+            four_color=lt.four_color,
+        )
+        self.save_state()
+        await lt.on_broadcast(
+            table_id,
+            {
+                "type": "TABLE_STYLE_UPDATED",
+                "table_id": table_id,
+                "card_style": lt.card_style,
+                "four_color": lt.four_color,
+            },
+        )
+        return lt
+
+    async def delete_table(self, table_id: str, deleted_by: Optional[str] = None):
         if table_id not in self.tables:
             raise InvalidActionError(f"Unknown table: {table_id!r}")
-        if len(self.tables) <= 1:
-            raise InvalidActionError("Cannot delete the last remaining table")
 
         lt = self.tables[table_id]
         await lt.close()
+
+        # Refund queued / cash out seated humans back to their wallets before archiving
         for uname, refund in list(lt.pending_sit_ins.items()):
             self.get_bankroll(uname).deposit_cash_out(refund, lt.id, lt.name)
         lt.pending_sit_ins.clear()
         for uname in list(lt.human_seats.keys()):
             cash_out_amt = lt.get_user_stack(uname)
+            seat = lt._find_seat(uname)
+            if seat is not None:
+                lt.table.seats.remove(seat)
             self.get_bankroll(uname).deposit_cash_out(cash_out_amt, lt.id, lt.name)
         lt.human_seats.clear()
 
+        # Archive full resumable snapshot under its unique table_id
+        snap = lt.to_snapshot()
+        self.archived_tables[table_id] = {
+            "id": lt.id,
+            "name": lt.name,
+            "blinds": f"${lt.small_blind}/${lt.big_blind}",
+            "small_blind": lt.small_blind,
+            "max_seats": lt.max_seats,
+            "hand_number": lt.table.hand_number,
+            "card_style": lt.card_style,
+            "four_color": lt.four_color,
+            "archived_at": round(time.time(), 2),
+            "deleted_by": deleted_by,
+            "snapshot": snap,
+        }
+
         del self.tables[table_id]
-        self._log("TABLE_DELETED", table_id=table_id)
+        self._log("TABLE_ARCHIVED", table_id=table_id, name=lt.name, by=deleted_by)
+        self.save_state()
+
+    def list_archived_tables(self) -> List[dict]:
+        items = []
+        for entry in self.archived_tables.values():
+            items.append(
+                {
+                    "id": entry["id"],
+                    "name": entry["name"],
+                    "blinds": entry["blinds"],
+                    "small_blind": entry["small_blind"],
+                    "max_seats": entry["max_seats"],
+                    "hand_number": entry["hand_number"],
+                    "card_style": entry.get("card_style", "classic"),
+                    "four_color": entry.get("four_color", False),
+                    "archived_at": entry["archived_at"],
+                    "deleted_by": entry.get("deleted_by"),
+                }
+            )
+        items.sort(key=lambda x: x["archived_at"], reverse=True)
+        return items
+
+    def get_archived_table_history(self, table_id: str) -> dict:
+        if table_id not in self.archived_tables:
+            raise InvalidActionError(f"Unknown archived table: {table_id!r}")
+        entry = self.archived_tables[table_id]
+        snap = entry["snapshot"]
+        hands = list(snap.get("hand_archive", []))
+
+        # Include in-progress hand if it wasn't already recorded in hand_archive
+        cur_hand = snap.get("table", {}).get("current_hand")
+        if cur_hand is not None and not any(h["hand_id"] == cur_hand.id for h in hands):
+            all_p = list(cur_hand.players) + list(cur_hand.folded_players)
+            hand_dict = cur_hand.to_dict(viewer=None)
+            hands.append(
+                {
+                    "hand_number": snap["table"].get("hand_number", 0),
+                    "hand_id": cur_hand.id,
+                    "timestamp": entry["archived_at"],
+                    "in_progress": cur_hand.phase != "HAND_OVER",
+                    "board": hand_dict["board"],
+                    "pot_total": hand_dict["pot_total"],
+                    "showdown": hand_dict["showdown"],
+                    "players": [
+                        {
+                            "name": p.name,
+                            "is_bot": p.is_bot,
+                            "position": (p.position or "").strip(),
+                            "starting_stack": p.starting_stack,
+                            "ending_stack": p.stack.value,
+                            "won": p.hand_winnings,
+                            "net": p.stack.value - p.starting_stack,
+                            "cards": (
+                                [f"{c.rank}{c.suit}" for c in p.cards]
+                                if p.cards
+                                else []
+                            ),
+                            "folded": p.curbet == "Fold",
+                        }
+                        for p in all_p
+                    ],
+                    "history": [list(row) for row in cur_hand.history],
+                }
+            )
+
+        return {
+            "id": entry["id"],
+            "name": entry["name"],
+            "blinds": entry["blinds"],
+            "small_blind": entry["small_blind"],
+            "max_seats": entry["max_seats"],
+            "hand_number": entry["hand_number"],
+            "card_style": entry.get("card_style", "classic"),
+            "four_color": entry.get("four_color", False),
+            "archived_at": entry["archived_at"],
+            "deleted_by": entry.get("deleted_by"),
+            "hands": hands,
+        }
+
+    def resume_archived_table(
+        self, table_id: str, acting_admin: Optional[str] = None
+    ) -> LiveTable:
+        if table_id not in self.archived_tables:
+            raise InvalidActionError(f"Unknown archived table: {table_id!r}")
+        if table_id in self.tables:
+            raise InvalidActionError(f"Table {table_id!r} is already active")
+
+        entry = self.archived_tables.pop(table_id)
+        lt = LiveTable.from_snapshot(
+            entry["snapshot"],
+            get_bankroll=self.get_bankroll,
+            on_broadcast=self._handle_table_event,
+            bot_delay=self.bot_delay,
+            turn_timeout=self.turn_timeout,
+            between_hand_delay=self.between_hand_delay,
+            get_user_chips_in_play=self.user_chips_in_play,
+        )
+        # Ensure restored archived table is unpaused (humans were already cashed out on archive)
+        lt.paused = False
+        lt.pause_reason = None
+        lt.controller._paused = False
+        self.tables[lt.id] = lt
+        self._log("TABLE_RESUMED_FROM_HISTORY", table_id=lt.id, name=lt.name, by=acting_admin)
+        self.save_state()
+        if self._running:
+            lt.start_autonomous_loop()
+        return lt
+
+    def purge_archived_table(
+        self, table_id: str, acting_admin: Optional[str] = None
+    ) -> None:
+        if table_id not in self.archived_tables:
+            raise InvalidActionError(f"Unknown archived table: {table_id!r}")
+        del self.archived_tables[table_id]
+        self._log("TABLE_PURGED", table_id=table_id, by=acting_admin)
         self.save_state()
 
     # --- Per-User Queries ---
@@ -1044,6 +1360,7 @@ class PokerRoom:
         }
         if acct and acct.is_admin:
             summary["admin_users"] = self.list_users_admin()
+            summary["archived_tables"] = self.list_archived_tables()
         return summary
 
     def get_all_table_states(self, viewer: str) -> Dict[str, dict]:

@@ -1,9 +1,11 @@
 from contextlib import asynccontextmanager
+from datetime import datetime
+from html import escape
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -220,6 +222,29 @@ def create_app(
         user = _require_user(request)
         return hub.build_sync_payload(viewer=user.username)
 
+    @app.get("/api/tables/{table_id}/history")
+    async def api_live_table_history(table_id: str, request: Request):
+        user = _require_user(request)
+        if table_id in hub.room.tables:
+            lt = hub.room.tables[table_id]
+            return lt.get_full_history_for_viewer(
+                viewer=user.username, is_admin=user.is_admin
+            )
+        if user.is_admin and table_id in hub.room.archived_tables:
+            data = hub.room.get_archived_table_history(table_id)
+            data["live"] = False
+            return data
+        raise HTTPException(status_code=404, detail=f"Unknown table: {table_id!r}")
+
+    @app.get("/table-history/{table_id}", response_class=HTMLResponse)
+    async def live_table_history_page(table_id: str, request: Request):
+        user = _require_user(request)
+        if table_id not in hub.room.tables and not (
+            user.is_admin and table_id in hub.room.archived_tables
+        ):
+            raise HTTPException(status_code=404, detail=f"Unknown table: {table_id!r}")
+        return FileResponse(STATIC_DIR / "history.html")
+
     # --- Admin Endpoints ---
 
     @app.get("/api/admin/users")
@@ -281,6 +306,185 @@ def create_app(
         await hub.broadcast_sync_all()
         return {"users": hub.room.list_users_admin()}
 
+    @app.get("/api/admin/table-history")
+    async def api_admin_table_history(request: Request):
+        _require_admin(request)
+        return {"archived_tables": hub.room.list_archived_tables()}
+
+    @app.get("/api/admin/table-history/{table_id}")
+    async def api_admin_table_history_detail(table_id: str, request: Request):
+        _require_admin(request)
+        try:
+            return hub.room.get_archived_table_history(table_id)
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.get("/admin/table-history/{table_id}", response_class=HTMLResponse)
+    async def admin_table_history_page(table_id: str, request: Request):
+        _require_admin(request)
+        try:
+            data = hub.room.get_archived_table_history(table_id)
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+        archived_str = datetime.fromtimestamp(data["archived_at"]).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+        hands_html_parts = []
+        for h in reversed(data["hands"]):
+            board_str = " ".join(escape(c) for c in h["board"]) or "—"
+            status_tag = (
+                '<span class="pill warn">In Progress</span>'
+                if h.get("in_progress")
+                else '<span class="pill">Completed</span>'
+            )
+            players_rows = "".join(
+                f"<tr>"
+                f"<td><strong>{escape(p['name'])}</strong>{' <span class=\"tag\">BOT</span>' if p['is_bot'] else ''}</td>"
+                f"<td>{escape(p['position'])}</td>"
+                f"<td>{' '.join(escape(c) for c in p['cards']) or '—'}</td>"
+                f"<td>${p['starting_stack']:,}</td>"
+                f"<td>${p['ending_stack']:,}</td>"
+                f"<td class=\"{'pos' if p['net'] > 0 else 'neg' if p['net'] < 0 else ''}\">{'+' if p['net'] > 0 else ''}${p['net']:,}</td>"
+                f"</tr>"
+                for p in h["players"]
+            )
+            action_lines = "".join(
+                f"<div class=\"act-line{' street' if row and row[0] == 'New Street:' else ''}\">"
+                f"{escape(' '.join(str(x) for x in row))}"
+                f"</div>"
+                for row in h["history"]
+                if not (row and row[0] == "Hand Id:")
+            )
+            hands_html_parts.append(
+                f"""
+                <section class="hand-card">
+                  <div class="hand-head">
+                    <div>
+                      <h3>Hand #{h['hand_number']} <span class="code">{escape(h['hand_id'][:12])}</span> {status_tag}</h3>
+                      <div class="muted">Board: <strong>{board_str}</strong></div>
+                    </div>
+                    <div class="muted">Pot: <strong>${h['pot_total']:,}</strong></div>
+                  </div>
+                  <table class="players-tbl">
+                    <thead><tr><th>Player</th><th>Pos</th><th>Cards</th><th>Start</th><th>End</th><th>Net</th></tr></thead>
+                    <tbody>{players_rows}</tbody>
+                  </table>
+                  <div class="actions-box">{action_lines or '<div class="muted">No actions recorded.</div>'}</div>
+                </section>
+                """
+            )
+
+        body_hands = (
+            "".join(hands_html_parts)
+            if hands_html_parts
+            else '<div class="hand-card muted">No hands were played at this table before it was archived.</div>'
+        )
+        html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Table History — {escape(data['name'])} ({escape(data['id'])})</title>
+  <style>
+    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    body {{
+      background: #0b1017; color: #eef2f7;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 26px 24px 60px;
+    }}
+    .wrap {{ max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }}
+    .top {{
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+      padding: 18px 20px; border-radius: 14px; background: #121924;
+      border: 1px solid rgba(229, 193, 108, 0.35);
+    }}
+    h1 {{ font-size: 22px; margin-bottom: 6px; }}
+    .muted {{ color: #8b98ab; font-size: 13px; }}
+    .code {{
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; padding: 2px 7px; border-radius: 5px;
+      background: rgba(255,255,255,0.07); color: #e5c16c;
+    }}
+    .btn {{
+      display: inline-block; padding: 7px 14px; border-radius: 8px; text-decoration: none;
+      background: rgba(255,255,255,0.08); color: #eef2f7; font-size: 12px; font-weight: 700;
+    }}
+    .hand-card {{
+      background: #121924; border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;
+    }}
+    .hand-head {{ display: flex; justify-content: space-between; align-items: center; gap: 12px; }}
+    h3 {{ font-size: 15px; display: flex; align-items: center; gap: 8px; }}
+    .pill {{
+      font-size: 10px; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+      background: rgba(46,204,113,0.18); color: #2ecc71; font-weight: 700;
+    }}
+    .pill.warn {{ background: rgba(245,158,11,0.2); color: #fbbf24; }}
+    .tag {{
+      font-size: 9px; padding: 1px 4px; border-radius: 4px;
+      background: rgba(148,163,184,0.2); color: #94a3b8; margin-left: 4px;
+    }}
+    .players-tbl {{ width: 100%; border-collapse: collapse; font-size: 12px; }}
+    .players-tbl th, .players-tbl td {{
+      text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.06);
+    }}
+    .players-tbl th {{ color: #8b98ab; text-transform: uppercase; font-size: 10px; letter-spacing: 0.6px; }}
+    .pos {{ color: #2ecc71; font-weight: 700; }}
+    .neg {{ color: #e74c3c; font-weight: 700; }}
+    .actions-box {{
+      background: #0b1017; border-radius: 8px; padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+      display: flex; flex-direction: column; gap: 4px;
+    }}
+    .act-line.street {{ color: #93c5fd; font-weight: 700; margin-top: 6px; }}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <h1>♠ {escape(data['name'])} <span class="code">{escape(data['id'])}</span></h1>
+        <div class="muted">
+          Blinds {escape(data['blinds'])} • {data['max_seats']}-Max • Deck: {escape(data['card_style'])}{' (4-color)' if data['four_color'] else ''} • {len(data['hands'])} hand(s) recorded
+        </div>
+        <div class="muted" style="margin-top:4px;">
+          Archived {escape(archived_str)}{f" by {escape(data['deleted_by'])}" if data.get('deleted_by') else ""}
+        </div>
+      </div>
+      <div>
+        <a class="btn" href="/api/admin/table-history/{escape(data['id'])}" target="_blank" rel="noopener">Raw JSON ↗</a>
+      </div>
+    </header>
+    {body_hands}
+  </div>
+</body>
+</html>"""
+        return HTMLResponse(content=html)
+
+    @app.post("/api/admin/table-history/{table_id}/resume")
+    async def api_admin_resume_table(table_id: str, request: Request):
+        admin = _require_admin(request)
+        try:
+            lt = hub.room.resume_archived_table(table_id, acting_admin=admin.username)
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        await hub.broadcast_sync_all()
+        return {
+            "table_id": lt.id,
+            "archived_tables": hub.room.list_archived_tables(),
+        }
+
+    @app.delete("/api/admin/table-history/{table_id}")
+    async def api_admin_purge_table(table_id: str, request: Request):
+        admin = _require_admin(request)
+        try:
+            hub.room.purge_archived_table(table_id, acting_admin=admin.username)
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        await hub.broadcast_sync_all()
+        return {"archived_tables": hub.room.list_archived_tables()}
+
     # --- Authenticated WebSocket ---
 
     @app.websocket("/ws")
@@ -329,6 +533,8 @@ def create_app(
                         sb = msg.get("small_blind", 10)
                         max_seats = msg.get("max_seats", 6)
                         default_buy_in = msg.get("default_buy_in")
+                        card_style = msg.get("card_style", "classic")
+                        four_color = bool(msg.get("four_color", False))
                         try:
                             if isinstance(sb, bool):
                                 raise ValueError
@@ -348,13 +554,21 @@ def create_app(
                             small_blind=sb,
                             max_seats=max_seats,
                             default_buy_in=default_buy_in,
+                            card_style=card_style,
+                            four_color=four_color,
                         )
                         await hub.broadcast_sync_all()
                         await hub._send_safe(
                             ws, {"type": "TABLE_CREATED", "table_id": lt.id}
                         )
+                    elif mtype == "UPDATE_TABLE_STYLE":
+                        await hub.room.update_table_appearance(
+                            table_id=table_id,
+                            card_style=msg.get("card_style"),
+                            four_color=msg.get("four_color"),
+                        )
                     elif mtype == "DELETE_TABLE":
-                        await hub.room.delete_table(table_id)
+                        await hub.room.delete_table(table_id, deleted_by=username)
                         await hub.broadcast_sync_all(
                             extra_message={
                                 "type": "TABLE_DELETED",

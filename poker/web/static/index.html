@@ -57,10 +57,6 @@
 
         <div class="topbar-meta">
           <span id="current-user-badge" class="user-badge"></span>
-          <label class="toggle-label" title="Toggle 4-color tournament deck">
-            <input type="checkbox" id="four-color-toggle" />
-            <span>4-Color</span>
-          </label>
           <button id="btn-logout" class="btn btn-ghost btn-sm">Logout</button>
           <span id="ws-status" class="ws-dot disconnected" title="Disconnected"></span>
         </div>
@@ -93,9 +89,30 @@
         <div class="sidebar-section">
           <div class="sidebar-header">
             <h2 id="sidebar-table-title">Hand History</h2>
-            <span id="street-badge" class="pill pill-muted">—</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <a id="btn-live-history" class="btn btn-ghost btn-xs" href="#" target="_blank" rel="noopener" title="Open live full table history in a new tab">Full ↗</a>
+              <span id="street-badge" class="pill pill-muted">—</span>
+            </div>
           </div>
           <div id="history-log" class="history-log"></div>
+        </div>
+
+        <div class="sidebar-section sidebar-seat-controls">
+          <div class="sidebar-header">
+            <h2>Deck Style</h2>
+          </div>
+          <div class="deck-controls">
+            <select id="table-style-select" class="deck-select" aria-label="Card Style">
+              <option value="classic">Classic Casino</option>
+              <option value="vintage">Vintage Parchment</option>
+              <option value="modern">Modern Jumbo</option>
+              <option value="noir">Noir Gold</option>
+            </select>
+            <label class="toggle-label" title="4-color deck for this table">
+              <input type="checkbox" id="table-four-color" />
+              <span>4-Color</span>
+            </label>
+          </div>
         </div>
 
         <div class="sidebar-section sidebar-seat-controls">
@@ -106,6 +123,19 @@
           <div id="seat-panel" class="seat-panel"></div>
         </div>
       </aside>
+    </main>
+
+    <!-- View 1b: Empty Room State (when 0 tables are active) -->
+    <main id="empty-room-view" class="empty-room-view hidden">
+      <div class="empty-room-card">
+        <span class="brand-suit" style="font-size:40px;">♠</span>
+        <h2>No Active Tables</h2>
+        <p class="muted">Create a new poker table or resume an archived table from Admin History.</p>
+        <div style="display:flex; gap:10px; justify-content:center; margin-top:8px;">
+          <button id="btn-empty-new-table" class="btn btn-primary">+ Create New Table</button>
+          <button id="btn-empty-history" class="btn btn-ghost hidden">Open Table History</button>
+        </div>
+      </div>
     </main>
 
     <!-- View 2: Bankroll & Earnings Dashboard -->
@@ -179,6 +209,14 @@
             <span id="admin-users-count" class="pill pill-muted">0 users</span>
           </div>
           <div id="admin-users-list" class="admin-users-list"></div>
+        </section>
+
+        <section class="card-panel">
+          <div class="panel-header">
+            <h3>Table History (Deleted / Resumable Tables)</h3>
+            <span id="admin-history-count" class="pill pill-muted">0 archived</span>
+          </div>
+          <div id="admin-history-list" class="admin-users-list"></div>
         </section>
       </div>
     </main>
@@ -254,6 +292,22 @@
             <span class="muted">$</span>
             <input id="new-table-buyin" type="number" min="40" max="500000" step="50" value="2000" required />
             <span id="new-table-buyin-range" class="muted">Min $400 • Max $6,000</span>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="new-table-style">Card Style</label>
+          <div class="inline-field">
+            <select id="new-table-style" class="deck-select">
+              <option value="classic">Classic Casino</option>
+              <option value="vintage">Vintage Parchment</option>
+              <option value="modern">Modern Jumbo</option>
+              <option value="noir">Noir Gold</option>
+            </select>
+            <label class="toggle-label">
+              <input id="new-table-fourcolor" type="checkbox" />
+              <span>4-Color Deck</span>
+            </label>
           </div>
         </div>
 

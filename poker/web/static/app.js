@@ -14,10 +14,9 @@ const state = {
   reconnectTimer: null,
   user: null, // { username, is_admin }
   viewer: null,
-  room: null, // { viewer, is_admin, tables: [...], bankroll: {...}, admin_users?: [...] }
+  room: null, // { viewer, is_admin, tables: [...], bankroll: {...}, admin_users?: [...], archived_tables?: [...] }
   tableStates: {}, // table_id -> table state dict
-  selectedTab: "main", // table_id, "bankroll", or "admin"
-  fourColor: false,
+  selectedTab: "main", // table_id, "bankroll", "admin", or null (0 tables)
   toastTimer: null,
   // Render caches for the currently viewed table (prevents flicker)
   renderedTableId: null,
@@ -25,8 +24,8 @@ const state = {
   lastPotsKey: "",
   lastActionKey: "",
   lastSeatPanelKey: "",
-  lastHistoryCount: -1,
-  lastHandId: null,
+  lastHistoryKey: "",
+  expandedPrevHands: new Set(),
   seatNodes: new Map(),
   // Active turn timer state synced from server
   activeTimer: null,
@@ -52,14 +51,19 @@ const els = {
   wsStatus: document.getElementById("ws-status"),
   tableTabs: document.getElementById("table-tabs"),
   walletBalance: document.getElementById("wallet-balance"),
-  fourColorToggle: document.getElementById("four-color-toggle"),
   tableView: document.getElementById("table-view"),
+  emptyRoomView: document.getElementById("empty-room-view"),
+  btnEmptyNewTable: document.getElementById("btn-empty-new-table"),
+  btnEmptyHistory: document.getElementById("btn-empty-history"),
   bankrollView: document.getElementById("bankroll-view"),
   adminView: document.getElementById("admin-view"),
   actionDock: document.getElementById("action-dock"),
   sidebarTableTitle: document.getElementById("sidebar-table-title"),
+  btnLiveHistory: document.getElementById("btn-live-history"),
   handBadge: document.getElementById("hand-badge"),
   streetBadge: document.getElementById("street-badge"),
+  tableStyleSelect: document.getElementById("table-style-select"),
+  tableFourColor: document.getElementById("table-four-color"),
   potsBar: document.getElementById("pots-bar"),
   boardCards: document.getElementById("board-cards"),
   statusBanner: document.getElementById("status-banner"),
@@ -86,6 +90,8 @@ const els = {
   adminNewIsAdmin: document.getElementById("admin-new-isadmin"),
   adminUsersCount: document.getElementById("admin-users-count"),
   adminUsersList: document.getElementById("admin-users-list"),
+  adminHistoryCount: document.getElementById("admin-history-count"),
+  adminHistoryList: document.getElementById("admin-history-list"),
   // Create Table modal
   createModal: document.getElementById("create-table-modal"),
   createForm: document.getElementById("create-table-form"),
@@ -96,6 +102,8 @@ const els = {
   newTableBbLabel: document.getElementById("new-table-bb-label"),
   newTableBuyin: document.getElementById("new-table-buyin"),
   newTableBuyinRange: document.getElementById("new-table-buyin-range"),
+  newTableStyle: document.getElementById("new-table-style"),
+  newTableFourColor: document.getElementById("new-table-fourcolor"),
   blindPresets: document.getElementById("blind-presets"),
   seatCountPills: document.getElementById("seat-count-pills"),
   toast: document.getElementById("toast"),
@@ -209,10 +217,9 @@ function connect() {
       if (
         state.selectedTab !== "bankroll" &&
         state.selectedTab !== "admin" &&
-        !state.tableStates[state.selectedTab] &&
-        state.room.tables.length > 0
+        !state.tableStates[state.selectedTab]
       ) {
-        state.selectedTab = state.room.tables[0].id;
+        state.selectedTab = state.room.tables.length > 0 ? state.room.tables[0].id : null;
       }
       renderAll();
     } else if (msg.type === "ROOM_EVENT") {
@@ -233,8 +240,7 @@ function connect() {
       }
     } else if (msg.type === "TABLE_DELETED") {
       if (state.selectedTab === msg.table_id) {
-        const fallback = state.room?.tables?.[0]?.id || "bankroll";
-        state.selectedTab = fallback;
+        state.selectedTab = state.room?.tables?.[0]?.id || null;
         resetTableCaches();
         renderAll();
       }
@@ -262,8 +268,8 @@ function resetTableCaches() {
   state.lastPotsKey = "";
   state.lastActionKey = "";
   state.lastSeatPanelKey = "";
-  state.lastHistoryCount = -1;
-  state.lastHandId = null;
+  state.lastHistoryKey = "";
+  state.expandedPrevHands.clear();
   state.activeTimer = null;
   if (state.timerRafId !== null) {
     cancelAnimationFrame(state.timerRafId);
@@ -358,7 +364,6 @@ function renderTopTabs() {
   els.btnNavAdmin.classList.toggle("active", state.selectedTab === "admin");
 
   const tables = state.room.tables || [];
-  const canDelete = tables.length > 1;
   const activeIds = new Set(tables.map((t) => t.id));
 
   for (const [tid, node] of tabNodes.entries()) {
@@ -387,8 +392,8 @@ function renderTopTabs() {
     node.subEl.textContent =
       t.human_seated && t.human_stack !== null ? fmtMoney(t.human_stack) : t.blinds;
     node.actEl.classList.toggle("hidden", !t.is_human_turn);
-    node.closeEl.classList.toggle("hidden", !canDelete);
-    node.closeEl.title = `Delete ${t.name}`;
+    node.closeEl.classList.remove("hidden");
+    node.closeEl.title = `Archive & close ${t.name}`;
   }
 }
 
@@ -550,12 +555,14 @@ function renderSeats(table) {
       .filter(Boolean)
       .join(" ");
 
+    const cardStyle = table.card_style || "classic";
+    const fourColor = Boolean(table.four_color);
     let cardsKey = "empty";
     if (inHand) {
       if (p.cards && p.cards.length) {
-        cardsKey = `${handId}:face:${p.cards.join(",")}:${state.fourColor}`;
+        cardsKey = `${handId}:face:${p.cards.join(",")}:${cardStyle}:${fourColor}`;
       } else if (!isFolded) {
-        cardsKey = `${handId}:back`;
+        cardsKey = `${handId}:back:${cardStyle}`;
       }
     }
 
@@ -565,16 +572,18 @@ function renderSeats(table) {
         (node.cardsKey === "" ||
           node.cardsKey === "empty" ||
           !node.cardsKey.startsWith(`${handId}:`) ||
-          (node.cardsKey.endsWith(":back") && cardsKey.includes(":face:")));
+          (node.cardsKey.startsWith(`${handId}:back:`) && cardsKey.includes(":face:")));
       const extraClass = animate ? "card-enter" : "";
 
       if (cardsKey === "empty") {
         node.cardsEl.innerHTML = "";
-      } else if (cardsKey.endsWith(":back")) {
-        node.cardsEl.innerHTML = renderCardBack({ extraClass }) + renderCardBack({ extraClass });
+      } else if (cardsKey.startsWith(`${handId}:back:`)) {
+        node.cardsEl.innerHTML =
+          renderCardBack({ style: cardStyle, extraClass }) +
+          renderCardBack({ style: cardStyle, extraClass });
       } else {
         node.cardsEl.innerHTML = p.cards
-          .map((c) => renderCardSVG(c, { fourColor: state.fourColor, extraClass }))
+          .map((c) => renderCardSVG(c, { style: cardStyle, fourColor, extraClass }))
           .join("");
       }
       node.cardsKey = cardsKey;
@@ -656,17 +665,20 @@ function renderBoardAndPots(table) {
     state.lastPotsKey = potsKey;
   }
 
+  const cardStyle = table.card_style || "classic";
+  const fourColor = Boolean(table.four_color);
   const board = hand.board || [];
   for (let i = 0; i < 5; i++) {
     const card = board[i];
-    const key = card ? `${handId}:${card}:${state.fourColor}` : "empty";
+    const key = card ? `${handId}:${card}:${cardStyle}:${fourColor}` : "empty";
     if (state.lastBoardKeys[i] !== key) {
       if (card) {
         const isNewDeal =
           state.lastBoardKeys[i] === "empty" ||
           !state.lastBoardKeys[i].startsWith(`${handId}:${card}:`);
         boardSlotWrappers[i].innerHTML = renderCardSVG(card, {
-          fourColor: state.fourColor,
+          style: cardStyle,
+          fourColor,
           extraClass: isNewDeal ? "card-enter" : "",
         });
       } else {
@@ -701,47 +713,95 @@ function renderBoardAndPots(table) {
   }
 }
 
+function renderHistoryEntriesHtml(entries) {
+  return (entries || [])
+    .map((entry) => {
+      if (!entry || entry[0] === "Hand Id:") return "";
+      if (entry[0] === "New Street:") {
+        return `<div class="history-item street-sep">${entry[1]}</div>`;
+      }
+      if (entry.length === 4) {
+        const [, name, action] = entry;
+        return `
+          <div class="history-item">
+            <span class="h-player ${name === state.viewer ? "you" : ""}" title="${name}">${name}</span>
+            <span class="h-action">${action}</span>
+            <span class="h-amt"></span>
+          </div>`;
+      }
+      if (entry.length >= 5) {
+        const [, name, action, amt] = entry;
+        return `
+          <div class="history-item">
+            <span class="h-player ${name === state.viewer ? "you" : ""}" title="${name}">${name}</span>
+            <span class="h-action">${action}</span>
+            <span class="h-amt">${amt ? `$${amt}` : ""}</span>
+          </div>`;
+      }
+      return "";
+    })
+    .join("");
+}
+
 function renderHistoryAndSeatPanel(table) {
   const hand = table.hand;
   const handId = hand ? hand.hand_id : null;
   els.sidebarTableTitle.textContent = `${table.table_name} (${table.blinds})`;
+  els.btnLiveHistory.href = `/table-history/${encodeURIComponent(table.table_id)}`;
   els.handBadge.textContent = `#${table.hand_number || 0}`;
   els.streetBadge.textContent = hand ? hand.street : "—";
 
   const history = hand?.history || [];
-  if (handId !== state.lastHandId || history.length !== state.lastHistoryCount) {
-    state.lastHandId = handId;
-    state.lastHistoryCount = history.length;
+  const prevHands = (table.recent_hands || []).filter((h) => h.hand_id !== handId).slice(-20);
+  const historyKey = `${table.table_id}:${handId}:${history.length}:${prevHands.length}:${prevHands[prevHands.length - 1]?.hand_id || ""}`;
 
-    if (!history.length) {
-      els.historyLog.innerHTML = `<div class="muted" style="font-size:12px;">Waiting for next hand...</div>`;
-    } else {
-      els.historyLog.innerHTML = history
-        .map((entry) => {
-          if (entry[0] === "Hand Id:") return "";
-          if (entry[0] === "New Street:") {
-            return `<div class="history-item street-sep">${entry[1]}</div>`;
-          }
-          if (entry.length === 4) {
-            const [, name, action] = entry;
-            return `
-              <div class="history-item">
-                <span class="h-player ${name === state.viewer ? "you" : ""}">${name}</span>
-                <span class="h-action">${action}</span>
-              </div>`;
-          }
-          if (entry.length >= 5) {
-            const [, name, action, amt] = entry;
-            return `
-              <div class="history-item">
-                <span class="h-player ${name === state.viewer ? "you" : ""}">${name}</span>
-                <span class="h-action">${action}</span>
-                <span class="h-amt">${amt ? `$${amt}` : ""}</span>
-              </div>`;
-          }
-          return "";
+  if (historyKey !== state.lastHistoryKey) {
+    const wasNearBottom =
+      els.historyLog.scrollHeight - els.historyLog.scrollTop - els.historyLog.clientHeight < 48;
+    state.lastHistoryKey = historyKey;
+
+    let html = "";
+
+    // Up to 20 previous completed hands, collapsed by default (preserving open state)
+    if (prevHands.length > 0) {
+      html += prevHands
+        .map((ph) => {
+          const isOpen = state.expandedPrevHands.has(ph.hand_id);
+          const winners = (ph.players || []).filter((p) => p.won > 0);
+          const winTxt = winners.length
+            ? winners.map((w) => `${w.name} +$${w.won}`).join(", ")
+            : `Pot $${ph.pot_total || 0}`;
+          const boardTxt = ph.board && ph.board.length ? ph.board.join(" ") : "PreFlop";
+          return `
+            <details class="prev-hand-group" data-prev-hand="${ph.hand_id}" ${isOpen ? "open" : ""}>
+              <summary>
+                <span>▸ Hand #${ph.hand_number} (${boardTxt})</span>
+                <span class="pos">${winTxt}</span>
+              </summary>
+              <div class="prev-hand-body">${renderHistoryEntriesHtml(ph.history)}</div>
+            </details>`;
         })
         .join("");
+    }
+
+    // Current live hand always expanded at the bottom
+    if (history.length > 0) {
+      html += `<div class="live-hand-divider">Current Hand #${table.hand_number || 0} (Live)</div>`;
+      html += renderHistoryEntriesHtml(history);
+    } else if (!prevHands.length) {
+      html = `<div class="muted" style="font-size:12px;">Waiting for next hand...</div>`;
+    }
+
+    els.historyLog.innerHTML = html;
+    els.historyLog.querySelectorAll("details[data-prev-hand]").forEach((det) => {
+      det.addEventListener("toggle", () => {
+        const hid = det.dataset.prevHand;
+        if (det.open) state.expandedPrevHands.add(hid);
+        else state.expandedPrevHands.delete(hid);
+      });
+    });
+
+    if (wasNearBottom) {
       els.historyLog.scrollTop = els.historyLog.scrollHeight;
     }
   }
@@ -1046,6 +1106,8 @@ function renderActiveTable() {
   if (!table) return;
   state.renderedTableId = state.selectedTab;
   els.feltBlinds.textContent = `NO LIMIT  •  BLINDS ${table.blinds}  •  ${table.max_seats || 6}-MAX`;
+  els.tableStyleSelect.value = table.card_style || "classic";
+  els.tableFourColor.checked = Boolean(table.four_color);
   renderSeats(table);
   renderBoardAndPots(table);
   renderHistoryAndSeatPanel(table);
@@ -1331,20 +1393,90 @@ function renderAdminScreen() {
       }
     };
   });
+
+  // Archived / Resumable Table History
+  const archived = state.room.archived_tables || [];
+  els.adminHistoryCount.textContent = `${archived.length} archived`;
+  if (!archived.length) {
+    els.adminHistoryList.innerHTML = `<div class="muted" style="font-size:12px;">Deleted tables will appear here with their unique ID so you can resume them anytime.</div>`;
+  } else {
+    els.adminHistoryList.innerHTML = archived
+      .map((t) => {
+        const dt = new Date(t.archived_at * 1000).toLocaleString();
+        const historyUrl = `/admin/table-history/${encodeURIComponent(t.id)}`;
+        return `
+          <div class="admin-user-row">
+            <div>
+              <a class="history-link" href="${historyUrl}" target="_blank" rel="noopener" title="Open full table history in a new tab">
+                <strong>${t.name}</strong>
+                <span class="table-id-code">${t.id}</span>
+                <span class="muted" style="font-size:11px;">↗</span>
+              </a>
+              <div class="muted" style="font-size:11px; margin-top:2px;">
+                Blinds ${t.blinds} • ${t.max_seats}-Max • ${t.hand_number} hand(s) • Style: ${t.card_style}${t.four_color ? " (4-color)" : ""}
+              </div>
+            </div>
+            <div class="muted" style="font-size:11px;">
+              Archived ${dt}${t.deleted_by ? ` by ${t.deleted_by}` : ""}
+            </div>
+            <div></div>
+            <div style="display:flex; gap:6px;">
+              <a class="btn btn-ghost btn-sm" href="${historyUrl}" target="_blank" rel="noopener">History ↗</a>
+              <button class="btn btn-primary btn-sm" data-resume-table="${t.id}">Resume</button>
+              <button class="btn btn-danger btn-sm" data-purge-table="${t.id}">Purge</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    els.adminHistoryList.querySelectorAll("[data-resume-table]").forEach((btn) => {
+      btn.onclick = async () => {
+        const tid = btn.dataset.resumeTable;
+        const res = await fetch(`/api/admin/table-history/${encodeURIComponent(tid)}/resume`, {
+          method: "POST",
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.detail || "Failed to resume table");
+          return;
+        }
+        selectTab(tid);
+      };
+    });
+
+    els.adminHistoryList.querySelectorAll("[data-purge-table]").forEach((btn) => {
+      btn.onclick = async () => {
+        const tid = btn.dataset.purgeTable;
+        if (!confirm(`Permanently purge archived table "${tid}" from history?`)) return;
+        const res = await fetch(`/api/admin/table-history/${encodeURIComponent(tid)}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.detail || "Failed to purge table");
+        }
+      };
+    });
+  }
 }
 
 function renderAll() {
   renderTopTabs();
   const isBankroll = state.selectedTab === "bankroll";
   const isAdmin = state.selectedTab === "admin";
-  const isTable = !isBankroll && !isAdmin;
+  const hasTable = !isBankroll && !isAdmin && Boolean(state.tableStates[state.selectedTab]);
+  const isEmpty = !isBankroll && !isAdmin && !hasTable;
 
-  els.tableView.classList.toggle("hidden", !isTable);
-  els.actionDock.classList.toggle("hidden", !isTable);
+  els.tableView.classList.toggle("hidden", !hasTable);
+  els.emptyRoomView.classList.toggle("hidden", !isEmpty);
+  els.actionDock.classList.toggle("hidden", !hasTable);
   els.bankrollView.classList.toggle("hidden", !isBankroll);
   els.adminView.classList.toggle("hidden", !isAdmin);
 
-  if (isBankroll) {
+  if (isEmpty) {
+    els.btnEmptyHistory.classList.toggle("hidden", !state.user?.is_admin);
+  } else if (isBankroll) {
     renderBankrollScreen();
   } else if (isAdmin) {
     renderAdminScreen();
@@ -1410,11 +1542,25 @@ els.adminCreateForm.addEventListener("submit", async (e) => {
   els.adminNewIsAdmin.checked = false;
 });
 
-els.fourColorToggle.addEventListener("change", () => {
-  state.fourColor = els.fourColorToggle.checked;
-  if (state.selectedTab !== "bankroll" && state.selectedTab !== "admin") {
-    renderActiveTable();
-  }
+els.btnEmptyNewTable.addEventListener("click", openCreateTableModal);
+els.btnEmptyHistory.addEventListener("click", () => selectTab("admin"));
+
+els.tableStyleSelect.addEventListener("change", () => {
+  if (!state.tableStates[state.selectedTab]) return;
+  sendMsg({
+    type: "UPDATE_TABLE_STYLE",
+    table_id: state.selectedTab,
+    card_style: els.tableStyleSelect.value,
+  });
+});
+
+els.tableFourColor.addEventListener("change", () => {
+  if (!state.tableStates[state.selectedTab]) return;
+  sendMsg({
+    type: "UPDATE_TABLE_STYLE",
+    table_id: state.selectedTab,
+    four_color: els.tableFourColor.checked,
+  });
 });
 
 els.betSlider.addEventListener("input", () => {
@@ -1578,6 +1724,8 @@ els.createForm.addEventListener("submit", (e) => {
     small_blind: sb,
     max_seats: selectedSeatCount,
     default_buy_in: buyIn,
+    card_style: els.newTableStyle.value,
+    four_color: els.newTableFourColor.checked,
   });
 });
 

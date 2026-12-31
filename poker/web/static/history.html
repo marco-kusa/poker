@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Table History</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0b1017;
+      color: #eef2f7;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 24px 20px 60px;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .top {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+      padding: 18px 20px; border-radius: 14px; background: #121924;
+      border: 1px solid rgba(229, 193, 108, 0.35);
+    }
+    h1 { font-size: 21px; display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .muted { color: #8b98ab; font-size: 13px; }
+    .code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; padding: 2px 7px; border-radius: 5px;
+      background: rgba(255,255,255,0.07); color: #e5c16c;
+    }
+    .live-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+      background: rgba(46,204,113,0.16); color: #2ecc71; text-transform: uppercase;
+    }
+    .live-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: #2ecc71;
+      box-shadow: 0 0 8px rgba(46,204,113,0.9);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .btn {
+      display: inline-block; padding: 7px 14px; border-radius: 8px; text-decoration: none;
+      background: rgba(255,255,255,0.08); color: #eef2f7; font-size: 12px; font-weight: 700;
+    }
+    .hand-card {
+      background: #121924; border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .hand-card.live-hand {
+      border-color: rgba(229, 193, 108, 0.5);
+    }
+    .hand-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
+    .pill {
+      font-size: 10px; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+      background: rgba(46,204,113,0.18); color: #2ecc71; font-weight: 700;
+    }
+    .pill.warn { background: rgba(245,158,11,0.2); color: #fbbf24; }
+    .tag {
+      font-size: 9px; padding: 1px 4px; border-radius: 4px;
+      background: rgba(148,163,184,0.2); color: #94a3b8; margin-left: 4px;
+    }
+    .players-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .players-tbl th, .players-tbl td {
+      text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .players-tbl th { color: #8b98ab; text-transform: uppercase; font-size: 10px; letter-spacing: 0.6px; }
+    .pos { color: #2ecc71; font-weight: 700; }
+    .neg { color: #e74c3c; font-weight: 700; }
+    .actions-box {
+      background: #0b1017; border-radius: 8px; padding: 10px 12px;
+      font-size: 12px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .act-row {
+      display: grid; grid-template-columns: 74px 120px 1fr 78px;
+      align-items: center; gap: 8px; padding: 3px 6px; border-radius: 5px;
+      background: rgba(255,255,255,0.02);
+    }
+    .act-row.street {
+      display: block; text-align: center; background: rgba(59,130,246,0.14);
+      color: #93c5fd; font-weight: 700; text-transform: uppercase; font-size: 11px;
+      letter-spacing: 0.6px; margin-top: 4px;
+    }
+    .act-amt { text-align: right; color: #e5c16c; font-weight: 700; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <h1>
+          <span>♠</span>
+          <span id="tbl-name">Loading...</span>
+          <span id="tbl-id" class="code"></span>
+          <span id="live-badge" class="live-pill"><span class="live-dot"></span>Live</span>
+        </h1>
+        <div id="tbl-meta" class="muted"></div>
+      </div>
+      <div>
+        <a id="raw-json-link" class="btn" href="#" target="_blank" rel="noopener">Raw JSON ↗</a>
+      </div>
+    </header>
+    <div id="hands-container" style="display:flex; flex-direction:column; gap:14px;"></div>
+  </div>
+
+  <script>
+    const tableId = decodeURIComponent(location.pathname.split("/").pop());
+    const elName = document.getElementById("tbl-name");
+    const elId = document.getElementById("tbl-id");
+    const elMeta = document.getElementById("tbl-meta");
+    const elLive = document.getElementById("live-badge");
+    const elJson = document.getElementById("raw-json-link");
+    const elHands = document.getElementById("hands-container");
+
+    elJson.href = `/api/tables/${encodeURIComponent(tableId)}/history`;
+
+    function esc(s) {
+      return String(s ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    }
+
+    function renderHistory(data) {
+      document.title = `History — ${data.name} (${data.id})`;
+      elName.textContent = data.name;
+      elId.textContent = data.id;
+      elLive.style.display = data.live ? "inline-flex" : "none";
+      elMeta.textContent = `Blinds ${data.blinds} • ${data.max_seats}-Max • Deck: ${data.card_style}${data.four_color ? " (4-color)" : ""} • ${data.hands.length} hand(s)`;
+
+      if (!data.hands || !data.hands.length) {
+        elHands.innerHTML = `<div class="hand-card muted">No hands recorded yet. Waiting for deal...</div>`;
+        return;
+      }
+
+      elHands.innerHTML = [...data.hands].reverse().map((h) => {
+        const boardStr = (h.board || []).map(esc).join("  ") || "—";
+        const statusPill = h.in_progress
+          ? `<span class="pill warn">Live • In Progress</span>`
+          : `<span class="pill">Completed</span>`;
+
+        const playerRows = (h.players || []).map((p) => {
+          const netCls = p.net > 0 ? "pos" : p.net < 0 ? "neg" : "";
+          const netSign = p.net > 0 ? "+" : "";
+          return `
+            <tr>
+              <td><strong>${esc(p.name)}</strong>${p.is_bot ? '<span class="tag">BOT</span>' : ""}</td>
+              <td>${esc(p.position)}</td>
+              <td>${(p.cards || []).map(esc).join(" ") || "—"}</td>
+              <td>$${Number(p.starting_stack).toLocaleString()}</td>
+              <td>$${Number(p.ending_stack).toLocaleString()}</td>
+              <td class="${netCls}">${netSign}$${Number(p.net).toLocaleString()}</td>
+            </tr>`;
+        }).join("");
+
+        const actionRows = (h.history || []).map((row) => {
+          if (!row || row[0] === "Hand Id:") return "";
+          if (row[0] === "New Street:") {
+            return `<div class="act-row street">${esc(row[1])}</div>`;
+          }
+          if (row.length === 4) {
+            return `
+              <div class="act-row">
+                <span class="muted">${esc(row[0])}</span>
+                <strong>${esc(row[1])}</strong>
+                <span class="muted">${esc(row[2])}</span>
+                <span class="act-amt"></span>
+              </div>`;
+          }
+          if (row.length >= 5) {
+            return `
+              <div class="act-row">
+                <span class="muted">${esc(row[0])}</span>
+                <strong>${esc(row[1])}</strong>
+                <span class="muted">${esc(row[2])}</span>
+                <span class="act-amt">${row[3] ? `$${esc(row[3])}` : ""}</span>
+              </div>`;
+          }
+          return "";
+        }).join("");
+
+        return `
+          <section class="hand-card ${h.in_progress ? "live-hand" : ""}">
+            <div class="hand-head">
+              <div>
+                <h3>Hand #${h.hand_number} <span class="code">${esc(h.hand_id.slice(0, 12))}</span> ${statusPill}</h3>
+                <div class="muted" style="margin-top:3px;">Board: <strong>${boardStr}</strong></div>
+              </div>
+              <div class="muted">Pot: <strong>$${Number(h.pot_total || 0).toLocaleString()}</strong></div>
+            </div>
+            <table class="players-tbl">
+              <thead><tr><th>Player</th><th>Pos</th><th>Cards</th><th>Start</th><th>End</th><th>Net</th></tr></thead>
+              <tbody>${playerRows}</tbody>
+            </table>
+            <div class="actions-box">${actionRows || '<div class="muted">No actions yet.</div>'}</div>
+          </section>`;
+      }).join("");
+    }
+
+    let fetchPending = false;
+    async function refresh() {
+      if (fetchPending) return;
+      fetchPending = true;
+      try {
+        const res = await fetch(`/api/tables/${encodeURIComponent(tableId)}/history`);
+        if (res.status === 401) {
+          location.href = "/";
+          return;
+        }
+        if (!res.ok) {
+          elName.textContent = "Table not found";
+          elLive.style.display = "none";
+          return;
+        }
+        const data = await res.json();
+        renderHistory(data);
+      } finally {
+        fetchPending = false;
+      }
+    }
+
+    function connectWs() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${location.host}/ws`);
+      ws.addEventListener("message", (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (
+          (msg.type === "ROOM_EVENT" && msg.table_id === tableId) ||
+          msg.type === "ROOM_SYNC"
+        ) {
+          refresh();
+        }
+      });
+      ws.addEventListener("close", (ev) => {
+        if (ev.code !== 4401) {
+          setTimeout(connectWs, 2000);
+        }
+      });
+    }
+
+    refresh();
+    connectWs();
+  </script>
+</body>
+</html>

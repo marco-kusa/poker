@@ -313,6 +313,114 @@ class TestMultiUserWebRoom(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_zero_tables_archive_history_resume_and_per_table_card_styles(self):
+        app = create_app(
+            bot_delay=(0.05, 0.1),
+            turn_timeout=60.0,
+            between_hand_delay=0.05,
+            starting_balance=15000,
+            auto_start=True,
+            data_dir=None,
+        )
+        with TestClient(app) as admin_client:
+            self.assertEqual(
+                _login(
+                    admin_client, DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD
+                ).status_code,
+                200,
+            )
+            admin_client.post(
+                "/api/admin/users",
+                json={"username": "player1", "password": "pw1", "balance": 5000},
+            )
+
+            # Verify non-admin cannot access admin archived table history,
+            # but CAN access live table history for active tables
+            admin_cookies = dict(admin_client.cookies)
+            admin_client.cookies.clear()
+            self.assertEqual(_login(admin_client, "player1", "pw1").status_code, 200)
+            self.assertEqual(
+                admin_client.get("/api/admin/table-history").status_code, 403
+            )
+            live_hist_page = admin_client.get("/table-history/main")
+            self.assertEqual(live_hist_page.status_code, 200)
+            self.assertIn("Live Table History", live_hist_page.text)
+            live_hist_api = admin_client.get("/api/tables/main/history")
+            self.assertEqual(live_hist_api.status_code, 200)
+            self.assertTrue(live_hist_api.json()["live"])
+            admin_client.cookies.clear()
+            admin_client.cookies.update(admin_cookies)
+
+            with admin_client.websocket_connect("/ws") as ws:
+                sync = ws.receive_json()
+                initial_ids = [t["id"] for t in sync["room"]["tables"]]
+                self.assertEqual(len(initial_ids), 3)
+
+                # Update card style on "main" only -> does not affect "turbo"
+                ws.send_json(
+                    {
+                        "type": "UPDATE_TABLE_STYLE",
+                        "table_id": "main",
+                        "card_style": "vintage",
+                        "four_color": True,
+                    }
+                )
+                for _ in range(80):
+                    msg = ws.receive_json()
+                    if (
+                        msg["type"] == "ROOM_EVENT"
+                        and msg["table_id"] == "main"
+                        and msg["event"].get("type") == "TABLE_STYLE_UPDATED"
+                    ):
+                        self.assertEqual(msg["state"]["card_style"], "vintage")
+                        self.assertTrue(msg["state"]["four_color"])
+                        break
+
+                # Delete ALL 3 tables down to 0 active tables
+                for tid in initial_ids:
+                    ws.send_json({"type": "DELETE_TABLE", "table_id": tid})
+                    for _ in range(120):
+                        msg = ws.receive_json()
+                        if msg["type"] == "TABLE_DELETED" and msg["table_id"] == tid:
+                            break
+
+                room_now = admin_client.get("/api/room").json()["room"]
+                self.assertEqual(len(room_now["tables"]), 0)
+
+                # All 3 deleted tables are in admin table history with unique IDs
+                hist = admin_client.get("/api/admin/table-history").json()[
+                    "archived_tables"
+                ]
+                self.assertEqual(len(hist), 3)
+                hist_ids = {h["id"] for h in hist}
+                self.assertEqual(hist_ids, set(initial_ids))
+
+                # Full history page and JSON detail work for admin
+                detail_json = admin_client.get("/api/admin/table-history/main")
+                self.assertEqual(detail_json.status_code, 200)
+                self.assertEqual(detail_json.json()["id"], "main")
+                self.assertIsInstance(detail_json.json()["hands"], list)
+
+                detail_html = admin_client.get("/admin/table-history/main")
+                self.assertEqual(detail_html.status_code, 200)
+                self.assertIn("Main Table", detail_html.text)
+                self.assertIn("main", detail_html.text)
+
+                # Resume "main" from history -> restores exact ID and vintage + 4-color style
+                res = admin_client.post("/api/admin/table-history/main/resume")
+                self.assertEqual(res.status_code, 200)
+                room_after = admin_client.get("/api/room").json()["room"]
+                self.assertEqual(len(room_after["tables"]), 1)
+                resumed = room_after["tables"][0]
+                self.assertEqual(resumed["id"], "main")
+                self.assertEqual(resumed["card_style"], "vintage")
+                self.assertTrue(resumed["four_color"])
+
+                # Purge another archived table permanently
+                purge = admin_client.delete("/api/admin/table-history/turbo")
+                self.assertEqual(purge.status_code, 200)
+                self.assertEqual(len(purge.json()["archived_tables"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
