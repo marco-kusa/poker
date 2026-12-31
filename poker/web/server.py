@@ -12,6 +12,9 @@ from poker.core.seats import PLAYERS
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
+# Maximum time (in seconds) a player can think before auto-checking/folding (None disables)
+PLAYER_TURN_TIMEOUT: Optional[float] = 60.0
+
 
 def _build_default_table(
     bot_delay: Optional[Tuple[float, float]] = (0.7, 1.5),
@@ -31,15 +34,17 @@ class WebGameHub(object):
         self,
         bot_delay: Optional[Tuple[float, float]] = (0.7, 1.5),
         persist: bool = True,
+        turn_timeout: Optional[float] = PLAYER_TURN_TIMEOUT,
     ):
         self.bot_delay = bot_delay
         self.persist = persist
+        self.turn_timeout = turn_timeout
         self.connections: Set[WebSocket] = set()
         self.controller = self._new_controller()
 
     def _new_controller(self) -> AsyncTableController:
         table = _build_default_table(bot_delay=self.bot_delay, persist=self.persist)
-        controller = AsyncTableController(table)
+        controller = AsyncTableController(table, turn_timeout=self.turn_timeout)
         controller.subscribe(self._on_engine_event)
         return controller
 
@@ -97,8 +102,11 @@ class WebGameHub(object):
 def create_app(
     bot_delay: Optional[Tuple[float, float]] = (0.7, 1.5),
     persist: bool = True,
+    turn_timeout: Optional[float] = PLAYER_TURN_TIMEOUT,
 ) -> FastAPI:
-    hub = WebGameHub(bot_delay=bot_delay, persist=persist)
+    hub = WebGameHub(
+        bot_delay=bot_delay, persist=persist, turn_timeout=turn_timeout
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):

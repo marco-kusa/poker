@@ -21,7 +21,10 @@ const state = {
   lastActionKey: "",
   lastHistoryCount: -1,
   lastHandId: null,
-  seatNodes: new Map(), // playerName -> { root, cardsEl, cardsKey, dealerEl, nameEl, posEl, stackEl, badgeEl, betEl, betAmtEl }
+  seatNodes: new Map(), // playerName -> { root, cardsEl, cardsKey, dealerEl, nameEl, posEl, stackEl, badgeEl, timerTrackEl, timerFillEl, betEl, betAmtEl }
+  // Active turn timer state synced from server
+  activeTimer: null, // { player, durationMs, deadlineMs, token }
+  timerRafId: null,
 };
 
 // DOM elements
@@ -180,6 +183,12 @@ function createSeatNode(name) {
 
   boxEl.append(dealerEl, headerEl, posEl, stackEl, badgeEl);
 
+  const timerTrackEl = document.createElement("div");
+  timerTrackEl.className = "seat-timer-track hidden";
+  const timerFillEl = document.createElement("div");
+  timerFillEl.className = "seat-timer-fill";
+  timerTrackEl.appendChild(timerFillEl);
+
   const betEl = document.createElement("div");
   betEl.className = "seat-bet-chip hidden";
   const betIcon = document.createElement("img");
@@ -188,7 +197,7 @@ function createSeatNode(name) {
   const betAmtEl = document.createElement("span");
   betEl.append(betIcon, betAmtEl);
 
-  root.append(cardsEl, boxEl, betEl);
+  root.append(cardsEl, boxEl, timerTrackEl, betEl);
   els.seatsLayer.appendChild(root);
 
   return {
@@ -200,6 +209,8 @@ function createSeatNode(name) {
     posEl,
     stackEl,
     badgeEl,
+    timerTrackEl,
+    timerFillEl,
     betEl,
     betAmtEl,
   };
@@ -593,12 +604,70 @@ function renderActionDock(table) {
   });
 }
 
+function syncTurnTimer(table) {
+  const timer = table?.turn_timer || null;
+  if (!timer || !timer.duration) {
+    state.activeTimer = null;
+    if (state.timerRafId !== null) {
+      cancelAnimationFrame(state.timerRafId);
+      state.timerRafId = null;
+    }
+    for (const node of state.seatNodes.values()) {
+      node.timerTrackEl.classList.add("hidden");
+    }
+    return;
+  }
+
+  // Only reset local deadline when a new turn token arrives so duplicate events don't stutter the bar
+  if (!state.activeTimer || state.activeTimer.token !== timer.token) {
+    state.activeTimer = {
+      player: timer.player,
+      durationMs: timer.duration * 1000,
+      deadlineMs: performance.now() + timer.remaining * 1000,
+      token: timer.token,
+    };
+  }
+
+  if (state.timerRafId === null) {
+    state.timerRafId = requestAnimationFrame(tickTurnTimer);
+  }
+}
+
+function tickTurnTimer(now) {
+  const active = state.activeTimer;
+  if (!active) {
+    state.timerRafId = null;
+    return;
+  }
+
+  const remainingMs = Math.max(0, active.deadlineMs - now);
+  const pct = Math.max(0, Math.min(100, (remainingMs / active.durationMs) * 100));
+
+  for (const [name, node] of state.seatNodes.entries()) {
+    if (name === active.player) {
+      node.timerTrackEl.classList.remove("hidden");
+      node.timerFillEl.style.width = `${pct.toFixed(2)}%`;
+      node.timerFillEl.classList.toggle("warn", pct <= 40 && pct > 20);
+      node.timerFillEl.classList.toggle("danger", pct <= 20);
+    } else {
+      node.timerTrackEl.classList.add("hidden");
+    }
+  }
+
+  if (remainingMs > 0) {
+    state.timerRafId = requestAnimationFrame(tickTurnTimer);
+  } else {
+    state.timerRafId = null;
+  }
+}
+
 function render() {
   if (!state.table) return;
   renderSeats(state.table);
   renderBoardAndPots(state.table);
   renderHistoryAndSession(state.table);
   renderActionDock(state.table);
+  syncTurnTimer(state.table);
 }
 
 // Event Listeners

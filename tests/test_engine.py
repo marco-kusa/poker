@@ -251,6 +251,45 @@ class TestTableAndAsyncController(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_async_controller_human_turn_timeout_auto_acts(self):
+        async def run():
+            seats = [
+                Player("Human", ValueContainer(1000), is_bot=False),
+                Player(
+                    "Bot1",
+                    ValueContainer(1000),
+                    agent=PokerBot(style="NIT", simulations=10, delay=None),
+                    is_bot=True,
+                ),
+                Player(
+                    "Bot2",
+                    ValueContainer(1000),
+                    agent=PokerBot(style="NIT", simulations=10, delay=None),
+                    is_bot=True,
+                ),
+            ]
+            # With 3 players and dealer_idx=0, Human is Dealer/UTG (first to act preflop)
+            table = Table(seats=seats, dealer_idx=0, persist=False)
+            controller = AsyncTableController(table, turn_timeout=0.05)
+
+            await controller.start_next_hand()
+            state = controller.get_state(viewer="Human")
+            self.assertEqual(state["hand"]["turn"]["player"], "Human")
+            self.assertIsNotNone(state["turn_timer"])
+            self.assertEqual(state["turn_timer"]["player"], "Human")
+            self.assertEqual(state["turn_timer"]["duration"], 0.05)
+            self.assertGreater(state["turn_timer"]["remaining"], 0.0)
+
+            # Wait past timeout so Human is auto-folded/checked and bots finish the hand
+            await asyncio.sleep(0.12)
+            await controller.wait_for_bots()
+            await controller.close()
+
+            self.assertEqual(table.current_hand.phase, "HAND_OVER")
+            self.assertIsNone(controller.get_state(viewer="Human")["turn_timer"])
+
+        asyncio.run(run())
+
     def test_cli_driver_smoke(self):
         # Play 1 hand in CLI where human folds and quits
         with patch(

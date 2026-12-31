@@ -1,6 +1,7 @@
 import asyncio
 import inspect
 import random
+import time
 
 
 class AsyncTableController(object):
@@ -11,12 +12,19 @@ class AsyncTableController(object):
     - Broadcasts emitted domain events to async/sync subscribers.
     - Runs bot thinking delays (`asyncio.sleep`) and Monte Carlo decisions
       (`asyncio.to_thread`) in a background task without blocking the event loop.
+    - Enforces an optional per-turn timeout (`turn_timeout` seconds) for human players,
+      auto-checking if possible or auto-folding when time expires.
     """
 
-    def __init__(self, table):
+    def __init__(self, table, turn_timeout=60.0):
         self.table = table
+        self.turn_timeout = turn_timeout
         self.lock = asyncio.Lock()
         self._bot_task = None
+        self._timeout_task = None
+        self._turn_token = 0
+        self._turn_deadline = None
+        self._turn_player = None
 
     def subscribe(self, listener):
         return self.table.event_bus.subscribe(listener)
@@ -33,9 +41,73 @@ class AsyncTableController(object):
                 if inspect.iscoroutinefunction(listener):
                     await listener(event)
 
+    def _cancel_turn_timer(self):
+        if self._timeout_task is not None and not self._timeout_task.done():
+            self._timeout_task.cancel()
+        self._timeout_task = None
+        self._turn_deadline = None
+        self._turn_player = None
+
+    def _sync_turn_timer(self):
+        """
+        Start or clear the active turn timer based on current hand state.
+        Must be called while holding `self.lock` (or before broadcasting).
+        """
+        self._cancel_turn_timer()
+        hand = self.table.current_hand
+        if (
+            self.turn_timeout is None
+            or self.turn_timeout <= 0
+            or hand is None
+            or hand.phase != "WAITING_FOR_ACTION"
+            or hand.current_actor is None
+        ):
+            return
+
+        actor = hand.current_actor
+        self._turn_token += 1
+        token = self._turn_token
+        self._turn_player = actor.name
+        self._turn_deadline = time.monotonic() + self.turn_timeout
+
+        # Enforce timeout auto-action for human players; bots keep their own delay pacing
+        if not actor.is_bot:
+            self._timeout_task = asyncio.create_task(
+                self._handle_turn_timeout(hand.id, actor.name, token, self.turn_timeout)
+            )
+
+    async def _handle_turn_timeout(self, hand_id, player_name, token, timeout_sec):
+        try:
+            await asyncio.sleep(timeout_sec)
+        except asyncio.CancelledError:
+            return
+
+        events = None
+        async with self.lock:
+            cur_hand = self.table.current_hand
+            if (
+                token != self._turn_token
+                or cur_hand is None
+                or cur_hand.id != hand_id
+                or cur_hand.phase != "WAITING_FOR_ACTION"
+                or cur_hand.current_actor is None
+                or cur_hand.current_actor.name != player_name
+            ):
+                return
+
+            ctx = cur_hand.get_turn_context()
+            fallback_action = "Check" if "Check" in ctx["options"] else "Fold"
+            events = self.table.submit_action(player_name, fallback_action)
+            self._sync_turn_timer()
+
+        if events:
+            await self._broadcast_async_only(events)
+            self._ensure_bot_driver()
+
     async def start_next_hand(self):
         async with self.lock:
             events = self.table.start_next_hand()
+            self._sync_turn_timer()
         await self._broadcast_async_only(events)
         self._ensure_bot_driver()
         return events
@@ -43,12 +115,33 @@ class AsyncTableController(object):
     async def submit_action(self, player_name, action, amount=None):
         async with self.lock:
             events = self.table.submit_action(player_name, action, amount=amount)
+            self._sync_turn_timer()
         await self._broadcast_async_only(events)
         self._ensure_bot_driver()
         return events
 
     def get_state(self, viewer=None):
-        return self.table.get_state(viewer=viewer)
+        state = self.table.get_state(viewer=viewer)
+        hand = self.table.current_hand
+        if (
+            self.turn_timeout is not None
+            and self.turn_timeout > 0
+            and self._turn_deadline is not None
+            and hand is not None
+            and hand.phase == "WAITING_FOR_ACTION"
+            and hand.current_actor is not None
+            and hand.current_actor.name == self._turn_player
+        ):
+            remaining = max(0.0, self._turn_deadline - time.monotonic())
+            state["turn_timer"] = {
+                "player": self._turn_player,
+                "duration": self.turn_timeout,
+                "remaining": round(remaining, 3),
+                "token": self._turn_token,
+            }
+        else:
+            state["turn_timer"] = None
+        return state
 
     def _ensure_bot_driver(self):
         hand = self.table.current_hand
@@ -94,6 +187,7 @@ class AsyncTableController(object):
                 ):
                     return
                 events = self.table.submit_action(actor_name, action, amount=amount)
+                self._sync_turn_timer()
 
             await self._broadcast_async_only(events)
 
@@ -103,6 +197,7 @@ class AsyncTableController(object):
             await self._bot_task
 
     async def close(self):
+        self._cancel_turn_timer()
         if self._bot_task is not None and not self._bot_task.done():
             self._bot_task.cancel()
             try:

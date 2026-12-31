@@ -69,6 +69,12 @@ class TestWebServer(unittest.TestCase):
             hand = latest_state["hand"]
 
             if hand["phase"] == "WAITING_FOR_ACTION":
+                # Verify turn_timer metadata is exposed for the active player
+                self.assertIsNotNone(latest_state["turn_timer"])
+                self.assertEqual(latest_state["turn_timer"]["player"], "Player0")
+                self.assertEqual(latest_state["turn_timer"]["duration"], 60.0)
+                self.assertGreater(latest_state["turn_timer"]["remaining"], 0.0)
+
                 # Test validation error handling over WS
                 ws.send_json({"type": "ACTION", "action": "Raise", "amount": 999999})
                 err = ws.receive_json()
