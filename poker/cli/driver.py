@@ -73,10 +73,16 @@ def run_cli(debug=False, show_cards=False, clear_screen=True, dealer_idx=0):
                 ctx = hand.get_turn_context()
 
                 if actor.is_bot:
-                    delay = getattr(actor.agent, "delay", None)
-                    if delay:
-                        time.sleep(random.uniform(*delay))
                     action, amount = actor.agent.decide(hand, actor, ctx["options"])
+                    if hasattr(actor.agent, "think_time"):
+                        wait_s = actor.agent.think_time(
+                            hand, actor, ctx["options"], action, amount
+                        )
+                    else:
+                        delay = getattr(actor.agent, "delay", None)
+                        wait_s = random.uniform(*delay) if delay else 0.0
+                    if wait_s > 0:
+                        time.sleep(wait_s)
                     table.submit_action(actor.name, action, amount=amount)
                 else:
                     action = Action(ctx["options"])

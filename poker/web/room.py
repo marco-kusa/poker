@@ -1,9 +1,10 @@
 import asyncio
+import random
 import time
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
-from poker.core.bot import PokerBot
+from poker.core.bot import BOT_NAMES, PokerBot
 from poker.core.controller import AsyncTableController
 from poker.core.engine import InvalidActionError, Player, Table
 from poker.core.utils import ValueContainer
@@ -178,7 +179,7 @@ class LiveTable:
         config: dict,
         bankroll: PlayerBankroll,
         on_broadcast: Callable,
-        bot_delay: Optional[Tuple[float, float]] = (0.7, 1.5),
+        bot_delay: Optional[Tuple[float, float]] = (1.2, 4.5),
         turn_timeout: Optional[float] = 60.0,
         between_hand_delay: float = 3.0,
         persist: bool = False,
@@ -199,6 +200,8 @@ class LiveTable:
         self.between_hand_delay = between_hand_delay
         self.get_chips_in_play = get_chips_in_play or (lambda: 0)
 
+        self._name_pool = list(BOT_NAMES)
+        random.shuffle(self._name_pool)
         self._bot_counter = 0
         self.human_seated = False
         self.human_buy_in = 0
@@ -220,8 +223,17 @@ class LiveTable:
         self.controller.subscribe(self._on_engine_event)
 
     def _make_bot(self) -> Player:
-        self._bot_counter += 1
-        bot_name = f"Bot{self._bot_counter}"
+        used = {p.name for p in getattr(self, "table", None).seats} if hasattr(self, "table") else set()
+        bot_name = None
+        for _ in range(len(self._name_pool)):
+            candidate = self._name_pool[self._bot_counter % len(self._name_pool)]
+            self._bot_counter += 1
+            if candidate not in used:
+                bot_name = candidate
+                break
+        if bot_name is None:
+            self._bot_counter += 1
+            bot_name = f"Guest{self._bot_counter}"
         stack = self.default_buy_in
         return Player(
             bot_name,
@@ -478,7 +490,7 @@ class PokerRoom:
         self,
         table_configs: Optional[List[dict]] = None,
         on_broadcast: Optional[Callable] = None,
-        bot_delay: Optional[Tuple[float, float]] = (0.7, 1.5),
+        bot_delay: Optional[Tuple[float, float]] = (1.2, 4.5),
         turn_timeout: Optional[float] = 60.0,
         between_hand_delay: float = 3.0,
         starting_balance: int = 15000,

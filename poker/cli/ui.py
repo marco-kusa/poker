@@ -25,7 +25,7 @@ def _all_players(hand):
 
 
 def _display_name(player):
-    return player.name if player.is_bot else f"{player.name} (YOU)"
+    return f"{player.name} [BOT]" if player.is_bot else f"{player.name} (YOU)"
 
 
 def _human_player(hand):

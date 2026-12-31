@@ -30,14 +30,14 @@ ACTION_KEYS = {
 
 
 def PLAYERS():
-    # Player0 is human (agent=None); bot seats pick a random style on init
+    # Player0 is human (agent=None); bot seats use human names with is_bot=True
     players = [
         (["Player0", 3000], {"debug_cards": ["6♣", "2♦"]}),
-        (["Player1", 3000], {"debug_cards": ["8♥", "5♣"], "agent": PokerBot()}),
-        (["Player2", 3000], {"debug_cards": ["8♣", "2♠"], "agent": PokerBot()}),
-        (["Player3", 3000], {"debug_cards": ["7♦", "2♣"], "agent": PokerBot()}),
-        (["Player4", 3000], {"debug_cards": ["K♣", "Q♦"], "agent": PokerBot()}),
-        (["Player5", 3000], {"debug_cards": ["T♣", "9♠"], "agent": PokerBot()}),
+        (["Elena", 3000], {"debug_cards": ["8♥", "5♣"], "agent": PokerBot()}),
+        (["Marcus", 3000], {"debug_cards": ["8♣", "2♠"], "agent": PokerBot()}),
+        (["Sofia", 3000], {"debug_cards": ["7♦", "2♣"], "agent": PokerBot()}),
+        (["Liam", 3000], {"debug_cards": ["K♣", "Q♦"], "agent": PokerBot()}),
+        (["Nadia", 3000], {"debug_cards": ["T♣", "9♠"], "agent": PokerBot()}),
     ]
     return [([p[0][0], ValueContainer(p[0][1])], p[1]) for p in players]
 

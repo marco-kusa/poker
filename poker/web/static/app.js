@@ -294,7 +294,10 @@ function createSeatNode(name) {
   headerEl.className = "seat-header";
   const nameEl = document.createElement("span");
   nameEl.className = "seat-name";
-  headerEl.appendChild(nameEl);
+  const botTagEl = document.createElement("span");
+  botTagEl.className = "bot-tag hidden";
+  botTagEl.textContent = "BOT";
+  headerEl.append(nameEl, botTagEl);
 
   const posEl = document.createElement("span");
   posEl.className = "seat-pos-tag";
@@ -330,6 +333,7 @@ function createSeatNode(name) {
     cardsKey: "",
     dealerEl,
     nameEl,
+    botTagEl,
     posEl,
     stackEl,
     badgeEl,
@@ -410,6 +414,7 @@ function renderSeats(table) {
     }
 
     node.nameEl.textContent = `${p.name}${isHero ? " (YOU)" : ""}`;
+    node.botTagEl.classList.toggle("hidden", !p.is_bot);
     node.posEl.textContent = p.position || "";
     node.stackEl.textContent = fmtMoney(p.stack);
     node.stackEl.className = `seat-stack${p.stack === 0 ? " zero" : ""}`;
