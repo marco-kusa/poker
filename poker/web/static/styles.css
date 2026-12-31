@@ -518,6 +518,16 @@ html, body {
   display: block;
 }
 
+.playing-card-img {
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #cfc9bc;
+}
+
+.playing-card-img img {
+  object-fit: cover;
+}
+
 .seat-cards .playing-card {
   width: 48px;
   height: 67px;

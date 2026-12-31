@@ -493,6 +493,15 @@ function renderCenterArt(rank, suit, color, style, theme) {
     .join("");
 }
 
+const SUIT_CODES = { "♠": "S", "♥": "H", "♦": "D", "♣": "C" };
+
+// High-resolution illustrated Parisian Royal card faces stored in /static/assets/parisian/
+const PARISIAN_IMAGE_CARDS = new Set([
+  "AS", "AH", "AC", "AD",
+  "JS", "QS", "KS",
+  "JH", "QH", "KD",
+]);
+
 export function renderCardSVG(
   cardStr,
   { fourColor = false, style = "classic", extraClass = "" } = {}
@@ -503,6 +512,21 @@ export function renderCardSVG(
   const rank = cardStr[0];
   const suit = cardStr.slice(1);
   const displayRank = rank === "T" ? "10" : rank;
+  const suitCode = SUIT_CODES[suit] || "S";
+  const cardCode = `${rank}${suitCode}`;
+
+  // Use high-resolution Parisian illustrations when available (respecting 4-color for ♦/♣)
+  if (
+    style === "parisian" &&
+    PARISIAN_IMAGE_CARDS.has(cardCode) &&
+    !(fourColor && (suit === "♦" || suit === "♣"))
+  ) {
+    return `
+      <div class="playing-card playing-card-img ${extraClass}" data-card="${cardStr}" aria-label="${displayRank}${suit}">
+        <img src="/static/assets/parisian/${cardCode}.jpg" alt="${displayRank}${suit}" draggable="false" />
+      </div>
+    `;
+  }
   const color = getSuitColor(suit, fourColor, style);
   const theme = getCardTheme(style);
   const suitPath = SUIT_PATHS[suit] || SUIT_PATHS["♠"];
@@ -565,28 +589,9 @@ export function renderCardSVG(
 
 export function renderCardBack({ style = "classic", extraClass = "" } = {}) {
   if (style === "parisian") {
-    // Classic emerald-green checkered border + cream field + sunburst medallion from reference deck
     return `
-      <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
-        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img">
-          <defs>
-            <pattern id="cb_parisian_chk" width="8" height="8" patternUnits="userSpaceOnUse">
-              <rect width="4" height="4" fill="#2b7a3d"/>
-              <rect x="4" y="4" width="4" height="4" fill="#2b7a3d"/>
-              <rect x="4" y="0" width="4" height="4" fill="#d9ecd5"/>
-              <rect x="0" y="4" width="4" height="4" fill="#d9ecd5"/>
-            </pattern>
-          </defs>
-          <rect x="1" y="1" width="98" height="138" rx="9" fill="#ffffff" stroke="#c8d0c8" stroke-width="1.5"/>
-          <rect x="6" y="6" width="88" height="128" rx="5" fill="url(#cb_parisian_chk)" stroke="#1f5e2e" stroke-width="1.2"/>
-          <rect x="14" y="14" width="72" height="112" rx="3" fill="#f7f4e8" stroke="#2b7a3d" stroke-width="1.3"/>
-          <rect x="17" y="17" width="66" height="106" rx="2" fill="none" stroke="#c6a24a" stroke-width="0.8"/>
-          <!-- Ornate dark-green & gold sunburst rosette -->
-          <circle cx="50" cy="70" r="22" fill="none" stroke="#1f5e2e" stroke-width="2.2" stroke-dasharray="3.2 2.2"/>
-          <circle cx="50" cy="70" r="17" fill="#edf4e8" stroke="#2b7a3d" stroke-width="1.4"/>
-          <circle cx="50" cy="70" r="12" fill="none" stroke="#c6a24a" stroke-width="1.2" stroke-dasharray="2 2"/>
-          <circle cx="50" cy="70" r="6" fill="#2b7a3d" fill-opacity="0.22" stroke="#1f5e2e" stroke-width="1"/>
-        </svg>
+      <div class="playing-card playing-card-img card-back ${extraClass}" aria-label="Hidden card">
+        <img src="/static/assets/parisian/back.jpg" alt="" draggable="false" />
       </div>
     `;
   }
