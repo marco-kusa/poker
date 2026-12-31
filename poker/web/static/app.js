@@ -12,47 +12,62 @@ const ACTION_KEYS = {
 const state = {
   ws: null,
   viewer: "Player0",
-  table: null,
+  room: null, // { viewer, tables: [...], bankroll: {...} }
+  tableStates: {}, // table_id -> table state dict
+  selectedTab: "main", // table_id or "bankroll"
   fourColor: false,
   toastTimer: null,
-  // Render caches to avoid unnecessary DOM teardown / flicker
+  // Render caches for the currently viewed table (prevents flicker)
+  renderedTableId: null,
   lastBoardKeys: ["", "", "", "", ""],
   lastPotsKey: "",
   lastActionKey: "",
+  lastSeatPanelKey: "",
   lastHistoryCount: -1,
   lastHandId: null,
-  seatNodes: new Map(), // playerName -> { root, cardsEl, cardsKey, dealerEl, nameEl, posEl, stackEl, badgeEl, timerTrackEl, timerFillEl, betEl, betAmtEl }
+  seatNodes: new Map(),
   // Active turn timer state synced from server
-  activeTimer: null, // { player, durationMs, deadlineMs, token }
+  activeTimer: null,
   timerRafId: null,
-  // Bet input tracking for default Enter action (Call/Check vs Bet/Raise)
+  // Bet input tracking for default Enter action
   turnDefaultAmount: 0,
   betAmountModified: false,
 };
 
-// DOM elements
 const els = {
   wsStatus: document.getElementById("ws-status"),
+  tableTabs: document.getElementById("table-tabs"),
+  walletPill: document.getElementById("wallet-pill"),
+  walletBalance: document.getElementById("wallet-balance"),
+  fourColorToggle: document.getElementById("four-color-toggle"),
+  tableView: document.getElementById("table-view"),
+  bankrollView: document.getElementById("bankroll-view"),
+  actionDock: document.getElementById("action-dock"),
+  sidebarTableTitle: document.getElementById("sidebar-table-title"),
   handBadge: document.getElementById("hand-badge"),
   streetBadge: document.getElementById("street-badge"),
-  sessionSummary: document.getElementById("session-summary"),
-  fourColorToggle: document.getElementById("four-color-toggle"),
-  btnNewSession: document.getElementById("btn-new-session"),
   potsBar: document.getElementById("pots-bar"),
   boardCards: document.getElementById("board-cards"),
   statusBanner: document.getElementById("status-banner"),
   seatsLayer: document.getElementById("seats-layer"),
   historyLog: document.getElementById("history-log"),
-  sessionChips: document.getElementById("session-chips"),
+  seatPanel: document.getElementById("seat-panel"),
   heroInfo: document.getElementById("hero-info"),
   betControls: document.getElementById("bet-controls"),
   betSlider: document.getElementById("bet-slider"),
   betInput: document.getElementById("bet-input"),
   actionButtons: document.getElementById("action-buttons"),
+  btnResetBankroll: document.getElementById("btn-reset-bankroll"),
+  kpiGrid: document.getElementById("kpi-grid"),
+  chartMeta: document.getElementById("chart-meta"),
+  earningsChart: document.getElementById("earnings-chart"),
+  activeSeatsCount: document.getElementById("active-seats-count"),
+  activeSeatsList: document.getElementById("active-seats-list"),
+  ledgerList: document.getElementById("ledger-list"),
   toast: document.getElementById("toast"),
 };
 
-// Initialize 5 persistent board card slot wrappers once
+// Initialize 5 persistent board card slots
 const boardSlotWrappers = [];
 for (let i = 0; i < 5; i++) {
   const wrap = document.createElement("div");
@@ -60,6 +75,17 @@ for (let i = 0; i < 5; i++) {
   wrap.innerHTML = `<div class="board-slot"></div>`;
   els.boardCards.appendChild(wrap);
   boardSlotWrappers.push(wrap);
+}
+
+function fmtMoney(n) {
+  const abs = Math.abs(n).toLocaleString();
+  return n < 0 ? `-$${abs}` : `$${abs}`;
+}
+
+function fmtSigned(n) {
+  if (n > 0) return `+$${n.toLocaleString()}`;
+  if (n < 0) return `-$${Math.abs(n).toLocaleString()}`;
+  return "$0";
 }
 
 function showToast(message) {
@@ -99,15 +125,111 @@ function connect() {
 
   ws.addEventListener("message", (ev) => {
     const msg = JSON.parse(ev.data);
-    if (msg.type === "STATE_SYNC" || msg.type === "EVENT") {
-      if (msg.viewer) state.viewer = msg.viewer;
-      state.table = msg.state;
-      render();
+    if (msg.type === "ROOM_SYNC") {
+      state.room = msg.room;
+      state.viewer = msg.room.viewer || "Player0";
+      state.tableStates = msg.table_states || {};
+      if (
+        state.selectedTab !== "bankroll" &&
+        !state.tableStates[state.selectedTab] &&
+        state.room.tables.length > 0
+      ) {
+        state.selectedTab = state.room.tables[0].id;
+      }
+      renderAll();
+    } else if (msg.type === "ROOM_EVENT") {
+      state.room = msg.room;
+      state.tableStates[msg.table_id] = msg.state;
+      renderTopTabs();
+      if (state.selectedTab === msg.table_id) {
+        renderActiveTable();
+      } else if (state.selectedTab === "bankroll") {
+        renderBankrollScreen();
+      }
     } else if (msg.type === "ERROR") {
-      showToast(msg.message || "Invalid action");
+      showToast(msg.message || "Action failed");
     }
   });
 }
+
+function selectTab(tabId) {
+  if (state.selectedTab === tabId) return;
+  state.selectedTab = tabId;
+  // Reset table render caches when switching tables so new table renders cleanly
+  if (tabId !== "bankroll" && state.renderedTableId !== tabId) {
+    resetTableCaches();
+  }
+  renderAll();
+}
+
+function resetTableCaches() {
+  for (const node of state.seatNodes.values()) {
+    node.root.remove();
+  }
+  state.seatNodes.clear();
+  state.lastBoardKeys = ["", "", "", "", ""];
+  state.lastPotsKey = "";
+  state.lastActionKey = "";
+  state.lastSeatPanelKey = "";
+  state.lastHistoryCount = -1;
+  state.lastHandId = null;
+  state.activeTimer = null;
+  if (state.timerRafId !== null) {
+    cancelAnimationFrame(state.timerRafId);
+    state.timerRafId = null;
+  }
+  for (let i = 0; i < 5; i++) {
+    boardSlotWrappers[i].innerHTML = `<div class="board-slot"></div>`;
+  }
+}
+
+/* ==================== TOP TABS ==================== */
+
+function renderTopTabs() {
+  if (!state.room) return;
+  const bankroll = state.room.bankroll;
+  els.walletBalance.textContent = fmtMoney(bankroll.balance);
+
+  const tableButtons = state.room.tables
+    .map((t) => {
+      const isActive = state.selectedTab === t.id;
+      const urgent = t.is_human_turn && !isActive;
+      const seatedHtml = t.human_seated
+        ? `<span class="tab-seated-dot" title="Seated"></span>`
+        : t.pending_sit_in
+        ? `<span class="tab-blinds">(Joining)</span>`
+        : "";
+      const actHtml = t.is_human_turn ? `<span class="tab-act-pill">ACT</span>` : "";
+      const stackHtml =
+        t.human_seated && t.human_stack !== null
+          ? `<span class="tab-blinds">${fmtMoney(t.human_stack)}</span>`
+          : `<span class="tab-blinds">${t.blinds}</span>`;
+
+      return `
+        <button class="tab-btn ${isActive ? "active" : ""} ${urgent ? "urgent" : ""}" data-tab="${t.id}">
+          ${seatedHtml}
+          <span>${t.name}</span>
+          ${stackHtml}
+          ${actHtml}
+        </button>`;
+    })
+    .join("");
+
+  const bankrollActive = state.selectedTab === "bankroll";
+  const netCls = bankroll.total_net > 0 ? "pos" : bankroll.total_net < 0 ? "neg" : "";
+  const bankrollBtn = `
+    <button class="tab-btn ${bankrollActive ? "active" : ""}" data-tab="bankroll">
+      <span>Bankroll</span>
+      <span class="tab-blinds ${netCls}">${fmtSigned(bankroll.total_net)}</span>
+    </button>`;
+
+  els.tableTabs.innerHTML = tableButtons + bankrollBtn;
+  els.tableTabs.querySelectorAll("button[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => selectTab(btn.dataset.tab));
+  });
+}
+
+/* ==================== LIVE TABLE RENDERING ==================== */
 
 function getOrderedSeats(table) {
   const hand = table.hand;
@@ -167,7 +289,6 @@ function createSeatNode(name) {
   dealerEl.className = "dealer-puck hidden";
   dealerEl.src = "/static/assets/dealer.svg";
   dealerEl.alt = "Dealer";
-  dealerEl.title = "Dealer";
 
   const headerEl = document.createElement("div");
   headerEl.className = "seat-header";
@@ -227,7 +348,6 @@ function renderSeats(table) {
   const inHand = hand !== null;
   const activeNames = new Set(seats.map((p) => p.name));
 
-  // Remove seats for players no longer at the table
   for (const [name, node] of state.seatNodes.entries()) {
     if (!activeNames.has(name)) {
       node.root.remove();
@@ -259,7 +379,6 @@ function renderSeats(table) {
       .filter(Boolean)
       .join(" ");
 
-    // Only update seat cards DOM when cards/visibility/hand/color-mode actually changes
     let cardsKey = "empty";
     if (inHand) {
       if (p.cards && p.cards.length) {
@@ -290,10 +409,9 @@ function renderSeats(table) {
       node.cardsKey = cardsKey;
     }
 
-    // Update text & badges in place (no DOM rebuild, no flicker)
     node.nameEl.textContent = `${p.name}${isHero ? " (YOU)" : ""}`;
     node.posEl.textContent = p.position || "";
-    node.stackEl.textContent = `$${p.stack}`;
+    node.stackEl.textContent = fmtMoney(p.stack);
     node.stackEl.className = `seat-stack${p.stack === 0 ? " zero" : ""}`;
     node.dealerEl.classList.toggle("hidden", !p.is_dealer);
 
@@ -346,12 +464,11 @@ function renderBoardAndPots(table) {
         state.lastBoardKeys[i] = "empty";
       }
     }
-    els.statusBanner.textContent = "Welcome to the table — click Deal Hand to begin";
+    els.statusBanner.textContent = "Dealing next hand...";
     els.statusBanner.classList.remove("hidden");
     return;
   }
 
-  // Pots — only update when pot amounts change
   const pots = (hand.pots || []).filter((pot, idx) => pot.value > 0 || idx === 0);
   const potsKey = pots.map((p) => p.value).join(",");
   if (potsKey !== state.lastPotsKey) {
@@ -367,7 +484,6 @@ function renderBoardAndPots(table) {
     state.lastPotsKey = potsKey;
   }
 
-  // Community cards — only update slots that changed (animate newly dealt cards only)
   const board = hand.board || [];
   for (let i = 0; i < 5; i++) {
     const card = board[i];
@@ -388,15 +504,7 @@ function renderBoardAndPots(table) {
     }
   }
 
-  // Status banner
-  if (table.status === "session_over") {
-    const reason =
-      table.session_over_reason === "won_table"
-        ? "🏆 You won the table!"
-        : "You busted out — click New Table to play again.";
-    els.statusBanner.textContent = reason;
-    els.statusBanner.classList.remove("hidden");
-  } else if (hand.phase === "HAND_OVER") {
+  if (hand.phase === "HAND_OVER") {
     const winners = (hand.players || []).filter((p) => p.hand_winnings > 0);
     if (hand.showdown && hand.showdown.length > 0) {
       const summary = winners
@@ -410,7 +518,7 @@ function renderBoardAndPots(table) {
       const summary = winners
         .map((w) => `${w.name} wins $${w.hand_winnings} (uncontested)`)
         .join(" • ");
-      els.statusBanner.textContent = summary || "Hand complete";
+      els.statusBanner.textContent = summary || "Hand complete — dealing next hand...";
     }
     els.statusBanner.classList.remove("hidden");
   } else {
@@ -418,10 +526,11 @@ function renderBoardAndPots(table) {
   }
 }
 
-function renderHistoryAndSession(table) {
+function renderHistoryAndSeatPanel(table) {
   const hand = table.hand;
   const handId = hand ? hand.hand_id : null;
-  els.handBadge.textContent = table.hand_number ? `Hand #${table.hand_number}` : "Ready";
+  els.sidebarTableTitle.textContent = `${table.table_name} (${table.blinds})`;
+  els.handBadge.textContent = `#${table.hand_number || 0}`;
   els.streetBadge.textContent = hand ? hand.street : "—";
 
   const history = hand?.history || [];
@@ -430,7 +539,7 @@ function renderHistoryAndSession(table) {
     state.lastHistoryCount = history.length;
 
     if (!history.length) {
-      els.historyLog.innerHTML = `<div class="muted" style="font-size:12px;">No actions yet.</div>`;
+      els.historyLog.innerHTML = `<div class="muted" style="font-size:12px;">Waiting for next hand...</div>`;
     } else {
       els.historyLog.innerHTML = history
         .map((entry) => {
@@ -440,19 +549,17 @@ function renderHistoryAndSession(table) {
           }
           if (entry.length === 4) {
             const [, name, action] = entry;
-            const isYou = name === state.viewer;
             return `
               <div class="history-item">
-                <span class="h-player ${isYou ? "you" : ""}">${name}</span>
+                <span class="h-player ${name === state.viewer ? "you" : ""}">${name}</span>
                 <span class="h-action">${action}</span>
               </div>`;
           }
           if (entry.length >= 5) {
             const [, name, action, amt] = entry;
-            const isYou = name === state.viewer;
             return `
               <div class="history-item">
-                <span class="h-player ${isYou ? "you" : ""}">${name}</span>
+                <span class="h-player ${name === state.viewer ? "you" : ""}">${name}</span>
                 <span class="h-action">${action}</span>
                 <span class="h-amt">${amt ? `$${amt}` : ""}</span>
               </div>`;
@@ -464,25 +571,68 @@ function renderHistoryAndSession(table) {
     }
   }
 
-  const results = table.session_results || [];
-  const totalNet = results.reduce((acc, r) => acc + r.net, 0);
-  const netSign = totalNet > 0 ? "+" : "";
-  const netColor = totalNet > 0 ? "var(--green)" : totalNet < 0 ? "var(--red)" : "var(--text-muted)";
-  els.sessionSummary.innerHTML = results.length
-    ? `Session (${results.length}): <span style="color:${netColor}">${netSign}$${totalNet}</span>`
-    : `Session: <span class="muted">$0</span>`;
+  // Seat panel (Take Seat / Leave Table)
+  const wallet = state.room?.bankroll?.balance ?? 0;
+  const seatKey = JSON.stringify({
+    tid: table.table_id,
+    seated: table.human_seated,
+    pendingIn: table.pending_sit_in,
+    pendingOut: table.pending_leave,
+    wallet,
+  });
+  if (seatKey === state.lastSeatPanelKey) return;
+  state.lastSeatPanelKey = seatKey;
 
-  els.sessionChips.innerHTML = results.length
-    ? results
-        .slice(-16)
-        .map((r) => {
-          const cls = r.net > 0 ? "pos" : r.net < 0 ? "neg" : "zero";
-          const sign = r.net > 0 ? "+" : "";
-          return `<span class="session-chip ${cls}">H${r.hand}: ${sign}$${r.net}</span>`;
-        })
-        .join("")
-    : `<span class="muted" style="font-size:12px;">Completed hands appear here.</span>`;
+  if (table.human_seated) {
+    if (table.pending_leave) {
+      els.seatPanel.innerHTML = `
+        <div class="muted">Leaving after this hand — your chips will return to your wallet.</div>
+      `;
+    } else {
+      els.seatPanel.innerHTML = `
+        <div class="muted">Seated with buy-in <strong>${fmtMoney(table.human_buy_in)}</strong>.</div>
+        <button id="btn-leave-table" class="btn btn-danger btn-sm">Leave Table & Cash Out</button>
+      `;
+      document.getElementById("btn-leave-table").onclick = () => {
+        sendMsg({ type: "LEAVE_TABLE", table_id: table.table_id });
+      };
+    }
+  } else if (table.pending_sit_in !== null) {
+    els.seatPanel.innerHTML = `
+      <div class="muted">Queued with <strong>${fmtMoney(table.pending_sit_in)}</strong> — joining next hand.</div>
+      <button id="btn-cancel-sit" class="btn btn-ghost btn-sm">Cancel & Refund</button>
+    `;
+    document.getElementById("btn-cancel-sit").onclick = () => {
+      sendMsg({ type: "LEAVE_TABLE", table_id: table.table_id });
+    };
+  } else {
+    const maxAffordable = Math.min(table.max_buy_in, wallet);
+    const defaultVal = Math.max(
+      table.min_buy_in,
+      Math.min(table.default_buy_in, maxAffordable)
+    );
+    const canAfford = wallet >= table.min_buy_in;
+    els.seatPanel.innerHTML = `
+      <div class="muted">Buy-in (${fmtMoney(table.min_buy_in)} – ${fmtMoney(table.max_buy_in)})</div>
+      <div class="buyin-row">
+        <input id="buyin-input" class="buyin-input" type="number"
+               min="${table.min_buy_in}" max="${maxAffordable}" step="50"
+               value="${canAfford ? defaultVal : table.min_buy_in}" ${canAfford ? "" : "disabled"} />
+        <button id="btn-sit-in" class="btn btn-primary btn-sm" ${canAfford ? "" : "disabled"}>Take Seat</button>
+      </div>
+      ${canAfford ? "" : `<div class="neg">Insufficient wallet balance.</div>`}
+    `;
+    const btnSit = document.getElementById("btn-sit-in");
+    if (btnSit && canAfford) {
+      btnSit.onclick = () => {
+        const amt = Number(document.getElementById("buyin-input").value);
+        sendMsg({ type: "SIT_IN", table_id: table.table_id, buy_in: amt });
+      };
+    }
+  }
 }
+
+/* ==================== ACTION DOCK & BET INPUT UX ==================== */
 
 function getDefaultAction(turn) {
   if (!turn) return null;
@@ -507,7 +657,8 @@ function getDefaultAction(turn) {
 }
 
 function updateDefaultActionHighlight() {
-  const turn = state.table?.hand?.turn;
+  const table = state.tableStates[state.selectedTab];
+  const turn = table?.hand?.turn;
   if (!turn || turn.player !== state.viewer) return;
   const defaultAct = getDefaultAction(turn);
   els.actionButtons.querySelectorAll("button[data-action]").forEach((btn) => {
@@ -516,18 +667,14 @@ function updateDefaultActionHighlight() {
 }
 
 function submitPlayerAction(action, turn) {
-  if (!turn) return;
+  if (!turn || state.selectedTab === "bankroll") return;
   let amount = null;
   if (action === "Bet" || action === "Raise") {
     const minLegal = action === "Bet" ? turn.min_bet : turn.min_raise_add;
     const raw = Number(els.betInput.value);
-    // If the user clicked Bet/Raise directly without typing above the default, use the legal minimum
-    amount =
-      !state.betAmountModified && raw < minLegal
-        ? minLegal
-        : Math.trunc(raw);
+    amount = !state.betAmountModified && raw < minLegal ? minLegal : Math.trunc(raw);
   }
-  sendMsg({ type: "ACTION", action, amount });
+  sendMsg({ type: "ACTION", table_id: state.selectedTab, action, amount });
 }
 
 function syncBetControls(turn) {
@@ -553,7 +700,6 @@ function syncBetControls(turn) {
   els.betSlider.value = String(defaultVal);
   els.betInput.value = String(defaultVal);
 
-  // Focus and select the bet input so the player can immediately type a number or press Enter
   requestAnimationFrame(() => {
     els.betInput.focus();
     els.betInput.select();
@@ -565,7 +711,9 @@ function renderActionDock(table) {
   const turn = hand?.turn || null;
 
   const actionKey = JSON.stringify({
-    status: table.status,
+    tid: table.table_id,
+    seated: table.human_seated,
+    pendingIn: table.pending_sit_in,
     handId: hand?.hand_id || null,
     phase: hand?.phase || null,
     player: turn?.player || null,
@@ -576,14 +724,13 @@ function renderActionDock(table) {
     maxBet: turn?.max_bet_add || 0,
   });
 
-  // Hero status info updates cleanly every time
-  if (table.status === "session_over") {
-    els.heroInfo.innerHTML = `<span class="muted">Session finished.</span>`;
-  } else if (!hand || hand.phase === "HAND_OVER") {
-    const label = hand ? "Next Hand" : "Deal Hand";
-    els.heroInfo.innerHTML = `<span class="muted">Press <strong>Enter</strong> or click <strong>${label}</strong>.</span>`;
+  // Left hero info
+  if (!table.human_seated && table.pending_sit_in === null) {
+    els.heroInfo.innerHTML = `<span class="muted">Spectating <strong>${table.table_name}</strong> (${table.blinds}) — autonomous bots are playing live.</span>`;
+  } else if (table.pending_sit_in !== null) {
+    els.heroInfo.innerHTML = `<span class="muted">Seated with <strong>${fmtMoney(table.pending_sit_in)}</strong> — you will be dealt into the next hand.</span>`;
   } else {
-    const hero = (hand.players || []).find((p) => p.name === state.viewer);
+    const hero = (hand?.players || []).find((p) => p.name === state.viewer);
     if (hero) {
       const rankPill = hero.hand_name ? `<span class="hand-rank-pill">${hero.hand_name}</span>` : "";
       const toCallHtml =
@@ -592,30 +739,33 @@ function renderActionDock(table) {
           : "";
       els.heroInfo.innerHTML = `
         ${rankPill}
-        <span>Stack: <strong style="color:var(--green)">$${hero.stack}</strong></span>
+        <span>Stack: <strong style="color:var(--green)">${fmtMoney(hero.stack)}</strong></span>
         ${toCallHtml}
       `;
+    } else {
+      els.heroInfo.innerHTML = `<span class="muted">Seated at <strong>${table.table_name}</strong>.</span>`;
     }
   }
 
-  // Only rebuild buttons/slider when the actionable turn state actually changes
-  if (actionKey === state.lastActionKey) {
-    return;
-  }
+  if (actionKey === state.lastActionKey) return;
   state.lastActionKey = actionKey;
 
-  if (table.status === "session_over") {
+  if (!table.human_seated) {
     els.betControls.classList.add("hidden");
-    els.actionButtons.innerHTML = `<button id="btn-reset-cta" class="btn btn-primary btn-lg">Start New Table</button>`;
-    document.getElementById("btn-reset-cta").onclick = () => sendMsg({ type: "NEW_SESSION" });
+    if (table.pending_sit_in !== null) {
+      els.actionButtons.innerHTML = `<span class="muted">Joining next hand...</span>`;
+    } else {
+      els.actionButtons.innerHTML = `<button id="btn-dock-sit" class="btn btn-primary">Take Seat (${fmtMoney(table.default_buy_in)})</button>`;
+      document.getElementById("btn-dock-sit").onclick = () => {
+        sendMsg({ type: "SIT_IN", table_id: table.table_id, buy_in: table.default_buy_in });
+      };
+    }
     return;
   }
 
   if (!hand || hand.phase === "HAND_OVER") {
     els.betControls.classList.add("hidden");
-    const label = hand ? "Next Hand" : "Deal Hand";
-    els.actionButtons.innerHTML = `<button id="btn-deal" class="btn btn-primary btn-lg">${label}</button>`;
-    document.getElementById("btn-deal").onclick = () => sendMsg({ type: "START_HAND" });
+    els.actionButtons.innerHTML = `<span class="muted">Next hand dealing automatically...</span>`;
     return;
   }
 
@@ -640,9 +790,7 @@ function renderActionDock(table) {
   els.actionButtons.innerHTML = turn.options
     .map((opt) => {
       let label = opt === "AllIn" ? "All-In" : opt;
-      if (opt === "Call" && turn.to_call > 0) {
-        label = `Call $${turn.to_call}`;
-      }
+      if (opt === "Call" && turn.to_call > 0) label = `Call $${turn.to_call}`;
       const key = ACTION_KEYS[opt] || "";
       return `
         <button class="btn ${btnStyle[opt] || "btn-ghost"}" data-action="${opt}">
@@ -659,6 +807,8 @@ function renderActionDock(table) {
   updateDefaultActionHighlight();
 }
 
+/* ==================== TURN TIMER BAR ==================== */
+
 function syncTurnTimer(table) {
   const timer = table?.turn_timer || null;
   if (!timer || !timer.duration) {
@@ -673,13 +823,13 @@ function syncTurnTimer(table) {
     return;
   }
 
-  // Only reset local deadline when a new turn token arrives so duplicate events don't stutter the bar
-  if (!state.activeTimer || state.activeTimer.token !== timer.token) {
+  const key = `${table.table_id}:${timer.token}`;
+  if (!state.activeTimer || state.activeTimer.key !== key) {
     state.activeTimer = {
+      key,
       player: timer.player,
       durationMs: timer.duration * 1000,
       deadlineMs: performance.now() + timer.remaining * 1000,
-      token: timer.token,
     };
   }
 
@@ -690,7 +840,7 @@ function syncTurnTimer(table) {
 
 function tickTurnTimer(now) {
   const active = state.activeTimer;
-  if (!active) {
+  if (!active || state.selectedTab === "bankroll") {
     state.timerRafId = null;
     return;
   }
@@ -716,23 +866,227 @@ function tickTurnTimer(now) {
   }
 }
 
-function render() {
-  if (!state.table) return;
-  renderSeats(state.table);
-  renderBoardAndPots(state.table);
-  renderHistoryAndSession(state.table);
-  renderActionDock(state.table);
-  syncTurnTimer(state.table);
+function renderActiveTable() {
+  const table = state.tableStates[state.selectedTab];
+  if (!table) return;
+  state.renderedTableId = state.selectedTab;
+  renderSeats(table);
+  renderBoardAndPots(table);
+  renderHistoryAndSeatPanel(table);
+  renderActionDock(table);
+  syncTurnTimer(table);
 }
 
-// Event Listeners
+/* ==================== BANKROLL & EARNINGS SCREEN ==================== */
+
+function renderEarningsChartSVG(curve) {
+  const pts = curve && curve.length ? curve : [{ hand: 0, net: 0 }];
+  const W = 560;
+  const H = 185;
+  const padL = 52;
+  const padR = 16;
+  const padT = 16;
+  const padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const nets = pts.map((p) => p.net);
+  let minY = Math.min(0, ...nets);
+  let maxY = Math.max(0, ...nets);
+  if (minY === maxY) {
+    minY -= 100;
+    maxY += 100;
+  } else {
+    const pad = (maxY - minY) * 0.12;
+    minY -= pad;
+    maxY += pad;
+  }
+
+  const maxX = Math.max(1, pts.length - 1);
+  const mapX = (i) => padL + (i / maxX) * plotW;
+  const mapY = (v) => padT + ((maxY - v) / (maxY - minY)) * plotH;
+  const zeroY = mapY(0);
+
+  const coords = pts.map((p, i) => `${mapX(i).toFixed(1)},${mapY(p.net).toFixed(1)}`);
+  const linePath = `M ${coords.join(" L ")}`;
+  const areaPath = `${linePath} L ${mapX(pts.length - 1).toFixed(1)},${zeroY.toFixed(1)} L ${mapX(0).toFixed(1)},${zeroY.toFixed(1)} Z`;
+
+  const lastNet = pts[pts.length - 1].net;
+  const stroke = lastNet >= 0 ? "#2ecc71" : "#e74c3c";
+  const fill = lastNet >= 0 ? "rgba(46, 204, 113, 0.16)" : "rgba(231, 76, 60, 0.16)";
+
+  return `
+    <svg viewBox="0 0 ${W} ${H}" width="100%" height="185" xmlns="http://www.w3.org/2000/svg">
+      <!-- Zero baseline -->
+      <line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${W - padR}" y2="${zeroY.toFixed(1)}"
+            stroke="rgba(255,255,255,0.22)" stroke-dasharray="4 4" stroke-width="1"/>
+      <!-- Y labels -->
+      <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="10" fill="#8b98ab">${fmtSigned(Math.round(maxY))}</text>
+      <text x="${padL - 6}" y="${zeroY.toFixed(1)}" dy="3" text-anchor="end" font-size="10" fill="#e5c16c">$0</text>
+      <text x="${padL - 6}" y="${H - padB}" text-anchor="end" font-size="10" fill="#8b98ab">${fmtSigned(Math.round(minY))}</text>
+      <!-- Area & line -->
+      ${pts.length > 1 ? `<path d="${areaPath}" fill="${fill}"/>` : ""}
+      ${pts.length > 1 ? `<path d="${linePath}" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>` : ""}
+      <circle cx="${mapX(pts.length - 1).toFixed(1)}" cy="${mapY(lastNet).toFixed(1)}" r="4" fill="${stroke}"/>
+    </svg>
+  `;
+}
+
+function renderBankrollScreen() {
+  if (!state.room) return;
+  const b = state.room.bankroll;
+  const netCls = b.total_net > 0 ? "pos" : b.total_net < 0 ? "neg" : "";
+
+  els.kpiGrid.innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-label">Available Wallet</div>
+      <div class="kpi-value pos">${fmtMoney(b.balance)}</div>
+      <div class="kpi-sub">Ready to buy in at any table</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Chips in Play</div>
+      <div class="kpi-value" style="color:var(--gold)">${fmtMoney(b.chips_in_play)}</div>
+      <div class="kpi-sub">Across ${b.active_seats.length} active table(s)</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Total Net Worth</div>
+      <div class="kpi-value">${fmtMoney(b.total_equity)}</div>
+      <div class="kpi-sub">Wallet + chips on tables</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Lifetime Profit / Loss</div>
+      <div class="kpi-value ${netCls}">${fmtSigned(b.total_net)}</div>
+      <div class="kpi-sub">${b.hands_played} hands • ${b.win_rate}% win rate</div>
+    </div>
+  `;
+
+  els.chartMeta.textContent = `${b.hands_played} hand(s) played`;
+  els.earningsChart.innerHTML = renderEarningsChartSVG(b.equity_curve);
+
+  els.activeSeatsCount.textContent = `${b.active_seats.length} seated`;
+  if (!b.active_seats.length) {
+    els.activeSeatsList.innerHTML = `
+      <div class="muted" style="font-size:13px;">You are not seated at any table yet. Pick a table from the top bar or click below:</div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+        ${state.room.tables
+          .map(
+            (t) =>
+              `<button class="btn btn-primary btn-sm" data-quick-sit="${t.id}" data-buyin="${t.default_buy_in}">Sit at ${t.name} (${fmtMoney(t.default_buy_in)})</button>`
+          )
+          .join("")}
+      </div>
+    `;
+    els.activeSeatsList.querySelectorAll("button[data-quick-sit]").forEach((btn) => {
+      btn.onclick = () => {
+        const tid = btn.dataset.quickSit;
+        sendMsg({ type: "SIT_IN", table_id: tid, buy_in: Number(btn.dataset.buyin) });
+        selectTab(tid);
+      };
+    });
+  } else {
+    els.activeSeatsList.innerHTML = b.active_seats
+      .map((s) => {
+        const pCls = s.session_net > 0 ? "pos" : s.session_net < 0 ? "neg" : "muted";
+        const statusTxt = s.pending_sit_in
+          ? "Joining next hand"
+          : s.pending_leave
+          ? "Leaving after hand"
+          : s.is_human_turn
+          ? "YOUR TURN"
+          : "Seated";
+        return `
+          <div class="active-seat-row">
+            <div>
+              <strong>${s.table_name}</strong> <span class="muted">(${s.blinds})</span>
+              <div class="muted" style="font-size:11px;">
+                Stack: <strong style="color:var(--green)">${fmtMoney(s.stack)}</strong>
+                • Buy-in: ${fmtMoney(s.buy_in)}
+                • P/L: <strong class="${pCls}">${fmtSigned(s.session_net)}</strong>
+                • ${statusTxt}
+              </div>
+            </div>
+            <div class="active-seat-actions">
+              <button class="btn btn-ghost btn-sm" data-goto="${s.table_id}">View</button>
+              <button class="btn btn-danger btn-sm" data-leave="${s.table_id}" ${s.pending_leave ? "disabled" : ""}>Leave</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    els.activeSeatsList.querySelectorAll("button[data-goto]").forEach((btn) => {
+      btn.onclick = () => selectTab(btn.dataset.goto);
+    });
+    els.activeSeatsList.querySelectorAll("button[data-leave]").forEach((btn) => {
+      btn.onclick = () => sendMsg({ type: "LEAVE_TABLE", table_id: btn.dataset.leave });
+    });
+  }
+
+  const ledger = [...(b.ledger || [])].reverse();
+  if (!ledger.length) {
+    els.ledgerList.innerHTML = `<div class="muted" style="font-size:12px;">No buy-ins, cash-outs, or hands recorded yet.</div>`;
+  } else {
+    els.ledgerList.innerHTML = ledger
+      .slice(0, 40)
+      .map((item) => {
+        if (item.type === "buy_in") {
+          return `
+            <div class="ledger-row">
+              <span class="pill pill-muted">Buy-In</span>
+              <span>${item.table_name}</span>
+              <span class="neg">${fmtSigned(item.amount)}</span>
+              <span class="muted">Wallet ${fmtMoney(item.balance)}</span>
+            </div>`;
+        }
+        if (item.type === "cash_out") {
+          return `
+            <div class="ledger-row">
+              <span class="pill pill-muted">Cash-Out</span>
+              <span>${item.table_name}</span>
+              <span class="pos">${fmtSigned(item.amount)}</span>
+              <span class="muted">Wallet ${fmtMoney(item.balance)}</span>
+            </div>`;
+        }
+        const cls = item.net > 0 ? "pos" : item.net < 0 ? "neg" : "muted";
+        return `
+          <div class="ledger-row">
+            <span class="pill pill-muted">Hand #${item.hand}</span>
+            <span>${item.table_name}</span>
+            <span class="${cls}">${fmtSigned(item.net)}</span>
+            <span class="muted">Stack ${fmtMoney(item.stack)}</span>
+          </div>`;
+      })
+      .join("");
+  }
+}
+
+function renderAll() {
+  renderTopTabs();
+  const isBankroll = state.selectedTab === "bankroll";
+  els.tableView.classList.toggle("hidden", isBankroll);
+  els.actionDock.classList.toggle("hidden", isBankroll);
+  els.bankrollView.classList.toggle("hidden", !isBankroll);
+
+  if (isBankroll) {
+    renderBankrollScreen();
+  } else {
+    renderActiveTable();
+  }
+}
+
+/* ==================== GLOBAL UI LISTENERS ==================== */
+
+els.walletPill.addEventListener("click", () => selectTab("bankroll"));
+
 els.fourColorToggle.addEventListener("change", () => {
   state.fourColor = els.fourColorToggle.checked;
-  render();
+  if (state.selectedTab !== "bankroll") {
+    renderActiveTable();
+  }
 });
 
-els.btnNewSession.addEventListener("click", () => {
-  sendMsg({ type: "NEW_SESSION" });
+els.btnResetBankroll.addEventListener("click", () => {
+  sendMsg({ type: "RESET_BANKROLL" });
 });
 
 els.betSlider.addEventListener("input", () => {
@@ -753,12 +1107,11 @@ els.betInput.addEventListener("input", () => {
 els.betInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
-    const turn = state.table?.hand?.turn;
+    const table = state.tableStates[state.selectedTab];
+    const turn = table?.hand?.turn;
     if (!turn || turn.player !== state.viewer) return;
     const defaultAct = getDefaultAction(turn);
-    if (defaultAct) {
-      submitPlayerAction(defaultAct, turn);
-    }
+    if (defaultAct) submitPlayerAction(defaultAct, turn);
   } else if (e.key === "Escape") {
     els.betInput.blur();
   }
@@ -766,7 +1119,8 @@ els.betInput.addEventListener("keydown", (e) => {
 
 document.querySelectorAll(".btn-preset").forEach((btn) => {
   btn.addEventListener("click", () => {
-    const turn = state.table?.hand?.turn;
+    const table = state.tableStates[state.selectedTab];
+    const turn = table?.hand?.turn;
     if (!turn) return;
     const minVal = turn.options.includes("Bet") ? turn.min_bet : turn.min_raise_add;
     const maxVal = turn.max_bet_add;
@@ -787,33 +1141,20 @@ document.querySelectorAll(".btn-preset").forEach((btn) => {
   });
 });
 
-// Keyboard shortcuts matching CLI (1-6) + Enter for default action / Next Hand
 document.addEventListener("keydown", (e) => {
   if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
     return;
   }
-  const table = state.table;
-  if (!table) return;
+  if (state.selectedTab === "bankroll") return;
+  const table = state.tableStates[state.selectedTab];
+  const turn = table?.hand?.turn;
+  if (!turn || turn.player !== state.viewer) return;
 
   if (e.key === "Enter") {
-    if (!table.hand || table.hand.phase === "HAND_OVER") {
-      if (table.status !== "session_over") {
-        sendMsg({ type: "START_HAND" });
-      }
-      return;
-    }
-    const turn = table.hand?.turn;
-    if (turn && turn.player === state.viewer) {
-      const defaultAct = getDefaultAction(turn);
-      if (defaultAct) {
-        submitPlayerAction(defaultAct, turn);
-      }
-    }
+    const defaultAct = getDefaultAction(turn);
+    if (defaultAct) submitPlayerAction(defaultAct, turn);
     return;
   }
-
-  const turn = table.hand?.turn;
-  if (!turn || turn.player !== state.viewer) return;
 
   const matched = Object.entries(ACTION_KEYS).find(([, key]) => key === e.key);
   if (matched && turn.options.includes(matched[0])) {

@@ -3,37 +3,40 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Texas Hold'em — Web Table</title>
+  <title>Texas Hold'em — Multi-Table Poker Room</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Header -->
+    <!-- Top Header & Multi-Table Tab Bar -->
     <header class="topbar">
-      <div class="brand">
-        <span class="brand-suit">♠</span>
-        <h1>Texas Hold'em</h1>
-        <span id="hand-badge" class="pill pill-muted">Ready</span>
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-suit">♠</span>
+          <h1>Hold'em Room</h1>
+        </div>
+        <nav id="table-tabs" class="table-tabs" aria-label="Tables and Bankroll"></nav>
       </div>
 
       <div class="topbar-meta">
-        <div id="session-summary" class="session-summary"></div>
+        <div id="wallet-pill" class="wallet-pill" title="Available bankroll (click to open Bankroll screen)">
+          <span class="muted">Wallet:</span> <strong id="wallet-balance">$15,000</strong>
+        </div>
         <label class="toggle-label" title="Toggle 4-color tournament deck">
           <input type="checkbox" id="four-color-toggle" />
-          <span>4-Color Deck</span>
+          <span>4-Color</span>
         </label>
-        <button id="btn-new-session" class="btn btn-ghost btn-sm">New Table</button>
         <span id="ws-status" class="ws-dot disconnected" title="Disconnected"></span>
       </div>
     </header>
 
-    <!-- Main Workspace: Table + Side Log -->
-    <main class="workspace">
+    <!-- View 1: Live Poker Table Workspace -->
+    <main id="table-view" class="workspace">
       <section class="table-stage">
         <div class="table-canvas">
           <img class="table-svg" src="/static/assets/table.svg" alt="Poker table" draggable="false" />
 
-          <!-- Center Table Info: Pots, Community Board, Street/Showdown Banner -->
+          <!-- Center Table Info: Pots, Community Board, Showdown Banner -->
           <div class="table-center">
             <div id="pots-bar" class="pots-bar"></div>
             <div id="board-cards" class="board-cards"></div>
@@ -45,30 +48,69 @@
         </div>
       </section>
 
-      <!-- Collapsible Hand History & Session Sidebar -->
+      <!-- Table Sidebar: Hand History & Table Info -->
       <aside class="sidebar">
         <div class="sidebar-section">
           <div class="sidebar-header">
-            <h2>Hand History</h2>
+            <h2 id="sidebar-table-title">Hand History</h2>
             <span id="street-badge" class="pill pill-muted">—</span>
           </div>
           <div id="history-log" class="history-log"></div>
         </div>
 
-        <div class="sidebar-section sidebar-session">
+        <div class="sidebar-section sidebar-seat-controls">
           <div class="sidebar-header">
-            <h2>Session Log</h2>
+            <h2>Table Seat</h2>
+            <span id="hand-badge" class="pill pill-muted">#0</span>
           </div>
-          <div id="session-chips" class="session-chips"></div>
+          <div id="seat-panel" class="seat-panel"></div>
         </div>
       </aside>
     </main>
 
-    <!-- Bottom Action Dock -->
-    <footer class="action-dock">
-      <div id="hero-info" class="hero-info">
-        <span class="muted">Click <strong>Deal Hand</strong> to start playing.</span>
+    <!-- View 2: Bankroll & Earnings Dashboard -->
+    <main id="bankroll-view" class="bankroll-view hidden">
+      <div class="bankroll-container">
+        <div class="bankroll-header">
+          <div>
+            <h2>Bankroll & Earnings</h2>
+            <p class="muted">Your stack is independent of any table. Sit in or cash out anytime.</p>
+          </div>
+          <button id="btn-reset-bankroll" class="btn btn-ghost btn-sm">Reset Bankroll ($15,000)</button>
+        </div>
+
+        <div id="kpi-grid" class="kpi-grid"></div>
+
+        <div class="bankroll-grid">
+          <section class="card-panel">
+            <div class="panel-header">
+              <h3>Cumulative Net Profit / Loss</h3>
+              <span id="chart-meta" class="muted">0 hands</span>
+            </div>
+            <div id="earnings-chart" class="earnings-chart"></div>
+          </section>
+
+          <section class="card-panel">
+            <div class="panel-header">
+              <h3>Active Table Seats</h3>
+              <span id="active-seats-count" class="pill pill-muted">0 seated</span>
+            </div>
+            <div id="active-seats-list" class="active-seats-list"></div>
+          </section>
+        </div>
+
+        <section class="card-panel">
+          <div class="panel-header">
+            <h3>Recent Activity & Ledger</h3>
+          </div>
+          <div id="ledger-list" class="ledger-list"></div>
+        </section>
       </div>
+    </main>
+
+    <!-- Bottom Action Dock (visible when viewing a table) -->
+    <footer id="action-dock" class="action-dock">
+      <div id="hero-info" class="hero-info"></div>
 
       <div id="bet-controls" class="bet-controls hidden">
         <div class="bet-presets">
@@ -78,21 +120,19 @@
           <button class="btn btn-preset" data-preset="max">Max</button>
         </div>
         <div class="bet-slider-row">
-          <input type="range" id="bet-slider" min="20" max="3000" step="10" value="20" />
+          <input type="range" id="bet-slider" min="0" max="3000" step="10" value="0" />
           <div class="bet-input-wrap">
             <span>$</span>
-            <input type="number" id="bet-input" min="20" max="3000" step="10" value="20" />
+            <input type="number" id="bet-input" min="0" max="3000" step="10" value="0" />
           </div>
         </div>
       </div>
 
-      <div id="action-buttons" class="action-buttons">
-        <button id="btn-deal" class="btn btn-primary btn-lg">Deal Hand</button>
-      </div>
+      <div id="action-buttons" class="action-buttons"></div>
     </footer>
   </div>
 
-  <!-- Error Toast -->
+  <!-- Error / Info Toast -->
   <div id="toast" class="toast hidden"></div>
 
   <script type="module" src="/static/app.js"></script>

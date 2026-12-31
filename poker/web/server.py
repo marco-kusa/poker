@@ -1,68 +1,49 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Optional, Set, Tuple
+from typing import List, Optional, Set, Tuple
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from poker.core.controller import AsyncTableController
-from poker.core.engine import InvalidActionError, Player, Table
-from poker.core.seats import PLAYERS
+from poker.core.engine import InvalidActionError
+from poker.web.room import DEFAULT_TABLES, PokerRoom
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 # Maximum time (in seconds) a player can think before auto-checking/folding (None disables)
 PLAYER_TURN_TIMEOUT: Optional[float] = 60.0
 
-
-def _build_default_table(
-    bot_delay: Optional[Tuple[float, float]] = (0.7, 1.5),
-    persist: bool = True,
-) -> Table:
-    seats = [Player(*args, **kwargs) for args, kwargs in PLAYERS()]
-    for p in seats:
-        if p.agent is not None:
-            p.agent.delay = bot_delay
-    return Table(seats=seats, dealer_idx=0, persist=persist, clear_screen=False)
+# Pause between hands on autonomous tables so players/spectators can read showdown results
+BETWEEN_HAND_DELAY: float = 3.0
 
 
-class WebGameHub(object):
-    """Bridges `AsyncTableController` events and client WebSocket connections."""
+class WebRoomHub(object):
+    """Bridges `PokerRoom` multi-table events and connected WebSocket clients."""
 
     def __init__(
         self,
+        table_configs: Optional[List[dict]] = None,
         bot_delay: Optional[Tuple[float, float]] = (0.7, 1.5),
-        persist: bool = True,
         turn_timeout: Optional[float] = PLAYER_TURN_TIMEOUT,
+        between_hand_delay: float = BETWEEN_HAND_DELAY,
+        starting_balance: int = 15000,
     ):
-        self.bot_delay = bot_delay
-        self.persist = persist
-        self.turn_timeout = turn_timeout
         self.connections: Set[WebSocket] = set()
-        self.controller = self._new_controller()
+        self.room = PokerRoom(
+            table_configs=table_configs or DEFAULT_TABLES,
+            on_broadcast=self._on_table_event,
+            bot_delay=bot_delay,
+            turn_timeout=turn_timeout,
+            between_hand_delay=between_hand_delay,
+            starting_balance=starting_balance,
+        )
 
-    def _new_controller(self) -> AsyncTableController:
-        table = _build_default_table(bot_delay=self.bot_delay, persist=self.persist)
-        controller = AsyncTableController(table, turn_timeout=self.turn_timeout)
-        controller.subscribe(self._on_engine_event)
-        return controller
+    def start(self):
+        self.room.start()
 
-    @property
-    def viewer_name(self) -> Optional[str]:
-        me = next((p for p in self.controller.table.seats if not p.is_bot), None)
-        if me is not None:
-            return me.name
-        hand = self.controller.table.current_hand
-        if hand is not None:
-            all_p = list(hand.players) + list(hand.folded_players)
-            me = next((p for p in all_p if not p.is_bot), None)
-            if me is not None:
-                return me.name
-        return "Player0"
-
-    def get_state(self) -> dict:
-        return self.controller.get_state(viewer=self.viewer_name)
+    async def close(self):
+        await self.room.close()
 
     async def _broadcast(self, payload: dict):
         dead = []
@@ -74,46 +55,54 @@ class WebGameHub(object):
         for ws in dead:
             self.connections.discard(ws)
 
-    async def _on_engine_event(self, event: dict):
+    async def _on_table_event(self, table_id: str, event: dict):
+        if not self.connections:
+            return
+        lt = self.room.get_table(table_id)
         await self._broadcast(
             {
-                "type": "EVENT",
+                "type": "ROOM_EVENT",
+                "table_id": table_id,
                 "event": event,
-                "viewer": self.viewer_name,
-                "state": self.get_state(),
+                "state": lt.get_state(),
+                "room": self.room.get_room_summary(),
             }
         )
 
-    async def reset_session(self):
-        await self.controller.close()
-        self.controller = self._new_controller()
-        await self._broadcast(
-            {
-                "type": "STATE_SYNC",
-                "viewer": self.viewer_name,
-                "state": self.get_state(),
-            }
-        )
-
-    async def close(self):
-        await self.controller.close()
+    def build_sync_payload(self) -> dict:
+        return {
+            "type": "ROOM_SYNC",
+            "room": self.room.get_room_summary(),
+            "table_states": self.room.get_all_table_states(),
+        }
 
 
 def create_app(
+    table_configs: Optional[List[dict]] = None,
     bot_delay: Optional[Tuple[float, float]] = (0.7, 1.5),
-    persist: bool = True,
     turn_timeout: Optional[float] = PLAYER_TURN_TIMEOUT,
+    between_hand_delay: float = BETWEEN_HAND_DELAY,
+    starting_balance: int = 15000,
+    auto_start: bool = True,
 ) -> FastAPI:
-    hub = WebGameHub(
-        bot_delay=bot_delay, persist=persist, turn_timeout=turn_timeout
+    hub = WebRoomHub(
+        table_configs=table_configs,
+        bot_delay=bot_delay,
+        turn_timeout=turn_timeout,
+        between_hand_delay=between_hand_delay,
+        starting_balance=starting_balance,
     )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        yield
-        await hub.close()
+        if auto_start:
+            hub.start()
+        try:
+            yield
+        finally:
+            await hub.close()
 
-    app = FastAPI(title="Texas Hold'em Web Interface", lifespan=lifespan)
+    app = FastAPI(title="Texas Hold'em — Multi-Table Poker Room", lifespan=lifespan)
     app.state.hub = hub
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -121,29 +110,35 @@ def create_app(
     async def index():
         return FileResponse(STATIC_DIR / "index.html")
 
-    @app.get("/api/state")
-    async def api_state():
-        return {"viewer": hub.viewer_name, "state": hub.get_state()}
+    @app.get("/api/room")
+    async def api_room():
+        return hub.build_sync_payload()
 
     @app.websocket("/ws")
     async def websocket_endpoint(ws: WebSocket):
         await ws.accept()
         hub.connections.add(ws)
         try:
-            await ws.send_json(
-                {
-                    "type": "STATE_SYNC",
-                    "viewer": hub.viewer_name,
-                    "state": hub.get_state(),
-                }
-            )
+            await ws.send_json(hub.build_sync_payload())
             while True:
                 msg = await ws.receive_json()
                 mtype = msg.get("type")
+                table_id = msg.get("table_id")
                 try:
-                    if mtype == "START_HAND":
-                        await hub.controller.start_next_hand()
+                    if mtype == "SIT_IN":
+                        lt = hub.room.get_table(table_id)
+                        buy_in = msg.get("buy_in")
+                        if buy_in is not None and not isinstance(buy_in, bool):
+                            try:
+                                buy_in = int(buy_in)
+                            except (TypeError, ValueError):
+                                raise InvalidActionError("Buy-in must be an integer")
+                        await lt.sit_in(buy_in=buy_in)
+                    elif mtype == "LEAVE_TABLE":
+                        lt = hub.room.get_table(table_id)
+                        await lt.leave()
                     elif mtype == "ACTION":
+                        lt = hub.room.get_table(table_id)
                         action = msg.get("action")
                         amount = msg.get("amount")
                         if amount is not None and not isinstance(amount, bool):
@@ -151,11 +146,10 @@ def create_app(
                                 amount = int(amount)
                             except (TypeError, ValueError):
                                 raise InvalidActionError("Bet amount must be an integer")
-                        await hub.controller.submit_action(
-                            hub.viewer_name, action, amount=amount
-                        )
-                    elif mtype == "NEW_SESSION":
-                        await hub.reset_session()
+                        await lt.submit_action(action, amount=amount)
+                    elif mtype == "RESET_BANKROLL":
+                        await hub.room.reset_bankroll()
+                        await hub._broadcast(hub.build_sync_payload())
                     elif mtype == "PING":
                         await ws.send_json({"type": "PONG"})
                     else:
