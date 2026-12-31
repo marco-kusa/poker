@@ -907,22 +907,20 @@ html, body {
   filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.6));
 }
 
-/* Casino chip stack resting next to each player on the table */
-.seat-chip-stack {
+/* Independent table-felt chip stacks layer (always opaque & fixed on the felt) */
+.stacks-layer {
   position: absolute;
-  bottom: 4px;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.table-chip-stack {
+  position: absolute;
+  transform: translate(-50%, -100%);
   display: flex;
   align-items: flex-end;
   pointer-events: auto;
-  z-index: 6;
-}
-
-.seat.stack-right .seat-chip-stack {
-  left: calc(100% + 8px);
-}
-
-.seat.stack-left .seat-chip-stack {
-  right: calc(100% + 8px);
 }
 
 .seat-bet-chip {

@@ -34,6 +34,7 @@ const state = {
   lastHistoryKey: "",
   expandedPrevHands: new Set(),
   seatNodes: new Map(),
+  stackNodes: new Map(),
   // Active turn timer state synced from server
   activeTimer: null,
   timerRafId: null,
@@ -87,6 +88,7 @@ const els = {
   boardCards: document.getElementById("board-cards"),
   statusBanner: document.getElementById("status-banner"),
   feltBlinds: document.getElementById("felt-blinds"),
+  stacksLayer: document.getElementById("stacks-layer"),
   seatsLayer: document.getElementById("seats-layer"),
   historyLog: document.getElementById("history-log"),
   seatPanel: document.getElementById("seat-panel"),
@@ -286,6 +288,10 @@ function resetTableCaches() {
     node.root.remove();
   }
   state.seatNodes.clear();
+  for (const snode of state.stackNodes.values()) {
+    snode.root.remove();
+  }
+  state.stackNodes.clear();
   state.lastBoardKeys = ["", "", "", "", ""];
   state.lastPotsKey = "";
   state.lastActionKey = "";
@@ -475,6 +481,27 @@ const SEAT_LAYOUTS = {
   9: [[50, 93], [20, 88], [9, 56], [11, 11], [35, -4], [65, -4], [89, 11], [91, 56], [80, 88]],
 };
 
+// Fixed felt coordinates [left%, top%] for each player's chip stack (always on the felt, never moves)
+const STACK_LAYOUTS = {
+  1: [[63, 76]],
+  2: [[63, 76], [63, 25]],
+  3: [[63, 76], [24, 31], [76, 31]],
+  4: [[63, 76], [22, 50], [63, 25], [78, 50]],
+  5: [[63, 76], [24, 67], [24, 31], [76, 31], [76, 67]],
+  6: [[63, 76], [24, 67], [24, 31], [63, 25], [76, 31], [76, 67]],
+  7: [[63, 76], [27, 73], [21, 45], [31, 25], [69, 25], [79, 45], [73, 73]],
+  8: [[63, 76], [27, 74], [21, 50], [27, 27], [63, 25], [73, 27], [79, 50], [73, 74]],
+  9: [[63, 76], [29, 75], [21, 56], [24, 31], [37, 25], [63, 25], [76, 31], [79, 56], [71, 75]],
+};
+
+function createStackNode(name) {
+  const root = document.createElement("div");
+  root.className = "table-chip-stack hidden";
+  root.dataset.player = name;
+  els.stacksLayer.appendChild(root);
+  return { root, key: "" };
+}
+
 function createSeatNode(name) {
   const root = document.createElement("div");
   root.className = "seat";
@@ -509,10 +536,7 @@ function createSeatNode(name) {
   const badgeEl = document.createElement("div");
   badgeEl.className = "seat-badge hidden";
 
-  const stackChipsEl = document.createElement("div");
-  stackChipsEl.className = "seat-chip-stack hidden";
-
-  boxEl.append(dealerEl, headerEl, posEl, stackEl, badgeEl, stackChipsEl);
+  boxEl.append(dealerEl, headerEl, posEl, stackEl, badgeEl);
 
   const timerTrackEl = document.createElement("div");
   timerTrackEl.className = "seat-timer-track hidden";
@@ -540,8 +564,6 @@ function createSeatNode(name) {
     posEl,
     stackEl,
     badgeEl,
-    stackChipsEl,
-    stackChipsKey: "",
     timerTrackEl,
     timerFillEl,
     betEl,
@@ -556,6 +578,7 @@ function renderSeats(table) {
   const handId = hand ? hand.hand_id : "none";
   const seats = getOrderedSeats(table);
   const layout = SEAT_LAYOUTS[seats.length] || SEAT_LAYOUTS[6];
+  const stackLayout = STACK_LAYOUTS[seats.length] || STACK_LAYOUTS[6];
   const inHand = hand !== null;
   const activeNames = new Set(seats.map((p) => p.name));
 
@@ -567,6 +590,12 @@ function renderSeats(table) {
       state.seatNodes.delete(name);
     }
   }
+  for (const [name, snode] of state.stackNodes.entries()) {
+    if (!activeNames.has(name)) {
+      snode.root.remove();
+      state.stackNodes.delete(name);
+    }
+  }
 
   seats.forEach((p, i) => {
     let node = state.seatNodes.get(p.name);
@@ -574,19 +603,23 @@ function renderSeats(table) {
       node = createSeatNode(p.name);
       state.seatNodes.set(p.name, node);
     }
+    let snode = state.stackNodes.get(p.name);
+    if (!snode) {
+      snode = createStackNode(p.name);
+      state.stackNodes.set(p.name, snode);
+    }
 
     const [leftPct, topPct] = layout[i] || [50, 50];
+    const [stackLeftPct, stackTopPct] = stackLayout[i] || [50, 50];
     const isHero = p.name === state.viewer;
     const isActive = Boolean(p.is_current && hand && hand.phase === "WAITING_FOR_ACTION");
     const isWinner = Boolean(hand && hand.phase === "HAND_OVER" && p.hand_winnings > 0);
     const isFolded = Boolean(p.folded);
 
-    const stackSideClass = leftPct > 60 ? "stack-left" : "stack-right";
     node.root.style.left = `${leftPct}%`;
     node.root.style.top = `${topPct}%`;
     node.root.className = [
       "seat",
-      stackSideClass,
       isHero ? "seat-hero" : "",
       isActive ? "is-active" : "",
       isWinner ? "is-winner" : "",
@@ -594,6 +627,9 @@ function renderSeats(table) {
     ]
       .filter(Boolean)
       .join(" ");
+
+    snode.root.style.left = `${stackLeftPct}%`;
+    snode.root.style.top = `${stackTopPct}%`;
 
     const cardStyle = table.card_style || "classic";
     const cardBackStyle = table.card_back_style || cardStyle;
@@ -663,15 +699,15 @@ function renderSeats(table) {
     }
 
     const stackChipsKey = String(p.stack || 0);
-    if (node.stackChipsKey !== stackChipsKey) {
-      node.stackChipsKey = stackChipsKey;
+    if (snode.key !== stackChipsKey) {
+      snode.key = stackChipsKey;
       if (p.stack > 0) {
-        node.stackChipsEl.innerHTML = renderChipStackSVG(p.stack, { variant: "stack" });
-        node.stackChipsEl.title = formatChipBreakdownTooltip(p.stack);
-        node.stackChipsEl.classList.remove("hidden");
+        snode.root.innerHTML = renderChipStackSVG(p.stack, { variant: "stack" });
+        snode.root.title = `${p.name}: ${formatChipBreakdownTooltip(p.stack)}`;
+        snode.root.classList.remove("hidden");
       } else {
-        node.stackChipsEl.innerHTML = "";
-        node.stackChipsEl.classList.add("hidden");
+        snode.root.innerHTML = "";
+        snode.root.classList.add("hidden");
       }
     }
 
