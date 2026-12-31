@@ -500,15 +500,23 @@ export function renderCardSVG(
   const suitCode = SUIT_CODES[suit] || "S";
   const cardCode = `${rank}${suitCode}`;
 
-  // Use high-resolution Parisian illustrations when available (respecting 4-color for ♦/♣)
+  // Use Lanczos-pre-filtered Parisian illustrations when available (respecting 4-color for ♦/♣)
   if (
     style === "parisian" &&
     PARISIAN_IMAGE_CARDS.has(cardCode) &&
     !(fourColor && (suit === "♦" || suit === "♣"))
   ) {
+    const base = `/static/assets/parisian/opt/${cardCode}`;
     return `
       <div class="playing-card playing-card-img ${extraClass}" data-card="${cardStr}" aria-label="${displayRank}${suit}">
-        <img src="/static/assets/parisian/${cardCode}.jpg" alt="${displayRank}${suit}" draggable="false" />
+        <img
+          src="${base}_166.webp"
+          srcset="${base}_124.webp 124w, ${base}_166.webp 166w, ${base}_250.webp 250w"
+          sizes="(max-width: 980px) 62px, 84px"
+          alt="${displayRank}${suit}"
+          decoding="async"
+          draggable="false"
+        />
       </div>
     `;
   }
@@ -521,7 +529,7 @@ export function renderCardSVG(
     const jumboFont = displayRank === "10" ? 24 : 28;
     return `
       <div class="playing-card ${extraClass}" data-card="${cardStr}" aria-label="${displayRank}${suit}">
-        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img">
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
           <defs>
             <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="${theme.bgTop}"/>
@@ -543,7 +551,7 @@ export function renderCardSVG(
   const rankFontSize = displayRank === "10" ? 13 : 15;
   return `
     <div class="playing-card ${extraClass}" data-card="${cardStr}" aria-label="${displayRank}${suit}">
-      <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img">
+      <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
         <defs>
           <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="${theme.bgTop}"/>
@@ -574,9 +582,17 @@ export function renderCardSVG(
 
 export function renderCardBack({ style = "classic", extraClass = "" } = {}) {
   if (style === "parisian") {
+    const base = "/static/assets/parisian/opt/back";
     return `
       <div class="playing-card playing-card-img card-back ${extraClass}" aria-label="Hidden card">
-        <img src="/static/assets/parisian/back.jpg" alt="" draggable="false" />
+        <img
+          src="${base}_166.webp"
+          srcset="${base}_124.webp 124w, ${base}_166.webp 166w, ${base}_250.webp 250w"
+          sizes="(max-width: 980px) 62px, 84px"
+          alt=""
+          decoding="async"
+          draggable="false"
+        />
       </div>
     `;
   }
@@ -591,7 +607,7 @@ export function renderCardBack({ style = "classic", extraClass = "" } = {}) {
   const uid = `cb_${style}`;
   return `
     <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
-      <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img">
+      <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
         <defs>
           <linearGradient id="${uid}_bg" x1="0" y1="0" x2="100" y2="140" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stop-color="${pal.bg1}"/>

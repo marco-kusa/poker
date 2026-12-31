@@ -566,8 +566,8 @@ html, body {
 }
 
 .board-slot {
-  width: 83px;
-  height: 117px;
+  width: 84px;
+  height: 118px;
   border-radius: 8px;
   border: 1.5px dashed rgba(255, 255, 255, 0.14);
   background: rgba(0, 0, 0, 0.12);
@@ -585,17 +585,17 @@ html, body {
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
 }
 
-/* Playing Cards (+30% scale) */
+/* Playing Cards (+30% scale, even pixel dimensions to prevent subpixel aliasing) */
 .playing-card {
-  width: 83px;
-  height: 117px;
+  width: 84px;
+  height: 118px;
   border-radius: 8px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
   flex-shrink: 0;
 }
 
 .playing-card.card-enter {
-  animation: cardDeal 0.22s ease-out both;
+  animation: cardDeal 0.22s ease-out;
 }
 
 .playing-card svg,
@@ -605,24 +605,30 @@ html, body {
   display: block;
 }
 
+.playing-card svg {
+  shape-rendering: geometricPrecision;
+  text-rendering: geometricPrecision;
+}
+
 .playing-card-img {
   overflow: hidden;
   background: #ffffff;
-  border: 1px solid #cfc9bc;
+  box-shadow: inset 0 0 0 1px rgba(180, 174, 160, 0.75), 0 6px 16px rgba(0, 0, 0, 0.5);
 }
 
 .playing-card-img img {
   object-fit: cover;
+  image-rendering: auto;
 }
 
 .seat-cards .playing-card {
   width: 62px;
-  height: 87px;
+  height: 88px;
 }
 
 .seat-hero .seat-cards .playing-card {
-  width: 75px;
-  height: 105px;
+  width: 76px;
+  height: 106px;
 }
 
 .seat-cards .playing-card + .playing-card {
@@ -636,7 +642,7 @@ html, body {
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 
@@ -673,7 +679,7 @@ html, body {
 }
 .seats-layer.table-dense .seat-hero .seat-cards .playing-card {
   width: 68px;
-  height: 95px;
+  height: 96px;
 }
 .seats-layer.table-dense .seat-timer-track {
   width: 118px;
@@ -1161,6 +1167,13 @@ html, body {
 
 .style-modal-card {
   width: min(520px, 100%);
+}
+
+/* Keep the live table & background crisp and unblurred while customizing style */
+#table-style-modal.modal-backdrop {
+  background: rgba(5, 9, 15, 0.22);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .style-modal-body {
