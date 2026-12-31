@@ -815,9 +815,7 @@ html, body {
 .history-log {
   flex: 1;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+  display: block;
   font-size: 12px;
   padding-right: 4px;
 }
@@ -828,6 +826,7 @@ html, body {
   align-items: center;
   gap: 6px;
   padding: 4px 7px;
+  margin-bottom: 4px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.03);
 }
@@ -865,11 +864,11 @@ html, body {
 }
 
 .prev-hand-group {
+  display: block;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid rgba(255, 255, 255, 0.07);
   margin-bottom: 5px;
-  overflow: hidden;
 }
 
 .prev-hand-group summary {
@@ -992,9 +991,9 @@ html, body {
   padding-left: 2px;
 }
 
-.btn-xs {
+.btn.btn-xs {
   padding: 3px 8px;
-  font-size: 10px;
+  font-size: 11px;
   border-radius: 6px;
   text-decoration: none;
   white-space: nowrap;
