@@ -598,27 +598,12 @@ html, body {
   animation: cardDeal 0.22s ease-out;
 }
 
-.playing-card svg,
-.playing-card img {
+.playing-card svg {
   width: 100%;
   height: 100%;
   display: block;
-}
-
-.playing-card svg {
   shape-rendering: geometricPrecision;
   text-rendering: geometricPrecision;
-}
-
-.playing-card-img {
-  overflow: hidden;
-  background: #ffffff;
-  box-shadow: inset 0 0 0 1px rgba(180, 174, 160, 0.75), 0 6px 16px rgba(0, 0, 0, 0.5);
-}
-
-.playing-card-img img {
-  object-fit: cover;
-  image-rendering: auto;
 }
 
 .seat-cards .playing-card {

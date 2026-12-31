@@ -375,7 +375,7 @@ class TestMultiUserWebRoom(unittest.TestCase):
                         "type": "UPDATE_TABLE_STYLE",
                         "table_id": "main",
                         "card_style": "vintage",
-                        "card_back_style": "parisian",
+                        "card_back_style": "noir",
                         "bg_theme": "burgundy",
                         "table_theme": "royal_blue",
                         "four_color": True,
@@ -390,7 +390,7 @@ class TestMultiUserWebRoom(unittest.TestCase):
                         and msg["event"].get("type") == "TABLE_STYLE_UPDATED"
                     ):
                         self.assertEqual(msg["state"]["card_style"], "vintage")
-                        self.assertEqual(msg["state"]["card_back_style"], "parisian")
+                        self.assertEqual(msg["state"]["card_back_style"], "noir")
                         self.assertEqual(msg["state"]["bg_theme"], "burgundy")
                         self.assertEqual(msg["state"]["table_theme"], "royal_blue")
                         self.assertTrue(msg["state"]["four_color"])
@@ -438,7 +438,7 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 resumed = room_after["tables"][0]
                 self.assertEqual(resumed["id"], "main")
                 self.assertEqual(resumed["card_style"], "vintage")
-                self.assertEqual(resumed["card_back_style"], "parisian")
+                self.assertEqual(resumed["card_back_style"], "noir")
                 self.assertEqual(resumed["bg_theme"], "burgundy")
                 self.assertEqual(resumed["table_theme"], "royal_blue")
                 self.assertTrue(resumed["four_color"])
