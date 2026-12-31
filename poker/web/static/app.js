@@ -481,17 +481,17 @@ const SEAT_LAYOUTS = {
   9: [[50, 93], [20, 88], [9, 56], [11, 11], [35, -4], [65, -4], [89, 11], [91, 56], [80, 88]],
 };
 
-// Fixed felt coordinates [left%, top%] for each player's chip stack (always on the felt, never moves)
+// Fixed felt coordinates [left%, top%] for each player's chip stack (close to players, always on the felt)
 const STACK_LAYOUTS = {
-  1: [[63, 76]],
-  2: [[63, 76], [63, 25]],
-  3: [[63, 76], [24, 31], [76, 31]],
-  4: [[63, 76], [22, 50], [63, 25], [78, 50]],
-  5: [[63, 76], [24, 67], [24, 31], [76, 31], [76, 67]],
-  6: [[63, 76], [24, 67], [24, 31], [63, 25], [76, 31], [76, 67]],
-  7: [[63, 76], [27, 73], [21, 45], [31, 25], [69, 25], [79, 45], [73, 73]],
-  8: [[63, 76], [27, 74], [21, 50], [27, 27], [63, 25], [73, 27], [79, 50], [73, 74]],
-  9: [[63, 76], [29, 75], [21, 56], [24, 31], [37, 25], [63, 25], [76, 31], [79, 56], [71, 75]],
+  1: [[60, 79]],
+  2: [[60, 79], [60, 22]],
+  3: [[60, 79], [21, 27], [79, 27]],
+  4: [[60, 79], [18, 50], [60, 22], [82, 50]],
+  5: [[60, 79], [21, 72], [21, 27], [79, 27], [79, 72]],
+  6: [[60, 79], [21, 72], [21, 27], [60, 22], [79, 27], [79, 72]],
+  7: [[60, 79], [24, 76], [18, 44], [29, 22], [71, 22], [82, 44], [76, 76]],
+  8: [[60, 79], [24, 77], [18, 50], [24, 24], [60, 22], [76, 24], [82, 50], [76, 77]],
+  9: [[60, 79], [26, 78], [18, 57], [21, 27], [36, 22], [64, 22], [79, 27], [82, 57], [74, 78]],
 };
 
 function createStackNode(name) {
@@ -756,7 +756,7 @@ function renderBoardAndPots(table) {
         return `
           <div class="pot-pill" title="${tip}">
             ${chipsSvg ? `<span class="pot-chips-wrap">${chipsSvg}</span>` : ""}
-            <span>${idx === 0 ? "POT" : `SIDE ${idx}`}: $${pot.value.toLocaleString()}</span>
+            <span>${idx === 0 ? `$${pot.value.toLocaleString()}` : `SIDE ${idx}: $${pot.value.toLocaleString()}`}</span>
           </div>`;
       })
       .join("");
@@ -1158,10 +1158,7 @@ function renderActionDock(table) {
     if (table.pending_sit_in !== null) {
       els.actionButtons.innerHTML = `<span class="muted">Joining next hand...</span>`;
     } else {
-      els.actionButtons.innerHTML = `<button id="btn-dock-sit" class="btn btn-primary">Take Seat (${fmtMoney(table.default_buy_in)})</button>`;
-      document.getElementById("btn-dock-sit").onclick = () => {
-        sendMsg({ type: "SIT_IN", table_id: table.table_id, buy_in: table.default_buy_in });
-      };
+      els.actionButtons.innerHTML = "";
     }
     return;
   }
