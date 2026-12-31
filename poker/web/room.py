@@ -8,6 +8,7 @@ from uuid import uuid4
 from poker.core.bot import BOT_NAMES, PokerBot
 from poker.core.controller import AsyncTableController
 from poker.core.engine import InvalidActionError, Player, Table
+from poker.core.strategy import OpponentStatsTracker
 from poker.core.utils import ValueContainer
 from poker.web.auth import AuthManager, UserAccount
 from poker.web.persistence import StateStore
@@ -235,6 +236,7 @@ class LiveTable:
         self.paused = False
         self.pause_reason: Optional[str] = None
         self.admin_frozen = False
+        self.stats_tracker = OpponentStatsTracker()
 
         seats = [self._make_bot() for _ in range(self.max_seats)]
         self.table = Table(
@@ -267,7 +269,7 @@ class LiveTable:
         return Player(
             bot_name,
             ValueContainer(self.default_buy_in),
-            agent=PokerBot(delay=self.bot_delay),
+            agent=PokerBot(delay=self.bot_delay, tracker=self.stats_tracker),
             is_bot=True,
         )
 
@@ -362,7 +364,29 @@ class LiveTable:
             self.table.session_over_reason = None
 
     async def _on_engine_event(self, event: dict):
-        if event.get("type") == "SESSION_UPDATED":
+        etype = event.get("type")
+        if etype == "HAND_STARTED":
+            self.stats_tracker.on_hand_started(
+                event.get("hand_id", ""), event.get("players", [])
+            )
+        elif etype == "PLAYER_ACTED":
+            hand = self.table.current_hand
+            faced_bet = False
+            if hand is not None:
+                prev_highest = max(
+                    (p.curbet for p in hand.players if isinstance(p.curbet, int)),
+                    default=0,
+                )
+                faced_bet = prev_highest > 0 and event.get("action") in ("Fold", "Call", "Raise", "MinRaise", "AllIn")
+            self.stats_tracker.on_player_acted(
+                hand_id=event.get("hand_id", ""),
+                street=event.get("street", "PreFlop"),
+                player_name=event.get("player", ""),
+                action=event.get("action", ""),
+                faced_bet=faced_bet,
+            )
+
+        if etype == "SESSION_UPDATED":
             hand = self.table.current_hand
             if hand is not None and hand.id != self._last_recorded_hand_id:
                 self._last_recorded_hand_id = hand.id
@@ -717,6 +741,7 @@ class LiveTable:
             "last_recorded_hand_id": self._last_recorded_hand_id,
             "hand_archive": list(self.hand_archive),
             "admin_frozen": self.admin_frozen,
+            "stats_tracker": self.stats_tracker,
             "table": {
                 "seats": self.table.seats,
                 "dealer_idx": self.table.dealer_idx,
@@ -756,6 +781,8 @@ class LiveTable:
         lt.pending_sit_ins = dict(snap.get("pending_sit_ins", {}))
         lt._last_recorded_hand_id = snap["last_recorded_hand_id"]
         lt.hand_archive = list(snap.get("hand_archive", []))
+        if snap.get("stats_tracker") is not None:
+            lt.stats_tracker = snap["stats_tracker"]
 
         t_snap = snap["table"]
         lt.table.seats = t_snap["seats"]
@@ -772,12 +799,18 @@ class LiveTable:
         for p in lt.table.seats:
             if p.agent is not None:
                 p.agent.delay = bot_delay
+                p.agent.tracker = lt.stats_tracker
+                if not hasattr(p.agent, "trap_freq"):
+                    p.agent.trap_freq = 0.16
         if lt.table.current_hand is not None:
             for p in list(lt.table.current_hand.players) + list(
                 lt.table.current_hand.folded_players
             ):
                 if p.agent is not None:
                     p.agent.delay = bot_delay
+                    p.agent.tracker = lt.stats_tracker
+                    if not hasattr(p.agent, "trap_freq"):
+                        p.agent.trap_freq = 0.16
 
         if snap.get("admin_frozen"):
             lt.admin_frozen = True
