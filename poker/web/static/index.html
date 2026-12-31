@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Texas Hold'em — Web Table</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-suit">♠</span>
+        <h1>Texas Hold'em</h1>
+        <span id="hand-badge" class="pill pill-muted">Ready</span>
+      </div>
+
+      <div class="topbar-meta">
+        <div id="session-summary" class="session-summary"></div>
+        <label class="toggle-label" title="Toggle 4-color tournament deck">
+          <input type="checkbox" id="four-color-toggle" />
+          <span>4-Color Deck</span>
+        </label>
+        <button id="btn-new-session" class="btn btn-ghost btn-sm">New Table</button>
+        <span id="ws-status" class="ws-dot disconnected" title="Disconnected"></span>
+      </div>
+    </header>
+
+    <!-- Main Workspace: Table + Side Log -->
+    <main class="workspace">
+      <section class="table-stage">
+        <div class="table-canvas">
+          <img class="table-svg" src="/static/assets/table.svg" alt="Poker table" draggable="false" />
+
+          <!-- Center Table Info: Pots, Community Board, Street/Showdown Banner -->
+          <div class="table-center">
+            <div id="pots-bar" class="pots-bar"></div>
+            <div id="board-cards" class="board-cards"></div>
+            <div id="status-banner" class="status-banner hidden"></div>
+          </div>
+
+          <!-- 6 Seats Positioned Around the Oval -->
+          <div id="seats-layer" class="seats-layer"></div>
+        </div>
+      </section>
+
+      <!-- Collapsible Hand History & Session Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-section">
+          <div class="sidebar-header">
+            <h2>Hand History</h2>
+            <span id="street-badge" class="pill pill-muted">—</span>
+          </div>
+          <div id="history-log" class="history-log"></div>
+        </div>
+
+        <div class="sidebar-section sidebar-session">
+          <div class="sidebar-header">
+            <h2>Session Log</h2>
+          </div>
+          <div id="session-chips" class="session-chips"></div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Bottom Action Dock -->
+    <footer class="action-dock">
+      <div id="hero-info" class="hero-info">
+        <span class="muted">Click <strong>Deal Hand</strong> to start playing.</span>
+      </div>
+
+      <div id="bet-controls" class="bet-controls hidden">
+        <div class="bet-presets">
+          <button class="btn btn-preset" data-preset="min">Min</button>
+          <button class="btn btn-preset" data-preset="half">½ Pot</button>
+          <button class="btn btn-preset" data-preset="pot">Pot</button>
+          <button class="btn btn-preset" data-preset="max">Max</button>
+        </div>
+        <div class="bet-slider-row">
+          <input type="range" id="bet-slider" min="20" max="3000" step="10" value="20" />
+          <div class="bet-input-wrap">
+            <span>$</span>
+            <input type="number" id="bet-input" min="20" max="3000" step="10" value="20" />
+          </div>
+        </div>
+      </div>
+
+      <div id="action-buttons" class="action-buttons">
+        <button id="btn-deal" class="btn btn-primary btn-lg">Deal Hand</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Error Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

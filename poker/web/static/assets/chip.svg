@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none">
+  <circle cx="18" cy="18" r="16.5" fill="#d94436" stroke="#ffffff" stroke-width="2"/>
+  <!-- Outer edge stripes -->
+  <g stroke="#ffffff" stroke-width="3.2" stroke-linecap="butt">
+    <line x1="18" y1="1.5" x2="18" y2="5.5"/>
+    <line x1="18" y1="30.5" x2="18" y2="34.5"/>
+    <line x1="1.5" y1="18" x2="5.5" y2="18"/>
+    <line x1="30.5" y1="18" x2="34.5" y2="18"/>
+    <line x1="6.3" y1="6.3" x2="9.2" y2="9.2"/>
+    <line x1="26.8" y1="26.8" x2="29.7" y2="29.7"/>
+    <line x1="29.7" y1="6.3" x2="26.8" y2="9.2"/>
+    <line x1="9.2" y1="26.8" x2="6.3" y2="29.7"/>
+  </g>
+  <circle cx="18" cy="18" r="11" fill="#b92f23" stroke="#f7e3a3" stroke-width="1.4" stroke-dasharray="3 2"/>
+  <circle cx="18" cy="18" r="6.5" fill="#f7f5ee"/>
+  <text x="18" y="21" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="800" fill="#b92f23">$</text>
+</svg>
