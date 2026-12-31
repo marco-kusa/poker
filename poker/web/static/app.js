@@ -11,10 +11,12 @@ const ACTION_KEYS = {
 
 const state = {
   ws: null,
-  viewer: "Player0",
-  room: null, // { viewer, tables: [...], bankroll: {...} }
+  reconnectTimer: null,
+  user: null, // { username, is_admin }
+  viewer: null,
+  room: null, // { viewer, is_admin, tables: [...], bankroll: {...}, admin_users?: [...] }
   tableStates: {}, // table_id -> table state dict
-  selectedTab: "main", // table_id or "bankroll"
+  selectedTab: "main", // table_id, "bankroll", or "admin"
   fourColor: false,
   toastTimer: null,
   // Render caches for the currently viewed table (prevents flicker)
@@ -35,13 +37,25 @@ const state = {
 };
 
 const els = {
+  // Auth / Login
+  loginScreen: document.getElementById("login-screen"),
+  loginForm: document.getElementById("login-form"),
+  loginUsername: document.getElementById("login-username"),
+  loginPassword: document.getElementById("login-password"),
+  loginError: document.getElementById("login-error"),
+  appShell: document.getElementById("app-shell"),
+  currentUserBadge: document.getElementById("current-user-badge"),
+  btnLogout: document.getElementById("btn-logout"),
+  btnNavBankroll: document.getElementById("btn-nav-bankroll"),
+  btnNavAdmin: document.getElementById("btn-nav-admin"),
+  // Topbar & Views
   wsStatus: document.getElementById("ws-status"),
   tableTabs: document.getElementById("table-tabs"),
-  walletPill: document.getElementById("wallet-pill"),
   walletBalance: document.getElementById("wallet-balance"),
   fourColorToggle: document.getElementById("four-color-toggle"),
   tableView: document.getElementById("table-view"),
   bankrollView: document.getElementById("bankroll-view"),
+  adminView: document.getElementById("admin-view"),
   actionDock: document.getElementById("action-dock"),
   sidebarTableTitle: document.getElementById("sidebar-table-title"),
   handBadge: document.getElementById("hand-badge"),
@@ -58,13 +72,20 @@ const els = {
   betSlider: document.getElementById("bet-slider"),
   betInput: document.getElementById("bet-input"),
   actionButtons: document.getElementById("action-buttons"),
-  btnResetBankroll: document.getElementById("btn-reset-bankroll"),
   kpiGrid: document.getElementById("kpi-grid"),
   chartMeta: document.getElementById("chart-meta"),
   earningsChart: document.getElementById("earnings-chart"),
   activeSeatsCount: document.getElementById("active-seats-count"),
   activeSeatsList: document.getElementById("active-seats-list"),
   ledgerList: document.getElementById("ledger-list"),
+  // Admin view
+  adminCreateForm: document.getElementById("admin-create-user-form"),
+  adminNewUsername: document.getElementById("admin-new-username"),
+  adminNewPassword: document.getElementById("admin-new-password"),
+  adminNewBalance: document.getElementById("admin-new-balance"),
+  adminNewIsAdmin: document.getElementById("admin-new-isadmin"),
+  adminUsersCount: document.getElementById("admin-users-count"),
+  adminUsersList: document.getElementById("admin-users-list"),
   // Create Table modal
   createModal: document.getElementById("create-table-modal"),
   createForm: document.getElementById("create-table-form"),
@@ -118,7 +139,44 @@ function sendMsg(payload) {
   state.ws.send(JSON.stringify(payload));
 }
 
+function showLoginScreen(errorMessage = "") {
+  clearTimeout(state.reconnectTimer);
+  if (state.ws) {
+    try {
+      state.ws.close();
+    } catch (_) {}
+    state.ws = null;
+  }
+  state.user = null;
+  state.viewer = null;
+  state.room = null;
+  state.tableStates = {};
+  els.appShell.classList.add("hidden");
+  els.loginScreen.classList.remove("hidden");
+  if (errorMessage) {
+    els.loginError.textContent = errorMessage;
+    els.loginError.classList.remove("hidden");
+  } else {
+    els.loginError.classList.add("hidden");
+  }
+  requestAnimationFrame(() => els.loginUsername.focus());
+}
+
+function enterAuthenticatedApp(user) {
+  state.user = user;
+  state.viewer = user.username;
+  els.currentUserBadge.textContent = user.is_admin
+    ? `${user.username} (Admin)`
+    : user.username;
+  els.btnNavAdmin.classList.toggle("hidden", !user.is_admin);
+  els.loginScreen.classList.add("hidden");
+  els.appShell.classList.remove("hidden");
+  connect();
+}
+
 function connect() {
+  if (!state.user) return;
+  clearTimeout(state.reconnectTimer);
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(`${proto}//${location.host}/ws`);
   state.ws = ws;
@@ -129,21 +187,28 @@ function connect() {
     els.wsStatus.title = "Connected";
   });
 
-  ws.addEventListener("close", () => {
+  ws.addEventListener("close", (ev) => {
     els.wsStatus.classList.remove("connected");
     els.wsStatus.classList.add("disconnected");
-    els.wsStatus.title = "Reconnecting...";
-    setTimeout(connect, 1500);
+    if (ev.code === 4401) {
+      showLoginScreen("Session expired. Please sign in again.");
+      return;
+    }
+    if (state.user) {
+      els.wsStatus.title = "Reconnecting...";
+      state.reconnectTimer = setTimeout(connect, 1500);
+    }
   });
 
   ws.addEventListener("message", (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === "ROOM_SYNC") {
       state.room = msg.room;
-      state.viewer = msg.room.viewer || "Player0";
+      state.viewer = msg.room.viewer;
       state.tableStates = msg.table_states || {};
       if (
         state.selectedTab !== "bankroll" &&
+        state.selectedTab !== "admin" &&
         !state.tableStates[state.selectedTab] &&
         state.room.tables.length > 0
       ) {
@@ -158,6 +223,8 @@ function connect() {
         renderActiveTable();
       } else if (state.selectedTab === "bankroll") {
         renderBankrollScreen();
+      } else if (state.selectedTab === "admin") {
+        renderAdminScreen();
       }
     } else if (msg.type === "TABLE_CREATED") {
       closeCreateTableModal();
@@ -180,8 +247,7 @@ function connect() {
 function selectTab(tabId) {
   if (state.selectedTab === tabId) return;
   state.selectedTab = tabId;
-  // Reset table render caches when switching tables so new table renders cleanly
-  if (tabId !== "bankroll" && state.renderedTableId !== tabId) {
+  if (tabId !== "bankroll" && tabId !== "admin" && state.renderedTableId !== tabId) {
     resetTableCaches();
   }
   renderAll();
@@ -208,26 +274,12 @@ function resetTableCaches() {
   }
 }
 
-/* ==================== TOP TABS (Persistent DOM — zero flicker) ==================== */
+/* ==================== TOP TABS (Tables only; Bankroll & Admin are separate) ==================== */
 
 const tabNodes = new Map(); // table_id -> { btn, dotEl, joiningEl, nameEl, subEl, actEl, closeEl, tableName }
-let bankrollTab = null; // { btn, netEl }
 let newTableTabBtn = null;
 
-function ensureStaticTabs() {
-  if (!bankrollTab) {
-    const btn = document.createElement("button");
-    btn.className = "tab-btn";
-    btn.dataset.tab = "bankroll";
-    const label = document.createElement("span");
-    label.textContent = "Bankroll";
-    const netEl = document.createElement("span");
-    netEl.className = "tab-blinds";
-    btn.append(label, netEl);
-    btn.addEventListener("click", () => selectTab("bankroll"));
-    bankrollTab = { btn, netEl };
-    els.tableTabs.appendChild(btn);
-  }
+function ensureNewTableBtn() {
   if (!newTableTabBtn) {
     const btn = document.createElement("button");
     btn.className = "tab-btn tab-new";
@@ -292,22 +344,23 @@ function createTableTabNode(t) {
   });
 
   btn.append(dotEl, joiningEl, nameEl, subEl, actEl, closeEl);
-  els.tableTabs.insertBefore(btn, bankrollTab.btn);
+  els.tableTabs.insertBefore(btn, newTableTabBtn);
   return node;
 }
 
 function renderTopTabs() {
   if (!state.room) return;
-  ensureStaticTabs();
+  ensureNewTableBtn();
 
   const bankroll = state.room.bankroll;
   els.walletBalance.textContent = fmtMoney(bankroll.balance);
+  els.btnNavBankroll.classList.toggle("active", state.selectedTab === "bankroll");
+  els.btnNavAdmin.classList.toggle("active", state.selectedTab === "admin");
 
   const tables = state.room.tables || [];
   const canDelete = tables.length > 1;
   const activeIds = new Set(tables.map((t) => t.id));
 
-  // Remove tabs for deleted tables
   for (const [tid, node] of tabNodes.entries()) {
     if (!activeIds.has(tid)) {
       node.btn.remove();
@@ -315,7 +368,6 @@ function renderTopTabs() {
     }
   }
 
-  // Create or update table tabs in place (never destroys hovered/clicked buttons)
   for (const t of tables) {
     let node = tabNodes.get(t.id);
     if (!node) {
@@ -338,14 +390,6 @@ function renderTopTabs() {
     node.closeEl.classList.toggle("hidden", !canDelete);
     node.closeEl.title = `Delete ${t.name}`;
   }
-
-  // Update Bankroll tab in place
-  const bankrollActive = state.selectedTab === "bankroll";
-  bankrollTab.btn.classList.toggle("active", bankrollActive);
-  bankrollTab.netEl.textContent = fmtSigned(bankroll.total_net);
-  bankrollTab.netEl.className =
-    "tab-blinds" +
-    (bankroll.total_net > 0 ? " pos" : bankroll.total_net < 0 ? " neg" : "");
 }
 
 /* ==================== LIVE TABLE RENDERING ==================== */
@@ -1179,6 +1223,16 @@ function renderBankrollScreen() {
               <span class="muted">Wallet ${fmtMoney(item.balance)}</span>
             </div>`;
         }
+        if (item.type === "admin_adjust") {
+          const cls = item.amount >= 0 ? "pos" : "neg";
+          return `
+            <div class="ledger-row">
+              <span class="pill pill-muted">Admin</span>
+              <span>${item.table_name}</span>
+              <span class="${cls}">${fmtSigned(item.amount)}</span>
+              <span class="muted">Wallet ${fmtMoney(item.balance)}</span>
+            </div>`;
+        }
         const cls = item.net > 0 ? "pos" : item.net < 0 ? "neg" : "muted";
         return `
           <div class="ledger-row">
@@ -1192,15 +1246,108 @@ function renderBankrollScreen() {
   }
 }
 
+function renderAdminScreen() {
+  if (!state.room || !state.user?.is_admin) return;
+  const users = state.room.admin_users || [];
+  els.adminUsersCount.textContent = `${users.length} user(s)`;
+
+  els.adminUsersList.innerHTML = users
+    .map((u) => {
+      const roleCls = u.is_admin ? "admin" : "user";
+      const roleLabel = u.is_admin ? "Admin" : "Player";
+      const netCls = u.total_net > 0 ? "pos" : u.total_net < 0 ? "neg" : "muted";
+      const isSelf = u.username === state.viewer;
+      return `
+        <div class="admin-user-row">
+          <div>
+            <strong>${u.username}</strong>
+            <span class="role-pill ${roleCls}">${roleLabel}</span>
+            <div class="muted" style="font-size:11px; margin-top:2px;">
+              Hands: ${u.hands_played} • P/L: <strong class="${netCls}">${fmtSigned(u.total_net)}</strong>
+              • In Play: ${fmtMoney(u.chips_in_play)}
+            </div>
+          </div>
+          <div>
+            <span class="muted" style="font-size:11px;">Wallet:</span>
+            <strong class="pos">${fmtMoney(u.balance)}</strong>
+          </div>
+          <div class="admin-bankroll-edit">
+            <input type="number" min="0" step="100" value="${u.balance}" data-bal-input="${u.username}" />
+            <button class="btn btn-primary btn-sm" data-save-bal="${u.username}">Set</button>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-ghost btn-sm" data-reset-pw="${u.username}">Password</button>
+            <button class="btn btn-danger btn-sm" data-del-user="${u.username}" ${isSelf ? "disabled" : ""}>Delete</button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  els.adminUsersList.querySelectorAll("[data-save-bal]").forEach((btn) => {
+    btn.onclick = async () => {
+      const uname = btn.dataset.saveBal;
+      const inp = els.adminUsersList.querySelector(`[data-bal-input="${uname}"]`);
+      const balance = Number(inp.value);
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(uname)}/bankroll`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ balance }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.detail || "Failed to update bankroll");
+      }
+    };
+  });
+
+  els.adminUsersList.querySelectorAll("[data-reset-pw]").forEach((btn) => {
+    btn.onclick = async () => {
+      const uname = btn.dataset.resetPw;
+      const pw = prompt(`Enter new password for "${uname}" (min 3 chars):`);
+      if (!pw) return;
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(uname)}/password`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: pw }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.detail || "Failed to update password");
+      }
+    };
+  });
+
+  els.adminUsersList.querySelectorAll("[data-del-user]").forEach((btn) => {
+    btn.onclick = async () => {
+      const uname = btn.dataset.delUser;
+      if (!confirm(`Delete user "${uname}"?`)) return;
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(uname)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.detail || "Failed to delete user");
+      }
+    };
+  });
+}
+
 function renderAll() {
   renderTopTabs();
   const isBankroll = state.selectedTab === "bankroll";
-  els.tableView.classList.toggle("hidden", isBankroll);
-  els.actionDock.classList.toggle("hidden", isBankroll);
+  const isAdmin = state.selectedTab === "admin";
+  const isTable = !isBankroll && !isAdmin;
+
+  els.tableView.classList.toggle("hidden", !isTable);
+  els.actionDock.classList.toggle("hidden", !isTable);
   els.bankrollView.classList.toggle("hidden", !isBankroll);
+  els.adminView.classList.toggle("hidden", !isAdmin);
 
   if (isBankroll) {
     renderBankrollScreen();
+  } else if (isAdmin) {
+    renderAdminScreen();
   } else {
     renderActiveTable();
   }
@@ -1208,17 +1355,66 @@ function renderAll() {
 
 /* ==================== GLOBAL UI LISTENERS ==================== */
 
-els.walletPill.addEventListener("click", () => selectTab("bankroll"));
+els.btnNavBankroll.addEventListener("click", () => selectTab("bankroll"));
+els.btnNavAdmin.addEventListener("click", () => selectTab("admin"));
 
-els.fourColorToggle.addEventListener("change", () => {
-  state.fourColor = els.fourColorToggle.checked;
-  if (state.selectedTab !== "bankroll") {
-    renderActiveTable();
+els.btnLogout.addEventListener("click", async () => {
+  await fetch("/api/logout", { method: "POST" });
+  showLoginScreen();
+});
+
+els.loginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  els.loginError.classList.add("hidden");
+  const username = els.loginUsername.value.trim();
+  const password = els.loginPassword.value;
+  try {
+    const res = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      els.loginError.textContent = data.detail || "Invalid credentials";
+      els.loginError.classList.remove("hidden");
+      return;
+    }
+    els.loginPassword.value = "";
+    enterAuthenticatedApp(data.user);
+  } catch (_) {
+    els.loginError.textContent = "Unable to reach server";
+    els.loginError.classList.remove("hidden");
   }
 });
 
-els.btnResetBankroll.addEventListener("click", () => {
-  sendMsg({ type: "RESET_BANKROLL" });
+els.adminCreateForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const username = els.adminNewUsername.value.trim();
+  const password = els.adminNewPassword.value;
+  const balance = Number(els.adminNewBalance.value);
+  const is_admin = els.adminNewIsAdmin.checked;
+
+  const res = await fetch("/api/admin/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password, balance, is_admin }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    showToast(data.detail || "Failed to create user");
+    return;
+  }
+  els.adminNewUsername.value = "";
+  els.adminNewPassword.value = "";
+  els.adminNewIsAdmin.checked = false;
+});
+
+els.fourColorToggle.addEventListener("change", () => {
+  state.fourColor = els.fourColorToggle.checked;
+  if (state.selectedTab !== "bankroll" && state.selectedTab !== "admin") {
+    renderActiveTable();
+  }
 });
 
 els.betSlider.addEventListener("input", () => {
@@ -1385,4 +1581,18 @@ els.createForm.addEventListener("submit", (e) => {
   });
 });
 
-connect();
+async function bootstrapAuth() {
+  try {
+    const res = await fetch("/api/me");
+    const data = await res.json();
+    if (data.authenticated && data.user) {
+      enterAuthenticatedApp(data.user);
+    } else {
+      showLoginScreen();
+    }
+  } catch (_) {
+    showLoginScreen("Unable to reach server");
+  }
+}
+
+bootstrapAuth();

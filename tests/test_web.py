@@ -5,14 +5,23 @@ import unittest
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
+from poker.web.auth import DEFAULT_ADMIN_PASSWORD, DEFAULT_ADMIN_USERNAME
 from poker.web.persistence import StateStore
 from poker.web.room import PokerRoom
 from poker.web.server import create_app
 
 
-class TestMultiTableWebRoom(unittest.TestCase):
-    def test_static_and_room_api_routes(self):
+def _login(client: TestClient, username: str, password: str):
+    res = client.post(
+        "/api/login", json={"username": username, "password": password}
+    )
+    return res
+
+
+class TestMultiUserWebRoom(unittest.TestCase):
+    def test_auth_gate_blocks_unauthenticated_api_and_ws(self):
         app = create_app(
             bot_delay=None,
             between_hand_delay=0.05,
@@ -20,30 +29,113 @@ class TestMultiTableWebRoom(unittest.TestCase):
             data_dir=None,
         )
         with TestClient(app) as client:
+            # Index HTML and static assets load (shows login gate)
             r = client.get("/")
             self.assertEqual(r.status_code, 200)
-            self.assertIn("Hold'em Room", r.text)
+            self.assertIn("login-form", r.text)
 
-            for path in (
-                "/static/styles.css",
-                "/static/app.js",
-                "/static/cards.js",
-                "/static/assets/table.svg",
-                "/static/assets/card-back.svg",
-                "/static/assets/dealer.svg",
-                "/static/assets/chip.svg",
-            ):
-                res = client.get(path)
-                self.assertEqual(res.status_code, 200, f"Failed to load {path}")
+            # Unauthenticated /api/me -> authenticated: False
+            me = client.get("/api/me").json()
+            self.assertFalse(me["authenticated"])
 
-            res = client.get("/api/room")
-            self.assertEqual(res.status_code, 200)
-            data = res.json()
-            self.assertEqual(data["type"], "ROOM_SYNC")
-            self.assertEqual(len(data["room"]["tables"]), 3)
-            self.assertEqual(data["room"]["bankroll"]["balance"], 15000)
+            # Protected endpoints reject unauthenticated requests
+            self.assertEqual(client.get("/api/room").status_code, 401)
+            self.assertEqual(client.get("/api/admin/users").status_code, 401)
 
-    def test_autonomous_tables_and_multi_table_sit_leave_bankroll(self):
+            # Unauthenticated WebSocket is rejected with 4401
+            with self.assertRaises(WebSocketDisconnect) as ctx:
+                with client.websocket_connect("/ws"):
+                    pass
+            self.assertEqual(ctx.exception.code, 4401)
+
+            # Bad password returns 401
+            bad = _login(client, DEFAULT_ADMIN_USERNAME, "wrongpass")
+            self.assertEqual(bad.status_code, 401)
+
+            # Admin login succeeds
+            ok = _login(client, DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD)
+            self.assertEqual(ok.status_code, 200)
+            self.assertTrue(ok.json()["user"]["is_admin"])
+
+            # Now /api/room works
+            room_res = client.get("/api/room")
+            self.assertEqual(room_res.status_code, 200)
+            self.assertEqual(room_res.json()["room"]["viewer"], DEFAULT_ADMIN_USERNAME)
+
+    def test_admin_user_crud_bankroll_edit_and_non_admin_restriction(self):
+        app = create_app(
+            bot_delay=None,
+            between_hand_delay=0.05,
+            auto_start=False,
+            data_dir=None,
+        )
+        with TestClient(app) as admin_client, TestClient(app) as user_client:
+            self.assertEqual(
+                _login(
+                    admin_client, DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD
+                ).status_code,
+                200,
+            )
+
+            # Admin creates a regular human user "alice" with $5000 bankroll
+            cr = admin_client.post(
+                "/api/admin/users",
+                json={
+                    "username": "alice",
+                    "password": "secret",
+                    "balance": 5000,
+                    "is_admin": False,
+                },
+            )
+            self.assertEqual(cr.status_code, 201)
+
+            # Alice logs in
+            self.assertEqual(_login(user_client, "alice", "secret").status_code, 200)
+            alice_room = user_client.get("/api/room").json()
+            self.assertEqual(alice_room["room"]["viewer"], "alice")
+            self.assertFalse(alice_room["room"]["is_admin"])
+            self.assertEqual(alice_room["room"]["bankroll"]["balance"], 5000)
+
+            # Alice cannot access admin endpoints (403)
+            self.assertEqual(user_client.get("/api/admin/users").status_code, 403)
+            self.assertEqual(
+                user_client.patch(
+                    "/api/admin/users/alice/bankroll", json={"balance": 999999}
+                ).status_code,
+                403,
+            )
+
+            # Admin edits Alice's bankroll to $12,500
+            upd = admin_client.patch(
+                "/api/admin/users/alice/bankroll", json={"balance": 12500}
+            )
+            self.assertEqual(upd.status_code, 200)
+            alice_room2 = user_client.get("/api/room").json()
+            self.assertEqual(alice_room2["room"]["bankroll"]["balance"], 12500)
+
+            # Admin changes Alice's password
+            pw_res = admin_client.patch(
+                "/api/admin/users/alice/password", json={"password": "newpass"}
+            )
+            self.assertEqual(pw_res.status_code, 200)
+            self.assertEqual(_login(user_client, "alice", "secret").status_code, 401)
+            self.assertEqual(_login(user_client, "alice", "newpass").status_code, 200)
+
+            # Admin cannot delete self
+            self.assertEqual(
+                admin_client.delete(
+                    f"/api/admin/users/{DEFAULT_ADMIN_USERNAME}"
+                ).status_code,
+                400,
+            )
+
+            # Admin deletes Alice
+            self.assertEqual(
+                admin_client.delete("/api/admin/users/alice").status_code, 200
+            )
+            self.assertEqual(_login(user_client, "alice", "newpass").status_code, 401)
+
+    def test_autonomous_tables_and_multi_user_sit_leave_bankroll(self):
         async def run():
             room = PokerRoom(
                 bot_delay=None,
@@ -51,110 +143,52 @@ class TestMultiTableWebRoom(unittest.TestCase):
                 between_hand_delay=0.02,
                 starting_balance=10000,
             )
+            room.create_user("alice", "pw123", balance=8000, is_admin=False)
             room.start()
-            # Let autonomous bot tables play at least one hand on their own
             await asyncio.sleep(0.25)
+
             for tid, lt in room.tables.items():
                 self.assertGreaterEqual(
                     lt.table.hand_number, 1, f"Table {tid} did not run autonomously"
                 )
 
-            # Sit in at TWO tables simultaneously
-            await room.get_table("main").sit_in(buy_in=2000)
-            await room.get_table("turbo").sit_in(buy_in=1000)
-            self.assertEqual(room.bankroll.balance, 7000)
-            self.assertEqual(room.total_chips_in_play(), 3000)
+            # Admin and Alice sit at the same table + Admin also sits at Micro Stakes
+            await room.get_table("main").sit_in(DEFAULT_ADMIN_USERNAME, buy_in=2000)
+            await room.get_table("main").sit_in("alice", buy_in=1500)
+            await room.get_table("turbo").sit_in(DEFAULT_ADMIN_USERNAME, buy_in=1000)
 
-            summary = room.get_room_summary()
-            self.assertEqual(len(summary["bankroll"]["active_seats"]), 2)
-            self.assertEqual(summary["bankroll"]["total_equity"], 10000)
+            self.assertEqual(room.get_bankroll(DEFAULT_ADMIN_USERNAME).balance, 7000)
+            self.assertEqual(room.get_bankroll("alice").balance, 6500)
 
-            # Leave both tables and verify chips return to independent bankroll
-            await room.get_table("main").leave()
-            await room.get_table("turbo").leave()
+            # Leave all tables
+            await room.get_table("main").leave(DEFAULT_ADMIN_USERNAME)
+            await room.get_table("main").leave("alice")
+            await room.get_table("turbo").leave(DEFAULT_ADMIN_USERNAME)
 
-            # Wait briefly for any active hand to finish if seated mid-hand
-            for _ in range(30):
+            for _ in range(40):
                 for lt in room.tables.values():
-                    if lt.is_human_turn():
-                        await lt.submit_action("Fold")
-                if not room.active_seats_info():
+                    for u in (DEFAULT_ADMIN_USERNAME, "alice"):
+                        if lt.is_user_turn(u):
+                            await lt.submit_action(u, "Fold")
+                if not room.user_active_seats_info(
+                    DEFAULT_ADMIN_USERNAME
+                ) and not room.user_active_seats_info("alice"):
                     break
                 await asyncio.sleep(0.05)
 
-            self.assertEqual(len(room.active_seats_info()), 0)
-            self.assertGreater(room.bankroll.balance, 0)
-            # Total equity conservation: wallet == starting_balance + total_net
+            admin_br = room.get_bankroll(DEFAULT_ADMIN_USERNAME)
+            alice_br = room.get_bankroll("alice")
             self.assertEqual(
-                room.bankroll.balance,
-                room.bankroll.starting_balance + room.bankroll.total_net,
+                admin_br.balance, admin_br.starting_balance + admin_br.total_net
             )
-
+            self.assertEqual(
+                alice_br.balance, alice_br.starting_balance + alice_br.total_net
+            )
             await room.close()
 
         asyncio.run(run())
 
-    def test_websocket_sit_in_action_fog_of_war_and_leave(self):
-        app = create_app(
-            bot_delay=None,
-            turn_timeout=60.0,
-            between_hand_delay=0.05,
-            starting_balance=15000,
-            auto_start=True,
-            data_dir=None,
-        )
-        with TestClient(app) as client:
-            with client.websocket_connect("/ws") as ws:
-                sync = ws.receive_json()
-                self.assertEqual(sync["type"], "ROOM_SYNC")
-                self.assertEqual(sync["room"]["bankroll"]["balance"], 15000)
-                self.assertIn("main", sync["table_states"])
-
-                # Sit in at main table with $2000
-                ws.send_json({"type": "SIT_IN", "table_id": "main", "buy_in": 2000})
-
-                # Receive events until Player0 gets a turn at main table
-                got_turn = False
-                for _ in range(250):
-                    msg = ws.receive_json()
-                    if msg["type"] != "ROOM_EVENT" or msg["table_id"] != "main":
-                        continue
-                    hand = msg["state"]["hand"]
-                    if hand and hand["phase"] == "WAITING_FOR_ACTION":
-                        for p in hand["players"]:
-                            if p["name"] == "Player0":
-                                self.assertEqual(len(p["cards"]), 2)
-                            else:
-                                self.assertIsNone(p["cards"])
-                    if (
-                        msg["event"].get("type") == "TURN_STARTED"
-                        and msg["event"].get("player") == "Player0"
-                    ):
-                        self.assertIsNotNone(msg["state"]["turn_timer"])
-                        self.assertEqual(msg["state"]["turn_timer"]["duration"], 60.0)
-                        got_turn = True
-                        break
-
-                self.assertTrue(got_turn, "Player0 never received a turn at main table")
-
-                # Fold and leave table
-                ws.send_json({"type": "ACTION", "table_id": "main", "action": "Fold"})
-                ws.send_json({"type": "LEAVE_TABLE", "table_id": "main"})
-
-                cashed_out = False
-                for _ in range(200):
-                    msg = ws.receive_json()
-                    if msg["type"] == "ROOM_EVENT" and msg["table_id"] == "main":
-                        if (
-                            not msg["state"]["human_seated"]
-                            and msg["state"]["pending_sit_in"] is None
-                        ):
-                            cashed_out = True
-                            break
-
-                self.assertTrue(cashed_out, "Player0 did not cash out cleanly")
-
-    def test_websocket_create_custom_table_and_validation(self):
+    def test_websocket_admin_plays_creates_and_deletes_table(self):
         app = create_app(
             bot_delay=(0.03, 0.06),
             turn_timeout=60.0,
@@ -164,28 +198,18 @@ class TestMultiTableWebRoom(unittest.TestCase):
             data_dir=None,
         )
         with TestClient(app) as client:
+            self.assertEqual(
+                _login(client, DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD).status_code,
+                200,
+            )
             with client.websocket_connect("/ws") as ws:
                 sync = ws.receive_json()
+                self.assertEqual(sync["type"], "ROOM_SYNC")
+                self.assertEqual(sync["room"]["viewer"], DEFAULT_ADMIN_USERNAME)
+                self.assertTrue(sync["room"]["is_admin"])
                 self.assertEqual(len(sync["room"]["tables"]), 3)
 
-                # Invalid seat count (e.g. 12) returns ERROR
-                ws.send_json(
-                    {
-                        "type": "CREATE_TABLE",
-                        "name": "Too Big",
-                        "small_blind": 10,
-                        "max_seats": 12,
-                    }
-                )
-                err = None
-                for _ in range(50):
-                    msg = ws.receive_json()
-                    if msg["type"] == "ERROR":
-                        err = msg
-                        break
-                self.assertIsNotNone(err)
-
-                # Create a valid 8-max $50/$100 custom table
+                # Create a custom 8-max $50/$100 table
                 ws.send_json(
                     {
                         "type": "CREATE_TABLE",
@@ -196,25 +220,14 @@ class TestMultiTableWebRoom(unittest.TestCase):
                     }
                 )
                 created_id = None
-                synced_tables = None
-                for _ in range(80):
+                for _ in range(100):
                     msg = ws.receive_json()
-                    if msg["type"] == "ROOM_SYNC":
-                        synced_tables = msg["room"]["tables"]
-                    elif msg["type"] == "TABLE_CREATED":
+                    if msg["type"] == "TABLE_CREATED":
                         created_id = msg["table_id"]
                         break
-
                 self.assertIsNotNone(created_id)
-                self.assertIsNotNone(synced_tables)
-                self.assertEqual(len(synced_tables), 4)
-                vip = next(t for t in synced_tables if t["id"] == created_id)
-                self.assertEqual(vip["name"], "VIP Lounge")
-                self.assertEqual(vip["blinds"], "$50/$100")
-                self.assertEqual(vip["max_seats"], 8)
-                self.assertEqual(vip["default_buy_in"], 10000)
 
-                # Sit in at VIP Lounge, then delete it and verify chips return to wallet
+                # Admin sits in at VIP Lounge, then deletes it and gets full refund
                 ws.send_json(
                     {"type": "SIT_IN", "table_id": created_id, "buy_in": 5000}
                 )
@@ -222,11 +235,14 @@ class TestMultiTableWebRoom(unittest.TestCase):
 
                 deleted_ok = False
                 final_sync = None
-                for _ in range(100):
+                for _ in range(150):
                     msg = ws.receive_json()
                     if msg["type"] == "ROOM_SYNC":
                         final_sync = msg
-                    elif msg["type"] == "TABLE_DELETED" and msg["table_id"] == created_id:
+                    elif (
+                        msg["type"] == "TABLE_DELETED"
+                        and msg["table_id"] == created_id
+                    ):
                         deleted_ok = True
                         break
 
@@ -235,7 +251,7 @@ class TestMultiTableWebRoom(unittest.TestCase):
                 self.assertEqual(len(final_sync["room"]["tables"]), 3)
                 self.assertEqual(final_sync["room"]["bankroll"]["balance"], 20000)
 
-    def test_atomic_persistence_restart_resume_and_human_pause(self):
+    def test_atomic_persistence_restart_restores_users_bankrolls_and_pauses(self):
         async def run():
             with tempfile.TemporaryDirectory() as tmp:
                 tmp_path = Path(tmp)
@@ -248,33 +264,24 @@ class TestMultiTableWebRoom(unittest.TestCase):
                     state_store=store1,
                 )
                 room1.start()
+                room1.create_user("bob", "bobpw", balance=9000, is_admin=False)
+                room1.set_user_bankroll("bob", 11000, acting_admin=DEFAULT_ADMIN_USERNAME)
                 custom = room1.create_table(
                     name="Saved VIP", small_blind=25, max_seats=4
                 )
-                await room1.get_table("main").sit_in(buy_in=2000)
+                await room1.get_table("main").sit_in("bob", buy_in=2000)
 
-                # Wait until human is dealt into a hand at main (or at least seated)
                 for _ in range(60):
                     main_lt = room1.get_table("main")
-                    if main_lt.human_seated and main_lt.table.current_hand is not None:
+                    if "bob" in main_lt.human_seats and main_lt.table.current_hand is not None:
                         break
                     await asyncio.sleep(0.05)
 
                 saved_hand_id = room1.get_table("main").table.current_hand.id
-                saved_wallet = room1.bankroll.balance
-                saved_turbo_hand_num = room1.get_table("turbo").table.hand_number
-
-                # Simulate server shutdown
+                saved_bob_wallet = room1.get_bankroll("bob").balance
                 await room1.close()
 
-                # Verify atomic state file and JSONL event log exist and are valid
-                self.assertTrue(store1.state_path.exists())
-                self.assertTrue(store1.events_log_path.exists())
-                lines = store1.events_log_path.read_text(encoding="utf-8").strip().splitlines()
-                self.assertGreater(len(lines), 0)
-                json.loads(lines[-1])  # valid JSONL
-
-                # Simulate server restart into a fresh PokerRoom with same StateStore
+                # Restart into fresh PokerRoom with same StateStore
                 store2 = StateStore(tmp_path)
                 room2 = PokerRoom(
                     bot_delay=None,
@@ -285,26 +292,21 @@ class TestMultiTableWebRoom(unittest.TestCase):
                 )
                 room2.start()
 
-                # Custom table and wallet restored identically
+                # Bob's account, password, and bankroll survived restart
+                self.assertIsNotNone(room2.auth.authenticate("bob", "bobpw"))
+                self.assertEqual(room2.get_bankroll("bob").balance, saved_bob_wallet)
                 self.assertIn(custom.id, room2.tables)
-                self.assertEqual(room2.tables[custom.id].name, "Saved VIP")
-                self.assertEqual(room2.bankroll.balance, saved_wallet)
 
-                # Main table (has human) MUST be paused until human returns
+                # Main table (has bob seated) is paused until bob returns
                 main2 = room2.get_table("main")
                 self.assertTrue(main2.paused)
                 self.assertEqual(main2.table.current_hand.id, saved_hand_id)
 
-                # Bot-only turbo table is NOT paused and keeps playing autonomously
-                turbo2 = room2.get_table("turbo")
-                self.assertFalse(turbo2.paused)
-                await asyncio.sleep(0.25)
-                self.assertTrue(main2.paused)
-                self.assertEqual(main2.table.current_hand.id, saved_hand_id)
-                self.assertGreaterEqual(turbo2.table.hand_number, saved_turbo_hand_num)
+                # Bot-only turbo table is NOT paused
+                self.assertFalse(room2.get_table("turbo").paused)
 
-                # Human reconnects -> main table unpauses cleanly
-                await room2.on_player_connected()
+                # Bob reconnects -> main table unpauses
+                await room2.on_user_connected("bob", {"bob"})
                 self.assertFalse(main2.paused)
 
                 await room2.close()

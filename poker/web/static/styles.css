@@ -162,8 +162,190 @@ html, body {
 .topbar-meta {
   display: flex;
   align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
   gap: 12px;
   flex-shrink: 0;
+}
+
+.topbar-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--border-subtle);
+}
+
+.account-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nav-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(46, 204, 113, 0.32);
+  background: rgba(46, 204, 113, 0.08);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.nav-pill-btn:hover {
+  background: rgba(46, 204, 113, 0.18);
+}
+.nav-pill-btn.active {
+  background: rgba(46, 204, 113, 0.22);
+  border-color: var(--green);
+}
+
+.nav-pill-btn.nav-admin {
+  border-color: rgba(168, 85, 247, 0.4);
+  background: rgba(168, 85, 247, 0.12);
+  color: #e9d5ff;
+}
+.nav-pill-btn.nav-admin:hover,
+.nav-pill-btn.nav-admin.active {
+  background: rgba(168, 85, 247, 0.26);
+  border-color: #c084fc;
+}
+
+.user-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+/* Login Screen */
+.login-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.login-card {
+  width: min(390px, 100%);
+  background: var(--bg-panel);
+  border: 1px solid rgba(229, 193, 108, 0.35);
+  border-radius: 16px;
+  padding: 28px 26px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.login-brand {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.login-brand .brand-suit {
+  font-size: 36px;
+}
+.login-brand h1 {
+  font-size: 20px;
+}
+.login-brand p {
+  font-size: 13px;
+}
+
+.login-error {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(231, 76, 60, 0.18);
+  border: 1px solid rgba(231, 76, 60, 0.45);
+  color: #fca5a5;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Admin Dashboard */
+.admin-create-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-create-form input[type="text"],
+.admin-create-form input[type="password"],
+.admin-create-form input[type="number"] {
+  background: var(--bg-deep);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-main);
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  min-width: 145px;
+  flex: 1;
+}
+
+.admin-users-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-user-row {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+  font-size: 13px;
+}
+
+.admin-bankroll-edit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-bankroll-edit input {
+  width: 100px;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  color: var(--text-main);
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  outline: none;
+}
+
+.role-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  margin-left: 6px;
+}
+.role-pill.admin {
+  background: rgba(168, 85, 247, 0.25);
+  color: #e9d5ff;
+}
+.role-pill.user {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
 }
 
 .wallet-pill {

@@ -7,26 +7,63 @@
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Header & Multi-Table Tab Bar -->
+  <!-- Full-Screen Login Gate (shown until authenticated) -->
+  <div id="login-screen" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-suit">♠</span>
+        <h1>Texas Hold'em Room</h1>
+        <p class="muted">Sign in to access the live tables and your bankroll.</p>
+      </div>
+      <form id="login-form" class="modal-form">
+        <div class="form-field">
+          <label for="login-username">Username</label>
+          <input id="login-username" type="text" autocomplete="username" placeholder="Username" required />
+        </div>
+        <div class="form-field">
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" autocomplete="current-password" placeholder="Password" required />
+        </div>
+        <div id="login-error" class="login-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Authenticated Application Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Top Header: Tables on Left, Bankroll / Admin / User separated on Right -->
     <header class="topbar">
       <div class="topbar-left">
         <div class="brand">
           <span class="brand-suit">♠</span>
           <h1>Hold'em Room</h1>
         </div>
-        <nav id="table-tabs" class="table-tabs" aria-label="Tables and Bankroll"></nav>
+        <nav id="table-tabs" class="table-tabs" aria-label="Live Tables"></nav>
       </div>
 
-      <div class="topbar-meta">
-        <div id="wallet-pill" class="wallet-pill" title="Available bankroll (click to open Bankroll screen)">
-          <span class="muted">Wallet:</span> <strong id="wallet-balance">$15,000</strong>
+      <div class="topbar-right">
+        <div class="account-nav" aria-label="Account and Admin">
+          <button id="btn-nav-bankroll" class="nav-pill-btn" title="Open Bankroll & Earnings">
+            <span>Bankroll</span>
+            <strong id="wallet-balance" class="pos">$0</strong>
+          </button>
+          <button id="btn-nav-admin" class="nav-pill-btn nav-admin hidden" title="Open Admin Panel">
+            <span>Admin</span>
+          </button>
         </div>
-        <label class="toggle-label" title="Toggle 4-color tournament deck">
-          <input type="checkbox" id="four-color-toggle" />
-          <span>4-Color</span>
-        </label>
-        <span id="ws-status" class="ws-dot disconnected" title="Disconnected"></span>
+
+        <div class="topbar-divider"></div>
+
+        <div class="topbar-meta">
+          <span id="current-user-badge" class="user-badge"></span>
+          <label class="toggle-label" title="Toggle 4-color tournament deck">
+            <input type="checkbox" id="four-color-toggle" />
+            <span>4-Color</span>
+          </label>
+          <button id="btn-logout" class="btn btn-ghost btn-sm">Logout</button>
+          <span id="ws-status" class="ws-dot disconnected" title="Disconnected"></span>
+        </div>
       </div>
     </header>
 
@@ -51,7 +88,7 @@
         </div>
       </section>
 
-      <!-- Table Sidebar: Hand History & Table Info -->
+      <!-- Table Sidebar: Hand History & Table Seat Controls -->
       <aside class="sidebar">
         <div class="sidebar-section">
           <div class="sidebar-header">
@@ -76,10 +113,9 @@
       <div class="bankroll-container">
         <div class="bankroll-header">
           <div>
-            <h2>Bankroll & Earnings</h2>
+            <h2>Bankroll &amp; Earnings</h2>
             <p class="muted">Your stack is independent of any table. Sit in or cash out anytime.</p>
           </div>
-          <button id="btn-reset-bankroll" class="btn btn-ghost btn-sm">Reset Bankroll ($15,000)</button>
         </div>
 
         <div id="kpi-grid" class="kpi-grid"></div>
@@ -104,9 +140,45 @@
 
         <section class="card-panel">
           <div class="panel-header">
-            <h3>Recent Activity & Ledger</h3>
+            <h3>Recent Activity &amp; Ledger</h3>
           </div>
           <div id="ledger-list" class="ledger-list"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- View 3: Admin Management Dashboard -->
+    <main id="admin-view" class="bankroll-view hidden">
+      <div class="bankroll-container">
+        <div class="bankroll-header">
+          <div>
+            <h2>Admin — Players &amp; Bankrolls</h2>
+            <p class="muted">Create human player accounts, manage passwords, and edit player bankrolls.</p>
+          </div>
+        </div>
+
+        <section class="card-panel">
+          <div class="panel-header">
+            <h3>Create New User</h3>
+          </div>
+          <form id="admin-create-user-form" class="admin-create-form">
+            <input id="admin-new-username" type="text" maxlength="24" placeholder="Username" required />
+            <input id="admin-new-password" type="password" minlength="3" placeholder="Password" required />
+            <input id="admin-new-balance" type="number" min="0" step="100" value="15000" placeholder="Bankroll ($)" required />
+            <label class="toggle-label">
+              <input id="admin-new-isadmin" type="checkbox" />
+              <span>Admin</span>
+            </label>
+            <button type="submit" class="btn btn-primary btn-sm">Create User</button>
+          </form>
+        </section>
+
+        <section class="card-panel">
+          <div class="panel-header">
+            <h3>Registered Users</h3>
+            <span id="admin-users-count" class="pill pill-muted">0 users</span>
+          </div>
+          <div id="admin-users-list" class="admin-users-list"></div>
         </section>
       </div>
     </main>

@@ -1,12 +1,19 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from poker.core.engine import InvalidActionError
+from poker.web.auth import (
+    DEFAULT_ADMIN_PASSWORD,
+    DEFAULT_ADMIN_USERNAME,
+    SESSION_COOKIE_NAME,
+    UserAccount,
+)
 from poker.web.persistence import StateStore
 from poker.web.room import DEFAULT_TABLES, PokerRoom
 
@@ -20,8 +27,28 @@ PLAYER_TURN_TIMEOUT: Optional[float] = 60.0
 BETWEEN_HAND_DELAY: float = 3.0
 
 
+class LoginBody(BaseModel):
+    username: str
+    password: str
+
+
+class CreateUserBody(BaseModel):
+    username: str
+    password: str
+    balance: int = 15000
+    is_admin: bool = False
+
+
+class SetBankrollBody(BaseModel):
+    balance: int
+
+
+class SetPasswordBody(BaseModel):
+    password: str
+
+
 class WebRoomHub(object):
-    """Bridges `PokerRoom` multi-table events and connected WebSocket clients."""
+    """Bridges `PokerRoom` multi-user events and authenticated WebSocket connections."""
 
     def __init__(
         self,
@@ -32,7 +59,7 @@ class WebRoomHub(object):
         starting_balance: int = 15000,
         data_dir: Optional[Path] = DEFAULT_DATA_DIR,
     ):
-        self.connections: Set[WebSocket] = set()
+        self.connections: Dict[WebSocket, str] = {}  # ws -> authenticated username
         store = StateStore(data_dir) if data_dir is not None else None
         self.room = PokerRoom(
             table_configs=table_configs or DEFAULT_TABLES,
@@ -50,36 +77,54 @@ class WebRoomHub(object):
     async def close(self):
         await self.room.close()
 
-    async def _broadcast(self, payload: dict):
-        dead = []
-        for ws in list(self.connections):
-            try:
-                await ws.send_json(payload)
-            except Exception:
-                dead.append(ws)
-        for ws in dead:
-            self.connections.discard(ws)
+    def connected_usernames(self) -> Set[str]:
+        return set(self.connections.values())
+
+    async def _send_safe(self, ws: WebSocket, payload: dict) -> bool:
+        try:
+            await ws.send_json(payload)
+            return True
+        except Exception:
+            self.connections.pop(ws, None)
+            return False
 
     async def _on_table_event(self, table_id: str, event: dict):
         if not self.connections:
             return
         lt = self.room.get_table(table_id)
-        await self._broadcast(
-            {
-                "type": "ROOM_EVENT",
-                "table_id": table_id,
-                "event": event,
-                "state": lt.get_state(),
-                "room": self.room.get_room_summary(),
-            }
-        )
+        for ws, username in list(self.connections.items()):
+            await self._send_safe(
+                ws,
+                {
+                    "type": "ROOM_EVENT",
+                    "table_id": table_id,
+                    "event": event,
+                    "state": lt.get_state(viewer=username),
+                    "room": self.room.get_room_summary(viewer=username),
+                },
+            )
 
-    def build_sync_payload(self) -> dict:
+    def build_sync_payload(self, viewer: str) -> dict:
         return {
             "type": "ROOM_SYNC",
-            "room": self.room.get_room_summary(),
-            "table_states": self.room.get_all_table_states(),
+            "room": self.room.get_room_summary(viewer=viewer),
+            "table_states": self.room.get_all_table_states(viewer=viewer),
         }
+
+    async def broadcast_sync_all(self, extra_message: Optional[dict] = None):
+        for ws, username in list(self.connections.items()):
+            await self._send_safe(ws, self.build_sync_payload(viewer=username))
+            if extra_message is not None:
+                await self._send_safe(ws, extra_message)
+
+    async def disconnect_user_sockets(self, username: str):
+        for ws, uname in list(self.connections.items()):
+            if uname == username:
+                self.connections.pop(ws, None)
+                try:
+                    await ws.close(code=4401, reason="Account removed")
+                except Exception:
+                    pass
 
 
 def create_app(
@@ -100,6 +145,22 @@ def create_app(
         data_dir=data_dir,
     )
 
+    def _get_current_user(request: Request) -> Optional[UserAccount]:
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        return hub.room.auth.get_user_for_token(token)
+
+    def _require_user(request: Request) -> UserAccount:
+        user = _get_current_user(request)
+        if user is None:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        return user
+
+    def _require_admin(request: Request) -> UserAccount:
+        user = _require_user(request)
+        if not user.is_admin:
+            raise HTTPException(status_code=403, detail="Admin access required")
+        return user
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         if auto_start:
@@ -117,19 +178,125 @@ def create_app(
     async def index():
         return FileResponse(STATIC_DIR / "index.html")
 
+    # --- Auth Endpoints ---
+
+    @app.get("/api/me")
+    async def api_me(request: Request):
+        user = _get_current_user(request)
+        if user is None:
+            return {"authenticated": False, "user": None}
+        return {"authenticated": True, "user": user.to_public_dict()}
+
+    @app.post("/api/login")
+    async def api_login(body: LoginBody, response: Response):
+        user = hub.room.auth.authenticate(body.username, body.password)
+        if user is None:
+            raise HTTPException(status_code=401, detail="Invalid username or password")
+        token = hub.room.auth.create_session(user.username)
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            httponly=True,
+            samesite="lax",
+            path="/",
+        )
+        hub.room._log("USER_LOGIN", username=user.username, is_admin=user.is_admin)
+        return {"authenticated": True, "user": user.to_public_dict()}
+
+    @app.post("/api/logout")
+    async def api_logout(request: Request, response: Response):
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        user = hub.room.auth.get_user_for_token(token)
+        hub.room.auth.revoke_session(token)
+        response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+        if user is not None:
+            hub.room._log("USER_LOGOUT", username=user.username)
+        return {"authenticated": False}
+
+    # --- Protected Room Endpoint ---
+
     @app.get("/api/room")
-    async def api_room():
-        return hub.build_sync_payload()
+    async def api_room(request: Request):
+        user = _require_user(request)
+        return hub.build_sync_payload(viewer=user.username)
+
+    # --- Admin Endpoints ---
+
+    @app.get("/api/admin/users")
+    async def api_admin_list_users(request: Request):
+        _require_admin(request)
+        return {"users": hub.room.list_users_admin()}
+
+    @app.post("/api/admin/users", status_code=201)
+    async def api_admin_create_user(body: CreateUserBody, request: Request):
+        admin = _require_admin(request)
+        try:
+            acct = hub.room.create_user(
+                username=body.username,
+                password=body.password,
+                balance=body.balance,
+                is_admin=body.is_admin,
+                acting_admin=admin.username,
+            )
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        await hub.broadcast_sync_all()
+        return {"user": acct.to_public_dict(), "users": hub.room.list_users_admin()}
+
+    @app.patch("/api/admin/users/{username}/bankroll")
+    async def api_admin_set_bankroll(
+        username: str, body: SetBankrollBody, request: Request
+    ):
+        admin = _require_admin(request)
+        try:
+            hub.room.set_user_bankroll(
+                username, body.balance, acting_admin=admin.username
+            )
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        await hub.broadcast_sync_all()
+        return {"users": hub.room.list_users_admin()}
+
+    @app.patch("/api/admin/users/{username}/password")
+    async def api_admin_set_password(
+        username: str, body: SetPasswordBody, request: Request
+    ):
+        admin = _require_admin(request)
+        try:
+            hub.room.set_user_password(
+                username, body.password, acting_admin=admin.username
+            )
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return {"ok": True}
+
+    @app.delete("/api/admin/users/{username}")
+    async def api_admin_delete_user(username: str, request: Request):
+        admin = _require_admin(request)
+        try:
+            await hub.room.delete_user(username, acting_admin=admin.username)
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        await hub.disconnect_user_sockets(username)
+        await hub.broadcast_sync_all()
+        return {"users": hub.room.list_users_admin()}
+
+    # --- Authenticated WebSocket ---
 
     @app.websocket("/ws")
     async def websocket_endpoint(ws: WebSocket):
+        token = ws.cookies.get(SESSION_COOKIE_NAME)
+        user = hub.room.auth.get_user_for_token(token)
+        if user is None:
+            await ws.close(code=4401, reason="Authentication required")
+            return
+
         await ws.accept()
-        was_empty = len(hub.connections) == 0
-        hub.connections.add(ws)
+        username = user.username
+        hub.connections[ws] = username
         try:
-            if was_empty:
-                await hub.room.on_player_connected()
-            await ws.send_json(hub.build_sync_payload())
+            await hub.room.on_user_connected(username, hub.connected_usernames())
+            await hub._send_safe(ws, hub.build_sync_payload(viewer=username))
             while True:
                 msg = await ws.receive_json()
                 mtype = msg.get("type")
@@ -143,10 +310,10 @@ def create_app(
                                 buy_in = int(buy_in)
                             except (TypeError, ValueError):
                                 raise InvalidActionError("Buy-in must be an integer")
-                        await lt.sit_in(buy_in=buy_in)
+                        await lt.sit_in(username, buy_in=buy_in)
                     elif mtype == "LEAVE_TABLE":
                         lt = hub.room.get_table(table_id)
-                        await lt.leave()
+                        await lt.leave(username)
                     elif mtype == "ACTION":
                         lt = hub.room.get_table(table_id)
                         action = msg.get("action")
@@ -156,7 +323,7 @@ def create_app(
                                 amount = int(amount)
                             except (TypeError, ValueError):
                                 raise InvalidActionError("Bet amount must be an integer")
-                        await lt.submit_action(action, amount=amount)
+                        await lt.submit_action(username, action, amount=amount)
                     elif mtype == "CREATE_TABLE":
                         name = msg.get("name", "")
                         sb = msg.get("small_blind", 10)
@@ -182,36 +349,35 @@ def create_app(
                             max_seats=max_seats,
                             default_buy_in=default_buy_in,
                         )
-                        await hub._broadcast(hub.build_sync_payload())
-                        await ws.send_json(
-                            {"type": "TABLE_CREATED", "table_id": lt.id}
+                        await hub.broadcast_sync_all()
+                        await hub._send_safe(
+                            ws, {"type": "TABLE_CREATED", "table_id": lt.id}
                         )
                     elif mtype == "DELETE_TABLE":
                         await hub.room.delete_table(table_id)
-                        await hub._broadcast(hub.build_sync_payload())
-                        await hub._broadcast(
-                            {"type": "TABLE_DELETED", "table_id": table_id}
+                        await hub.broadcast_sync_all(
+                            extra_message={
+                                "type": "TABLE_DELETED",
+                                "table_id": table_id,
+                            }
                         )
-                    elif mtype == "RESET_BANKROLL":
-                        await hub.room.reset_bankroll()
-                        await hub._broadcast(hub.build_sync_payload())
                     elif mtype == "PING":
-                        await ws.send_json({"type": "PONG"})
+                        await hub._send_safe(ws, {"type": "PONG"})
                     else:
-                        await ws.send_json(
+                        await hub._send_safe(
+                            ws,
                             {
                                 "type": "ERROR",
                                 "message": f"Unknown message type: {mtype!r}",
-                            }
+                            },
                         )
                 except InvalidActionError as exc:
-                    await ws.send_json({"type": "ERROR", "message": str(exc)})
+                    await hub._send_safe(ws, {"type": "ERROR", "message": str(exc)})
         except WebSocketDisconnect:
             pass
         finally:
-            hub.connections.discard(ws)
-            if not hub.connections:
-                await hub.room.on_player_disconnected()
+            hub.connections.pop(ws, None)
+            await hub.room.on_user_disconnected(username, hub.connected_usernames())
 
     return app
 

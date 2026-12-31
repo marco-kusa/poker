@@ -10,6 +10,7 @@ def main():
     args = parser.parse_args()
 
     print(f"Starting Texas Hold'em web table at http://{args.host}:{args.port}")
+    print("Default admin login: username='admin', password='admin123' (override via POKER_ADMIN_USER / POKER_ADMIN_PASSWORD)")
     uvicorn.run(
         "poker.web.server:app",
         host=args.host,
