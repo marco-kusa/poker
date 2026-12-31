@@ -1,5 +1,9 @@
 import { renderCardBack, renderCardSVG } from "/static/cards.js";
-import { formatChipBreakdownTooltip, renderChipStackSVG } from "/static/chips.js";
+import {
+  computeTableStackPositions,
+  formatChipBreakdownTooltip,
+  renderChipStackSVG,
+} from "/static/chips.js";
 
 const ACTION_KEYS = {
   Fold: "1",
@@ -481,19 +485,6 @@ const SEAT_LAYOUTS = {
   9: [[50, 93], [20, 88], [9, 56], [11, 11], [35, -4], [65, -4], [89, 11], [91, 56], [80, 88]],
 };
 
-// Fixed felt coordinates [left%, top%] for each player's chip stack (close to players, always on the felt)
-const STACK_LAYOUTS = {
-  1: [[60, 79]],
-  2: [[60, 79], [60, 22]],
-  3: [[60, 79], [21, 27], [79, 27]],
-  4: [[60, 79], [18, 50], [60, 22], [82, 50]],
-  5: [[60, 79], [21, 72], [21, 27], [79, 27], [79, 72]],
-  6: [[60, 79], [21, 72], [21, 27], [60, 22], [79, 27], [79, 72]],
-  7: [[60, 79], [24, 76], [18, 44], [29, 22], [71, 22], [82, 44], [76, 76]],
-  8: [[60, 79], [24, 77], [18, 50], [24, 24], [60, 22], [76, 24], [82, 50], [76, 77]],
-  9: [[60, 79], [26, 78], [18, 57], [21, 27], [36, 22], [64, 22], [79, 27], [82, 57], [74, 78]],
-};
-
 function createStackNode(name) {
   const root = document.createElement("div");
   root.className = "table-chip-stack hidden";
@@ -578,7 +569,9 @@ function renderSeats(table) {
   const handId = hand ? hand.hand_id : "none";
   const seats = getOrderedSeats(table);
   const layout = SEAT_LAYOUTS[seats.length] || SEAT_LAYOUTS[6];
-  const stackLayout = STACK_LAYOUTS[seats.length] || STACK_LAYOUTS[6];
+  const stackLayout = computeTableStackPositions(
+    seats.map((_, idx) => layout[idx] || [50, 50])
+  );
   const inHand = hand !== null;
   const activeNames = new Set(seats.map((p) => p.name));
 

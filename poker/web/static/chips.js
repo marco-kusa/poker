@@ -256,3 +256,105 @@ export function renderChipStackSVG(amount, { variant = "stack" } = {}) {
     </svg>
   `;
 }
+
+// Table felt geometry in SVG coordinates (matches 1100x620 table.svg)
+const TABLE_W = 1100;
+const TABLE_H = 620;
+const FELT_CX = 550;
+const FELT_CY = 304;
+const CHIP_RING_FLAT_X = 165; // Horizontal half-span of stadium spine
+const CHIP_RING_CAP_R = 146;  // End-cap radius of inner chip ring
+const FELT_BOUND_FLAT_X = 240; // Felt stadium straight half-span (with inner margin)
+const FELT_BOUND_CAP_R = 166;  // Felt stadium end-cap radius (with inner margin)
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+/**
+ * Clamp a point (x, y) in SVG space strictly inside the rounded stadium felt boundary.
+ */
+function clampInsideFelt(x, y) {
+  const spineX = clamp(x, FELT_CX - FELT_BOUND_FLAT_X, FELT_CX + FELT_BOUND_FLAT_X);
+  const dx = x - spineX;
+  const dy = y - FELT_CY;
+  const dist = Math.hypot(dx, dy);
+  if (dist > FELT_BOUND_CAP_R) {
+    const scale = FELT_BOUND_CAP_R / dist;
+    return [spineX + dx * scale, FELT_CY + dy * scale];
+  }
+  return [x, y];
+}
+
+/**
+ * Compute optimal, non-overlapping felt positions `[leftPct, topPct]` for any
+ * number of seats using parametric stadium projection, seat card/box obstacle
+ * avoidance, and pairwise stack repulsion (zero hardcoded per-seat-count tables).
+ */
+export function computeTableStackPositions(seatCoordsPct) {
+  const seatHalfW = 88;
+  const seatHalfH = 152;
+  const stackHalfW = 46;
+
+  const raw = seatCoordsPct.map(([sxPct, syPct]) => {
+    const sx = (sxPct / 100) * TABLE_W;
+    const sy = (syPct / 100) * TABLE_H;
+
+    // 1. Project seat radially from the table's stadium spine onto the inner chip ring
+    const spineX = clamp(sx, FELT_CX - CHIP_RING_FLAT_X, FELT_CX + CHIP_RING_FLAT_X);
+    const vx = sx - spineX;
+    const vy = sy - FELT_CY;
+    const len = Math.hypot(vx, vy) || 1;
+    let px = spineX + (vx / len) * CHIP_RING_CAP_R;
+    let py = FELT_CY + (vy / len) * CHIP_RING_CAP_R;
+
+    // 2. Avoid overlapping the player's own hole cards, seat box, or bet pill
+    const stackTop = py - 42;
+    const stackBot = py + 4;
+    const overlapsX = Math.abs(px - sx) < seatHalfW + stackHalfW;
+    const overlapsY = stackBot > sy - seatHalfH && stackTop < sy + seatHalfH;
+
+    if (overlapsX && overlapsY) {
+      if (Math.abs(vy) > Math.abs(vx) * 1.4) {
+        // Top/bottom straight seats: slide cleanly to the side of the seat cards/box
+        const dirX = sx >= FELT_CX - 10 ? 1 : -1;
+        px = sx + dirX * (seatHalfW + stackHalfW - 8);
+        py = py > FELT_CY ? FELT_CY + 168 : FELT_CY - 152;
+      } else {
+        // Side seats: offset gently inward along the normal toward table center
+        const nx = FELT_CX - px;
+        const ny = FELT_CY - py;
+        const nlen = Math.hypot(nx, ny) || 1;
+        px += (nx / nlen) * 28;
+        py += (ny / nlen) * 5;
+      }
+    }
+
+    return clampInsideFelt(px, py);
+  });
+
+  // 3. Pairwise repulsion so stacks never collide on dense (7-9 player) tables
+  const minDist = 92;
+  for (let iter = 0; iter < 3; iter++) {
+    for (let i = 0; i < raw.length; i++) {
+      for (let j = i + 1; j < raw.length; j++) {
+        const dx = raw[j][0] - raw[i][0];
+        const dy = raw[j][1] - raw[i][1];
+        const d = Math.hypot(dx, dy);
+        if (d > 0 && d < minDist) {
+          const push = (minDist - d) * 0.5;
+          const ux = dx / d;
+          const uy = dy / d;
+          raw[i] = clampInsideFelt(raw[i][0] - ux * push, raw[i][1] - uy * push);
+          raw[j] = clampInsideFelt(raw[j][0] + ux * push, raw[j][1] + uy * push);
+        }
+      }
+    }
+  }
+
+  return raw.map(([x, y]) => [
+    Number(((x / TABLE_W) * 100).toFixed(2)),
+    Number(((y / TABLE_H) * 100).toFixed(2)),
+  ]);
+}
+
