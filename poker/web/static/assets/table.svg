@@ -63,11 +63,20 @@
   <rect x="156" y="150" width="788" height="308" rx="154" ry="154"
         stroke="#e6c87a" stroke-opacity="0.12" stroke-width="1" stroke-dasharray="6 6"/>
 
-  <!-- Subtle center watermark emblem -->
-  <g opacity="0.12" fill="#e6c87a">
-    <text x="550" y="294" text-anchor="middle" font-family="Georgia, serif"
-          font-size="22" letter-spacing="10" font-weight="bold">TEXAS HOLD'EM</text>
-    <text x="550" y="324" text-anchor="middle" font-family="Georgia, serif"
-          font-size="13" letter-spacing="5">NO LIMIT • BLINDS 10 / 20</text>
+  <!-- Subtle engraved felt text positioned cleanly above and below the community board -->
+  <g fill="#ebd089" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif">
+    <!-- Top felt banner: wide ornaments clear of text, positioned between top seat and pot -->
+    <g opacity="0.56">
+      <line x1="305" y1="198" x2="372" y2="198" stroke="#ebd089" stroke-width="1" stroke-opacity="0.55"/>
+      <path d="M384 198 L388 194 L392 198 L388 202 Z" fill="#ebd089" fill-opacity="0.75"/>
+      <text x="550" y="204" font-size="16" letter-spacing="7" font-weight="700">TEXAS HOLD'EM</text>
+      <path d="M708 198 L712 194 L716 198 L712 202 Z" fill="#ebd089" fill-opacity="0.75"/>
+      <line x1="728" y1="198" x2="795" y2="198" stroke="#ebd089" stroke-width="1" stroke-opacity="0.55"/>
+    </g>
+
+    <!-- Bottom felt banner: clear of community cards and hero hole cards -->
+    <g opacity="0.5">
+      <text x="550" y="428" font-size="12" letter-spacing="4" font-weight="600">NO LIMIT  •  BLINDS $10 / $20</text>
+    </g>
   </g>
 </svg>

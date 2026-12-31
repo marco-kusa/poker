@@ -274,10 +274,10 @@ html, body {
 }
 
 /* 6 seat coordinates around the 1100x620 table (seat 0 = bottom center = hero) */
-.seat-pos-0 { left: 50%; top: 89%; }
+.seat-pos-0 { left: 50%; top: 93%; }
 .seat-pos-1 { left: 14%; top: 73%; }
 .seat-pos-2 { left: 14%; top: 27%; }
-.seat-pos-3 { left: 50%; top: 10%; }
+.seat-pos-3 { left: 50%; top: 6%; }
 .seat-pos-4 { left: 86%; top: 27%; }
 .seat-pos-5 { left: 86%; top: 73%; }
 
