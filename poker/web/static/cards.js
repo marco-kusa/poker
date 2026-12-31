@@ -1,11 +1,14 @@
 /**
  * Crisp inline SVG vector playing card renderer for all 52 cards.
- * Supports 4 per-table deck styles ("classic", "vintage", "modern", "noir")
- * and an independent per-table 4-color tournament option.
+ * Features double-headed classic French court card illustrations (J, Q, K),
+ * an ornate Ace of Spades medallion, and 4 per-table deck styles:
+ *   "classic" (Classic French), "vintage" (Vintage Parchment),
+ *   "modern" (Modern Jumbo), "noir" (Noir Gold)
+ * all supporting independent 4-color tournament suits.
  */
 
 export const CARD_STYLES = [
-  { id: "classic", label: "Classic Casino" },
+  { id: "classic", label: "Classic French" },
   { id: "vintage", label: "Vintage Parchment" },
   { id: "modern", label: "Modern Jumbo" },
   { id: "noir", label: "Noir Gold" },
@@ -56,22 +59,36 @@ function getSuitColor(suit, fourColor, style) {
 function getCardTheme(style) {
   if (style === "vintage") {
     return {
-      bgTop: "#fbf3e0",
-      bgBottom: "#ecddc0",
-      stroke: "#bfa980",
-      innerBorder: `<rect x="6" y="6" width="88" height="128" rx="6" fill="none" stroke="#c5ad7e" stroke-opacity="0.55" stroke-width="1"/>`,
+      bgTop: "#fbf2dc",
+      bgBottom: "#ead8b6",
+      stroke: "#b89f72",
+      innerBorder: `<rect x="5.5" y="5.5" width="89" height="129" rx="6" fill="none" stroke="#bfa474" stroke-opacity="0.55" stroke-width="1"/>`,
       font: "Georgia, 'Times New Roman', serif",
-      crownColor: "#b8872a",
+      courtFrame: "#b08b49",
+      courtBg: "#f5e7c9",
+      gold: "#c69231",
+      crimson: "#9c262b",
+      royalBlue: "#263f6b",
+      skin: "#f0d3b0",
+      hair: "#4a3322",
+      ink: "#261c14",
     };
   }
   if (style === "noir") {
     return {
       bgTop: "#222733",
-      bgBottom: "#141821",
+      bgBottom: "#131720",
       stroke: "#d4af57",
-      innerBorder: `<rect x="5" y="5" width="90" height="130" rx="6.5" fill="none" stroke="#d4af57" stroke-opacity="0.3" stroke-width="0.9"/>`,
-      font: "system-ui, -apple-system, sans-serif",
-      crownColor: "#e8c468",
+      innerBorder: `<rect x="5" y="5" width="90" height="130" rx="6.5" fill="none" stroke="#d4af57" stroke-opacity="0.32" stroke-width="0.9"/>`,
+      font: "Georgia, 'Times New Roman', serif",
+      courtFrame: "#d4af57",
+      courtBg: "#1a1f2b",
+      gold: "#e8c468",
+      crimson: "#c83b4a",
+      royalBlue: "#2f5799",
+      skin: "#dfc4a2",
+      hair: "#c9a86a",
+      ink: "#0f1219",
     };
   }
   if (style === "modern") {
@@ -81,25 +98,205 @@ function getCardTheme(style) {
       stroke: "#cbd5e1",
       innerBorder: "",
       font: "system-ui, -apple-system, sans-serif",
-      crownColor: "#d9a93d",
+      courtFrame: "#cbd5e1",
+      courtBg: "#f8fafc",
+      gold: "#d9a93d",
+      crimson: "#c82333",
+      royalBlue: "#1d4ed8",
+      skin: "#f6d7b8",
+      hair: "#3c2a1e",
+      ink: "#1a1d24",
     };
   }
-  // classic
+  // classic (Classic French / Parisian deck)
   return {
     bgTop: "#ffffff",
-    bgBottom: "#f3f1ea",
-    stroke: "#cfc9bc",
+    bgBottom: "#f5f2ea",
+    stroke: "#ccc5b6",
     innerBorder: "",
-    font: "system-ui, -apple-system, sans-serif",
-    crownColor: "#d9a93d",
+    font: "Georgia, 'Times New Roman', serif",
+    courtFrame: "#c9a34e",
+    courtBg: "#fdfbf6",
+    gold: "#dfb03e",
+    crimson: "#b82028",
+    royalBlue: "#1d3d7a",
+    skin: "#f7d9b9",
+    hair: "#4c3220",
+    ink: "#1c1f26",
   };
+}
+
+/**
+ * Render one half (top) of a double-headed classic French court illustration.
+ * Clipped cleanly to the court inner frame and mirrored 180° for the bottom half.
+ */
+function renderFrenchCourtHalf(rank, suit, suitColor, t) {
+  const isRed = suit === "♥" || suit === "♦";
+  const primaryRobe = isRed ? t.crimson : t.royalBlue;
+  const secondaryRobe = isRed ? t.royalBlue : t.crimson;
+  const suitPath = SUIT_PATHS[suit] || SUIT_PATHS["♠"];
+
+  if (rank === "K") {
+    // Classic French King: jeweled 5-point crown, wavy hair & royal beard, brocade robe, upright sword/axe
+    const weapon =
+      suit === "♦"
+        ? `<!-- Battle axe for King of Diamonds -->
+           <line x1="68" y1="24" x2="68" y2="66" stroke="${t.gold}" stroke-width="2.2"/>
+           <path d="M68,28 Q76,26 75,36 Q74,42 68,40 Z" fill="#9fb0c4" stroke="${t.ink}" stroke-width="0.7"/>`
+        : `<!-- Upright French royal sword -->
+           <line x1="69" y1="24" x2="69" y2="62" stroke="#b9c6d6" stroke-width="2.1"/>
+           <line x1="64" y1="53" x2="74" y2="53" stroke="${t.gold}" stroke-width="2.2" stroke-linecap="round"/>
+           <circle cx="69" cy="59" r="2.2" fill="${t.gold}"/>`;
+
+    return `
+      <!-- Royal shoulders & brocade mantle -->
+      <path d="M23,71 L25,52 Q36,46 50,48 Q64,46 75,52 L77,71 Z" fill="${primaryRobe}" stroke="${t.ink}" stroke-width="0.8"/>
+      <path d="M35,49 L50,71 L65,49 Z" fill="${secondaryRobe}" stroke="${t.gold}" stroke-width="0.9"/>
+      <!-- Gold heraldic sash & tunic buttons -->
+      <path d="M27,54 L58,71 L46,71 L25,59 Z" fill="${t.gold}" fill-opacity="0.9"/>
+      <circle cx="50" cy="56" r="1.5" fill="${t.gold}"/>
+      <circle cx="50" cy="62" r="1.5" fill="${t.gold}"/>
+      <!-- White ermine collar -->
+      <path d="M38,48 Q50,53 62,48 L59,44 Q50,48 41,44 Z" fill="#ffffff" stroke="${t.ink}" stroke-width="0.6"/>
+      <!-- Hair & curls -->
+      <path d="M37,33 Q34,42 39,47 L61,47 Q66,42 63,33 Z" fill="${t.hair}"/>
+      <!-- Face -->
+      <ellipse cx="50" cy="37" rx="9.5" ry="10.5" fill="${t.skin}" stroke="${t.ink}" stroke-width="0.7"/>
+      <!-- Classic French royal beard & mustache -->
+      <path d="M41,39 Q41,48 50,49 Q59,48 59,39 Q55,44 50,44 Q45,44 41,39 Z" fill="${t.hair}" stroke="${t.ink}" stroke-width="0.5"/>
+      <path d="M44,40 Q50,38.5 56,40" stroke="${t.hair}" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+      <!-- Eyes & brows -->
+      <circle cx="46.5" cy="35.5" r="1.05" fill="${t.ink}"/>
+      <circle cx="53.5" cy="35.5" r="1.05" fill="${t.ink}"/>
+      <path d="M44.5,33.2 Q46.5,32.2 48.5,33.2 M51.5,33.2 Q53.5,32.2 55.5,33.2" stroke="${t.ink}" stroke-width="0.7" fill="none"/>
+      <!-- Jeweled 5-point French crown -->
+      <path d="M38,29 L39,20 L44.5,25 L50,18.5 L55.5,25 L61,20 L62,29 Z" fill="${t.gold}" stroke="${t.ink}" stroke-width="0.8"/>
+      <rect x="38" y="27.5" width="24" height="3.2" rx="1" fill="${t.crimson}" stroke="${t.ink}" stroke-width="0.6"/>
+      <circle cx="44" cy="29.1" r="0.9" fill="#ffffff"/>
+      <circle cx="50" cy="29.1" r="1.0" fill="${t.gold}"/>
+      <circle cx="56" cy="29.1" r="0.9" fill="#ffffff"/>
+      ${weapon}
+      <!-- Corner suit emblem inside frame -->
+      <g transform="translate(30, 31) scale(0.55)">
+        <path d="${suitPath}" fill="${suitColor}"/>
+      </g>
+    `;
+  }
+
+  if (rank === "Q") {
+    // Classic French Queen: Valois veil/coif, coronet, fitted gown with gold trim, holding a rose
+    return `
+      <!-- Flowing royal gown -->
+      <path d="M24,71 L28,51 Q39,46 50,47 Q61,46 72,51 L76,71 Z" fill="${primaryRobe}" stroke="${t.ink}" stroke-width="0.8"/>
+      <path d="M39,48 L50,71 L61,48 Z" fill="${t.gold}" fill-opacity="0.88" stroke="${t.ink}" stroke-width="0.6"/>
+      <path d="M43,52 L50,67 L57,52 Z" fill="${secondaryRobe}"/>
+      <!-- Pearl necklace & lace neckline -->
+      <path d="M40,47 Q50,52 60,47" stroke="#ffffff" stroke-width="1.8" stroke-dasharray="1.6 1.4" fill="none"/>
+      <!-- French veil / gable hood -->
+      <path d="M36,30 Q33,44 37,50 L63,50 Q67,44 64,30 Q50,24 36,30 Z" fill="${secondaryRobe}" stroke="${t.gold}" stroke-width="0.9"/>
+      <!-- Hair framing face -->
+      <path d="M39,32 Q38,41 42,45 L58,45 Q62,41 61,32 Z" fill="${t.hair}"/>
+      <!-- Face -->
+      <ellipse cx="50" cy="36.5" rx="8.8" ry="9.8" fill="${t.skin}" stroke="${t.ink}" stroke-width="0.7"/>
+      <!-- Eyes, brows, soft rose lips -->
+      <circle cx="46.8" cy="35.5" r="1.0" fill="${t.ink}"/>
+      <circle cx="53.2" cy="35.5" r="1.0" fill="${t.ink}"/>
+      <path d="M45,33.3 Q46.8,32.5 48.6,33.3 M51.4,33.3 Q53.2,32.5 55,33.3" stroke="${t.ink}" stroke-width="0.65" fill="none"/>
+      <path d="M47.8,41.2 Q50,42.7 52.2,41.2" stroke="${t.crimson}" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+      <!-- Delicate French Queen coronet -->
+      <path d="M40,28 L41.5,21 L46,25 L50,19.5 L54,25 L58.5,21 L60,28 Z" fill="${t.gold}" stroke="${t.ink}" stroke-width="0.75"/>
+      <circle cx="50" cy="19.5" r="1.3" fill="${t.crimson}"/>
+      <!-- Traditional Tudor / French rose held in hand -->
+      <line x1="68" y1="45" x2="66" y2="62" stroke="#2d7a47" stroke-width="1.6"/>
+      <circle cx="68.5" cy="43" r="4.2" fill="${t.crimson}" stroke="${t.ink}" stroke-width="0.6"/>
+      <circle cx="68.5" cy="43" r="1.7" fill="${t.gold}"/>
+      <!-- Corner suit emblem inside frame -->
+      <g transform="translate(30, 31) scale(0.55)">
+        <path d="${suitPath}" fill="${suitColor}"/>
+      </g>
+    `;
+  }
+
+  // Jack (Valet): feathered French cap, checkered/striped doublet, halberd
+  return `
+    <!-- Doublet / tunic -->
+    <path d="M24,71 L27,51 Q38,46 50,47 Q62,46 73,51 L76,71 Z" fill="${primaryRobe}" stroke="${t.ink}" stroke-width="0.8"/>
+    <path d="M50,47 L73,51 L76,71 L50,71 Z" fill="${secondaryRobe}" stroke="${t.ink}" stroke-width="0.7"/>
+    <!-- Gold diagonal baldric -->
+    <path d="M30,49 L62,71 L52,71 L26,53 Z" fill="${t.gold}" stroke="${t.ink}" stroke-width="0.6"/>
+    <!-- White ruff collar -->
+    <path d="M40,47 Q50,51 60,47 L58,44 Q50,47 42,44 Z" fill="#ffffff" stroke="${t.ink}" stroke-width="0.6"/>
+    <!-- Page-boy hair -->
+    <path d="M38,32 Q35,41 39,45 L61,45 Q65,41 62,32 Z" fill="${t.hair}"/>
+    <!-- Youthful clean-shaven face -->
+    <ellipse cx="50" cy="36.8" rx="8.8" ry="9.5" fill="${t.skin}" stroke="${t.ink}" stroke-width="0.7"/>
+    <circle cx="46.8" cy="35.6" r="1.0" fill="${t.ink}"/>
+    <circle cx="53.2" cy="35.6" r="1.0" fill="${t.ink}"/>
+    <path d="M45,33.4 Q46.8,32.6 48.6,33.4 M51.4,33.4 Q53.2,32.6 55,33.4" stroke="${t.ink}" stroke-width="0.65" fill="none"/>
+    <path d="M47.8,41.4 Q50,42.5 52.2,41.4" stroke="${t.ink}" stroke-width="0.9" fill="none" stroke-linecap="round"/>
+    <!-- Classic French Valet feathered beret cap -->
+    <path d="M37,29 Q39,20 52,20 Q63,20 63,29 Z" fill="${secondaryRobe}" stroke="${t.ink}" stroke-width="0.8"/>
+    <rect x="37" y="27.5" width="26" height="2.8" rx="1" fill="${t.gold}" stroke="${t.ink}" stroke-width="0.6"/>
+    <path d="M58,23 Q67,17 70,24 Q65,24 60,26 Z" fill="${t.gold}" stroke="${t.ink}" stroke-width="0.5"/>
+    <!-- Halberd spear -->
+    <line x1="69" y1="24" x2="69" y2="66" stroke="${t.gold}" stroke-width="2"/>
+    <path d="M69,24 L72,31 L66,31 Z" fill="#b9c6d6" stroke="${t.ink}" stroke-width="0.6"/>
+    <path d="M69,33 Q75,35 73,41 L69,39 Z" fill="#9fb0c4" stroke="${t.ink}" stroke-width="0.6"/>
+    <!-- Corner suit emblem inside frame -->
+    <g transform="translate(30, 31) scale(0.55)">
+      <path d="${suitPath}" fill="${suitColor}"/>
+    </g>
+  `;
+}
+
+function renderCourtCardArt(rank, suit, color, style, theme) {
+  if (style === "modern") {
+    const suitPath = SUIT_PATHS[suit] || SUIT_PATHS["♠"];
+    return `
+      <g transform="translate(56, 84) scale(2.45)">
+        <path d="${suitPath}" fill="${color}"/>
+      </g>
+      <path d="M44,44 L47,36 L52,41 L56,34 L60,41 L65,36 L68,44 Z" fill="${theme.gold}" stroke="${color}" stroke-width="0.9"/>
+    `;
+  }
+
+  const clipId = `court_${style}_${rank}_${suit.codePointAt(0)}`;
+  const half = renderFrenchCourtHalf(rank, suit, color, theme);
+  return `
+    <defs>
+      <clipPath id="${clipId}_top">
+        <rect x="22" y="18" width="56" height="52"/>
+      </clipPath>
+      <clipPath id="${clipId}_bot">
+        <rect x="22" y="70" width="56" height="52"/>
+      </clipPath>
+    </defs>
+    <!-- Ornate court inner frame -->
+    <rect x="21.5" y="17.5" width="57" height="105" rx="3.5" fill="${theme.courtBg}" stroke="${theme.courtFrame}" stroke-width="1.3"/>
+    <!-- Top mirrored portrait -->
+    <g clip-path="url(#${clipId}_top)">
+      ${half}
+    </g>
+    <!-- Bottom 180-degree mirrored portrait -->
+    <g clip-path="url(#${clipId}_bot)">
+      <g transform="rotate(180, 50, 70)">
+        ${half}
+      </g>
+    </g>
+    <!-- Subtle French center divider sash & frame border -->
+    <line x1="22" y1="70" x2="78" y2="70" stroke="${theme.courtFrame}" stroke-width="1.1" stroke-opacity="0.75"/>
+    <rect x="21.5" y="17.5" width="57" height="105" rx="3.5" fill="none" stroke="${theme.courtFrame}" stroke-width="1.3"/>
+  `;
 }
 
 function renderCenterArt(rank, suit, color, style, theme) {
   const path = SUIT_PATHS[suit] || SUIT_PATHS["♠"];
 
+  if (rank === "J" || rank === "Q" || rank === "K") {
+    return renderCourtCardArt(rank, suit, color, style, theme);
+  }
+
   if (style === "modern") {
-    // Jumbo high-readability tournament center emblem
     return `
       <g transform="translate(56, 82) scale(2.55)">
         <path d="${path}" fill="${color}"/>
@@ -108,32 +305,23 @@ function renderCenterArt(rank, suit, color, style, theme) {
   }
 
   if (rank === "A") {
-    const scale = suit === "♠" ? 2.15 : 1.9;
+    if (suit === "♠") {
+      // Classic ornate French Ace of Spades filigree medallion
+      return `
+        <g transform="translate(50, 70)">
+          <circle cx="0" cy="0" r="28" fill="none" stroke="${theme.gold}" stroke-opacity="0.55" stroke-width="1.1" stroke-dasharray="3 2.2"/>
+          <circle cx="0" cy="0" r="22.5" fill="none" stroke="${color}" stroke-opacity="0.22" stroke-width="0.9"/>
+          <path d="M-12,-24 L-7,-30 L0,-26 L7,-30 L12,-24" fill="none" stroke="${theme.gold}" stroke-width="1.2" stroke-linecap="round"/>
+          <path d="M-12,24 L-7,30 L0,26 L7,30 L12,24" fill="none" stroke="${theme.gold}" stroke-width="1.2" stroke-linecap="round"/>
+          <path d="${path}" fill="${color}" transform="scale(2.15)"/>
+          <path d="M0,-6 L3,1 L0,6 L-3,1 Z" fill="${theme.gold}" fill-opacity="0.75"/>
+        </g>
+      `;
+    }
     return `
       <g transform="translate(50, 70)">
-        ${suit === "♠" ? `<circle cx="0" cy="0" r="24" fill="none" stroke="${color}" stroke-opacity="0.18" stroke-width="1.2" stroke-dasharray="3 2"/>` : ""}
-        <path d="${path}" fill="${color}" transform="scale(${scale})"/>
+        <path d="${path}" fill="${color}" transform="scale(1.95)"/>
       </g>
-    `;
-  }
-
-  if (rank === "J" || rank === "Q" || rank === "K") {
-    const crown =
-      rank === "K"
-        ? `<path d="M37,48 L41,37 L46,44 L50,35 L54,44 L59,37 L63,48 Z" fill="${theme.crownColor}" stroke="${color}" stroke-width="1"/>`
-        : rank === "Q"
-        ? `<path d="M38,48 L41,39 L46,45 L50,37 L54,45 L59,39 L62,48 Z" fill="${theme.crownColor}" stroke="${color}" stroke-width="1"/>
-           <circle cx="50" cy="35" r="1.8" fill="${theme.crownColor}"/>`
-        : `<path d="M40,48 L44,39 L50,44 L56,39 L60,48 Z" fill="${theme.crownColor}" stroke="${color}" stroke-width="1"/>`;
-
-    return `
-      <rect x="24" y="25" width="52" height="90" rx="4" fill="${color}" fill-opacity="0.06" stroke="#d4af57" stroke-width="1.2"/>
-      <rect x="27" y="28" width="46" height="84" rx="2.5" fill="none" stroke="${color}" stroke-opacity="0.22" stroke-width="0.8"/>
-      ${crown}
-      <g transform="translate(50, 72) scale(1.35)">
-        <path d="${path}" fill="${color}"/>
-      </g>
-      <text x="50" y="104" text-anchor="middle" font-family="Georgia, serif" font-size="16" font-weight="700" fill="${color}" opacity="0.85">${rank}</text>
     `;
   }
 
@@ -184,7 +372,7 @@ export function renderCardSVG(
     `;
   }
 
-  const rankFontSize = displayRank === "10" ? 14 : 16;
+  const rankFontSize = displayRank === "10" ? 13 : 15;
   return `
     <div class="playing-card ${extraClass}" data-card="${cardStr}" aria-label="${displayRank}${suit}">
       <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img">
@@ -197,16 +385,16 @@ export function renderCardSVG(
         <rect x="1" y="1" width="98" height="138" rx="9" fill="url(#${gradId})" stroke="${theme.stroke}" stroke-width="1.5"/>
         ${theme.innerBorder}
         <!-- Top-left index -->
-        <text x="14" y="22" text-anchor="middle" font-family="${theme.font}"
-              font-size="${rankFontSize}" font-weight="800" fill="${color}" letter-spacing="-0.5">${displayRank}</text>
-        <g transform="translate(14, 33) scale(0.55)">
+        <text x="11.5" y="21" text-anchor="middle" font-family="${theme.font}"
+              font-size="${rankFontSize}" font-weight="800" fill="${color}" letter-spacing="-0.6">${displayRank}</text>
+        <g transform="translate(11.5, 31) scale(0.52)">
           <path d="${suitPath}" fill="${color}"/>
         </g>
         <!-- Bottom-right index -->
         <g transform="rotate(180, 50, 70)">
-          <text x="14" y="22" text-anchor="middle" font-family="${theme.font}"
-                font-size="${rankFontSize}" font-weight="800" fill="${color}" letter-spacing="-0.5">${displayRank}</text>
-          <g transform="translate(14, 33) scale(0.55)">
+          <text x="11.5" y="21" text-anchor="middle" font-family="${theme.font}"
+                font-size="${rankFontSize}" font-weight="800" fill="${color}" letter-spacing="-0.6">${displayRank}</text>
+          <g transform="translate(11.5, 31) scale(0.52)">
             <path d="${suitPath}" fill="${color}"/>
           </g>
         </g>
