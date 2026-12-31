@@ -1177,6 +1177,7 @@ html, body {
 }
 
 .form-field input[type="text"],
+.form-field input[type="password"],
 .form-field input[type="number"] {
   background: var(--bg-deep);
   border: 1px solid var(--border-subtle);
