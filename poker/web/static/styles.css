@@ -475,13 +475,13 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 92px;
+  min-height: 119px;
 }
 
 .board-slot {
-  width: 64px;
-  height: 90px;
-  border-radius: 7px;
+  width: 83px;
+  height: 117px;
+  border-radius: 8px;
   border: 1.5px dashed rgba(255, 255, 255, 0.14);
   background: rgba(0, 0, 0, 0.12);
 }
@@ -498,11 +498,11 @@ html, body {
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
 }
 
-/* Playing Cards */
+/* Playing Cards (+30% scale) */
 .playing-card {
-  width: 64px;
-  height: 90px;
-  border-radius: 7px;
+  width: 83px;
+  height: 117px;
+  border-radius: 8px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
   flex-shrink: 0;
 }
@@ -529,17 +529,17 @@ html, body {
 }
 
 .seat-cards .playing-card {
-  width: 48px;
-  height: 67px;
+  width: 62px;
+  height: 87px;
 }
 
 .seat-hero .seat-cards .playing-card {
-  width: 58px;
-  height: 81px;
+  width: 75px;
+  height: 105px;
 }
 
 .seat-cards .playing-card + .playing-card {
-  margin-left: -12px;
+  margin-left: -15px;
 }
 
 @keyframes cardDeal {
@@ -581,12 +581,12 @@ html, body {
   padding: 5px 8px;
 }
 .seats-layer.table-dense .seat-cards .playing-card {
-  width: 42px;
-  height: 59px;
+  width: 54px;
+  height: 76px;
 }
 .seats-layer.table-dense .seat-hero .seat-cards .playing-card {
-  width: 52px;
-  height: 73px;
+  width: 68px;
+  height: 95px;
 }
 .seats-layer.table-dense .seat-timer-track {
   width: 118px;
@@ -1061,6 +1061,12 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.admin-reveal-toggle {
+  margin-top: 8px;
+  color: #e9d5ff;
+  font-weight: 600;
 }
 
 .deck-select {

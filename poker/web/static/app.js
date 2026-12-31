@@ -64,6 +64,8 @@ const els = {
   streetBadge: document.getElementById("street-badge"),
   tableStyleSelect: document.getElementById("table-style-select"),
   tableFourColor: document.getElementById("table-four-color"),
+  tableRevealWrap: document.getElementById("table-reveal-wrap"),
+  tableRevealCards: document.getElementById("table-reveal-cards"),
   potsBar: document.getElementById("pots-bar"),
   boardCards: document.getElementById("board-cards"),
   statusBanner: document.getElementById("status-banner"),
@@ -1177,6 +1179,11 @@ function renderActiveTable() {
   els.feltBlinds.textContent = `NO LIMIT  •  BLINDS ${table.blinds}  •  ${table.max_seats || 6}-MAX`;
   els.tableStyleSelect.value = table.card_style || "classic";
   els.tableFourColor.checked = Boolean(table.four_color);
+  const isAdmin = Boolean(state.user?.is_admin);
+  els.tableRevealWrap.classList.toggle("hidden", !isAdmin);
+  if (isAdmin) {
+    els.tableRevealCards.checked = Boolean(table.reveal_cards);
+  }
   renderSeats(table);
   renderBoardAndPots(table);
   renderHistoryAndSeatPanel(table);
@@ -1629,6 +1636,15 @@ els.tableFourColor.addEventListener("change", () => {
     type: "UPDATE_TABLE_STYLE",
     table_id: state.selectedTab,
     four_color: els.tableFourColor.checked,
+  });
+});
+
+els.tableRevealCards.addEventListener("change", () => {
+  if (!state.tableStates[state.selectedTab] || !state.user?.is_admin) return;
+  sendMsg({
+    type: "UPDATE_TABLE_STYLE",
+    table_id: state.selectedTab,
+    reveal_cards: els.tableRevealCards.checked,
   });
 });
 

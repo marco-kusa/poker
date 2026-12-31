@@ -365,13 +365,14 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 initial_ids = [t["id"] for t in sync["room"]["tables"]]
                 self.assertEqual(len(initial_ids), 3)
 
-                # Update card style on "main" only -> does not affect "turbo"
+                # Update card style and admin reveal_cards on "main"
                 ws.send_json(
                     {
                         "type": "UPDATE_TABLE_STYLE",
                         "table_id": "main",
                         "card_style": "vintage",
                         "four_color": True,
+                        "reveal_cards": True,
                     }
                 )
                 for _ in range(80):
@@ -383,6 +384,10 @@ class TestMultiUserWebRoom(unittest.TestCase):
                     ):
                         self.assertEqual(msg["state"]["card_style"], "vintage")
                         self.assertTrue(msg["state"]["four_color"])
+                        self.assertTrue(msg["state"]["reveal_cards"])
+                        if msg["state"]["hand"]:
+                            for p in msg["state"]["hand"]["players"]:
+                                self.assertEqual(len(p["cards"]), 2)
                         break
 
                 # Delete ALL 3 tables down to 0 active tables

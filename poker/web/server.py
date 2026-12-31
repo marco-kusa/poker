@@ -570,6 +570,7 @@ def create_app(
                             table_id=table_id,
                             card_style=msg.get("card_style"),
                             four_color=msg.get("four_color"),
+                            reveal_cards=msg.get("reveal_cards"),
                         )
                         # Push updated preference to all of THIS user's connected sockets
                         for uws, uname in list(hub.connections.items()):

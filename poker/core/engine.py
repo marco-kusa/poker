@@ -859,11 +859,11 @@ class Hand(object):
 
         return events
 
-    def to_dict(self, viewer=None):
+    def to_dict(self, viewer=None, reveal_all=False):
         """
         Return a JSON-serializable snapshot of the hand.
         Masks opponents' hole cards unless `viewer` matches the player,
-        `show_cards` is enabled, or the hand ended at showdown.
+        `show_cards` / `reveal_all` is enabled, or the hand ended at showdown.
         """
         is_showdown = self.phase == "HAND_OVER" and not self.over
         current = self.current_actor
@@ -872,7 +872,8 @@ class Hand(object):
         players_data = []
         for p in all_players:
             reveal = (
-                self.show_cards
+                reveal_all
+                or self.show_cards
                 or (viewer is not None and p.name == viewer)
                 or (is_showdown and p.curbet != "Fold")
             )
@@ -1029,7 +1030,7 @@ class Table(object):
         self.event_bus.emit(evt)
         return [evt]
 
-    def get_state(self, viewer=None):
+    def get_state(self, viewer=None, reveal_all=False):
         return {
             "status": self.status,
             "session_over_reason": self.session_over_reason,
@@ -1038,11 +1039,13 @@ class Table(object):
             "small_blind": self.small_blind,
             "session_results": list(self.session_results),
             "seats": [
-                p.to_dict(reveal_cards=(viewer == p.name or self.show_cards))
+                p.to_dict(
+                    reveal_cards=(reveal_all or viewer == p.name or self.show_cards)
+                )
                 for p in self.seats
             ],
             "hand": (
-                self.current_hand.to_dict(viewer=viewer)
+                self.current_hand.to_dict(viewer=viewer, reveal_all=reveal_all)
                 if self.current_hand is not None
                 else None
             ),

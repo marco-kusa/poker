@@ -545,8 +545,8 @@ class LiveTable:
             raise InvalidActionError("Table is currently paused")
         return await self.controller.submit_action(username, action, amount=amount)
 
-    def get_state(self, viewer: str) -> dict:
-        state = self.controller.get_state(viewer=viewer)
+    def get_state(self, viewer: str, reveal_all: bool = False) -> dict:
+        state = self.controller.get_state(viewer=viewer, reveal_all=reveal_all)
         seat_info = self.human_seats.get(viewer)
         state["table_id"] = self.id
         state["table_name"] = self.name
@@ -1353,6 +1353,8 @@ class PokerRoom:
         return seats
 
     def get_user_table_pref(self, username: str, table_id: str) -> dict:
+        acct = self.auth.users.get(username)
+        is_admin = bool(acct and acct.is_admin)
         prefs = self.user_table_prefs.get(username, {}).get(table_id, {})
         style = prefs.get("card_style", "classic")
         if style not in VALID_CARD_STYLES:
@@ -1360,6 +1362,7 @@ class PokerRoom:
         return {
             "card_style": style,
             "four_color": bool(prefs.get("four_color", False)),
+            "reveal_cards": bool(prefs.get("reveal_cards", False)) if is_admin else False,
         }
 
     def set_user_table_pref(
@@ -1368,8 +1371,11 @@ class PokerRoom:
         table_id: str,
         card_style: Optional[str] = None,
         four_color: Optional[bool] = None,
+        reveal_cards: Optional[bool] = None,
     ) -> dict:
         self.get_table(table_id)
+        acct = self.auth.users.get(username)
+        is_admin = bool(acct and acct.is_admin)
         current = self.get_user_table_pref(username, table_id)
         if card_style is not None:
             if card_style not in VALID_CARD_STYLES:
@@ -1377,6 +1383,10 @@ class PokerRoom:
             current["card_style"] = card_style
         if four_color is not None:
             current["four_color"] = bool(four_color)
+        if reveal_cards is not None:
+            if not is_admin:
+                raise InvalidActionError("Only admins can reveal all cards")
+            current["reveal_cards"] = bool(reveal_cards)
         self.user_table_prefs.setdefault(username, {})[table_id] = current
         self._log(
             "USER_TABLE_PREF_UPDATED",
@@ -1384,16 +1394,18 @@ class PokerRoom:
             table_id=table_id,
             card_style=current["card_style"],
             four_color=current["four_color"],
+            reveal_cards=current["reveal_cards"],
         )
         self.save_state()
         return current
 
     def get_table_state_for_user(self, table_id: str, viewer: str) -> dict:
         lt = self.get_table(table_id)
-        state = lt.get_state(viewer=viewer)
         pref = self.get_user_table_pref(viewer, table_id)
+        state = lt.get_state(viewer=viewer, reveal_all=pref["reveal_cards"])
         state["card_style"] = pref["card_style"]
         state["four_color"] = pref["four_color"]
+        state["reveal_cards"] = pref["reveal_cards"]
         return state
 
     def get_room_summary(self, viewer: str) -> dict:

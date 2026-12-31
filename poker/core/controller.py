@@ -121,8 +121,8 @@ class AsyncTableController(object):
         self._ensure_bot_driver()
         return events
 
-    def get_state(self, viewer=None):
-        state = self.table.get_state(viewer=viewer)
+    def get_state(self, viewer=None, reveal_all=False):
+        state = self.table.get_state(viewer=viewer, reveal_all=reveal_all)
         hand = self.table.current_hand
         if (
             self.turn_timeout is not None
