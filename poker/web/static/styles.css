@@ -645,7 +645,7 @@ html, body {
 .pot-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 4px 12px;
   border-radius: 999px;
   background: rgba(8, 18, 13, 0.72);
@@ -656,9 +656,18 @@ html, body {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
-.pot-pill img {
-  width: 16px;
-  height: 16px;
+.pot-chips-wrap {
+  display: inline-flex;
+  align-items: flex-end;
+  line-height: 0;
+  margin-top: -4px;
+  margin-bottom: -2px;
+}
+
+.chip-stack-svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
 }
 
 .board-cards {
@@ -898,10 +907,28 @@ html, body {
   filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.6));
 }
 
+/* Casino chip stack resting next to each player on the table */
+.seat-chip-stack {
+  position: absolute;
+  bottom: 4px;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: auto;
+  z-index: 6;
+}
+
+.seat.stack-right .seat-chip-stack {
+  left: calc(100% + 8px);
+}
+
+.seat.stack-left .seat-chip-stack {
+  right: calc(100% + 8px);
+}
+
 .seat-bet-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   padding: 2px 9px;
   border-radius: 999px;
   background: rgba(11, 16, 23, 0.86);
@@ -911,9 +938,10 @@ html, body {
   font-weight: 700;
 }
 
-.seat-bet-chip img {
-  width: 14px;
-  height: 14px;
+.seat-bet-chips {
+  display: inline-flex;
+  align-items: flex-end;
+  line-height: 0;
 }
 
 /* Per-player depleting turn time bar */

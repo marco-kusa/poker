@@ -1,4 +1,5 @@
 import { renderCardBack, renderCardSVG } from "/static/cards.js";
+import { formatChipBreakdownTooltip, renderChipStackSVG } from "/static/chips.js";
 
 const ACTION_KEYS = {
   Fold: "1",
@@ -508,7 +509,10 @@ function createSeatNode(name) {
   const badgeEl = document.createElement("div");
   badgeEl.className = "seat-badge hidden";
 
-  boxEl.append(dealerEl, headerEl, posEl, stackEl, badgeEl);
+  const stackChipsEl = document.createElement("div");
+  stackChipsEl.className = "seat-chip-stack hidden";
+
+  boxEl.append(dealerEl, headerEl, posEl, stackEl, badgeEl, stackChipsEl);
 
   const timerTrackEl = document.createElement("div");
   timerTrackEl.className = "seat-timer-track hidden";
@@ -518,11 +522,10 @@ function createSeatNode(name) {
 
   const betEl = document.createElement("div");
   betEl.className = "seat-bet-chip hidden";
-  const betIcon = document.createElement("img");
-  betIcon.src = "/static/assets/chip.svg";
-  betIcon.alt = "";
+  const betChipsEl = document.createElement("span");
+  betChipsEl.className = "seat-bet-chips";
   const betAmtEl = document.createElement("span");
-  betEl.append(betIcon, betAmtEl);
+  betEl.append(betChipsEl, betAmtEl);
 
   root.append(cardsEl, boxEl, timerTrackEl, betEl);
   els.seatsLayer.appendChild(root);
@@ -537,9 +540,13 @@ function createSeatNode(name) {
     posEl,
     stackEl,
     badgeEl,
+    stackChipsEl,
+    stackChipsKey: "",
     timerTrackEl,
     timerFillEl,
     betEl,
+    betChipsEl,
+    betChipsKey: "",
     betAmtEl,
   };
 }
@@ -574,10 +581,12 @@ function renderSeats(table) {
     const isWinner = Boolean(hand && hand.phase === "HAND_OVER" && p.hand_winnings > 0);
     const isFolded = Boolean(p.folded);
 
+    const stackSideClass = leftPct > 60 ? "stack-left" : "stack-right";
     node.root.style.left = `${leftPct}%`;
     node.root.style.top = `${topPct}%`;
     node.root.className = [
       "seat",
+      stackSideClass,
       isHero ? "seat-hero" : "",
       isActive ? "is-active" : "",
       isWinner ? "is-winner" : "",
@@ -653,7 +662,26 @@ function renderSeats(table) {
       node.badgeEl.className = "seat-badge hidden";
     }
 
+    const stackChipsKey = String(p.stack || 0);
+    if (node.stackChipsKey !== stackChipsKey) {
+      node.stackChipsKey = stackChipsKey;
+      if (p.stack > 0) {
+        node.stackChipsEl.innerHTML = renderChipStackSVG(p.stack, { variant: "stack" });
+        node.stackChipsEl.title = formatChipBreakdownTooltip(p.stack);
+        node.stackChipsEl.classList.remove("hidden");
+      } else {
+        node.stackChipsEl.innerHTML = "";
+        node.stackChipsEl.classList.add("hidden");
+      }
+    }
+
     if (inHand && p.curbet > 0 && !isFolded) {
+      const betKey = String(p.curbet);
+      if (node.betChipsKey !== betKey) {
+        node.betChipsKey = betKey;
+        node.betChipsEl.innerHTML = renderChipStackSVG(p.curbet, { variant: "bet" });
+        node.betEl.title = formatChipBreakdownTooltip(p.curbet);
+      }
       node.betAmtEl.textContent = `$${p.curbet}`;
       node.betEl.classList.remove("hidden");
     } else {
@@ -686,13 +714,15 @@ function renderBoardAndPots(table) {
   const potsKey = pots.map((p) => p.value).join(",");
   if (potsKey !== state.lastPotsKey) {
     els.potsBar.innerHTML = pots
-      .map(
-        (pot, idx) => `
-        <div class="pot-pill">
-          <img src="/static/assets/chip.svg" alt="" />
-          <span>${idx === 0 ? "POT" : `SIDE ${idx}`}: $${pot.value}</span>
-        </div>`
-      )
+      .map((pot, idx) => {
+        const chipsSvg = pot.value > 0 ? renderChipStackSVG(pot.value, { variant: "pot" }) : "";
+        const tip = formatChipBreakdownTooltip(pot.value);
+        return `
+          <div class="pot-pill" title="${tip}">
+            ${chipsSvg ? `<span class="pot-chips-wrap">${chipsSvg}</span>` : ""}
+            <span>${idx === 0 ? "POT" : `SIDE ${idx}`}: $${pot.value.toLocaleString()}</span>
+          </div>`;
+      })
       .join("");
     state.lastPotsKey = potsKey;
   }
