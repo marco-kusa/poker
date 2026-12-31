@@ -726,62 +726,63 @@ class Hand(object):
             )
 
 
-seats = [Player(*args, **kwargs) for args, kwargs in PLAYERS()]
-dealer_idx = 0  # Starts on seat 0, then moves clockwise every hand (or use random.randrange(len(seats)) for a random Hand 1 button)
-session_results = []
-hand_num = 0
+if __name__ == "__main__":
+    seats = [Player(*args, **kwargs) for args, kwargs in PLAYERS()]
+    dealer_idx = 0  # Starts on seat 0, then moves clockwise every hand (or use random.randrange(len(seats)) for a random Hand 1 button)
+    session_results = []
+    hand_num = 0
 
-while True:
-    hand_num += 1
-    hand = Hand(
-        debug=False,
-        ui=cli_ui,
-        players=seats,
-        dealer_idx=dealer_idx,
-        session_results=session_results,
-    )
-    try:
-        hand.Run()
-    except Exception:
-        print(
-            f"\n{RED}{BOLD}=== CRASH STATE (Hand {hand.id}, street={hand.street}) ==={RESET}"
+    while True:
+        hand_num += 1
+        hand = Hand(
+            debug=False,
+            ui=cli_ui,
+            players=seats,
+            dealer_idx=dealer_idx,
+            session_results=session_results,
         )
-        print(f"  Board: {FormatCards(hand.comcards)}")
-        PrintRecentHistory(hand.history, limit=20)
-        PrintPotsDebug(hand)
-        raise
+        try:
+            hand.Run()
+        except Exception:
+            print(
+                f"\n{RED}{BOLD}=== CRASH STATE (Hand {hand.id}, street={hand.street}) ==={RESET}"
+            )
+            print(f"  Board: {FormatCards(hand.comcards)}")
+            PrintRecentHistory(hand.history, limit=20)
+            PrintPotsDebug(hand)
+            raise
 
-    me = next((p for p in seats if not p.is_bot), None)
-    if me is not None:
-        session_results.append(
-            {
-                "hand": hand_num,
-                "won": me.hand_winnings,
-                "net": me.stack.value - me.starting_stack,
-                "stack": me.stack.value,
-            }
+        me = next((p for p in seats if not p.is_bot), None)
+        if me is not None:
+            session_results.append(
+                {
+                    "hand": hand_num,
+                    "won": me.hand_winnings,
+                    "net": me.stack.value - me.starting_stack,
+                    "stack": me.stack.value,
+                }
+            )
+        cli_ui.render_session(session_results)
+
+        # Pick the next surviving dealer clockwise BEFORE removing busted players
+        next_dealer = next(
+            (
+                seats[(dealer_idx + offset) % len(seats)]
+                for offset in range(1, len(seats) + 1)
+                if seats[(dealer_idx + offset) % len(seats)].stack.value > 0
+            ),
+            None,
         )
-    cli_ui.render_session(session_results)
 
-    # Pick the next surviving dealer clockwise BEFORE removing busted players
-    next_dealer = next(
-        (
-            seats[(dealer_idx + offset) % len(seats)]
-            for offset in range(1, len(seats) + 1)
-            if seats[(dealer_idx + offset) % len(seats)].stack.value > 0
-        ),
-        None,
-    )
+        seats = [p for p in seats if p.stack.value > 0]
+        if me is None or me.stack.value <= 0:
+            print("\nYou busted out! Session over.")
+            break
+        if len(seats) < 2:
+            print("\nYou won the table! Session over.")
+            break
 
-    seats = [p for p in seats if p.stack.value > 0]
-    if me is None or me.stack.value <= 0:
-        print("\nYou busted out! Session over.")
-        break
-    if len(seats) < 2:
-        print("\nYou won the table! Session over.")
-        break
-
-    dealer_idx = seats.index(next_dealer)
-    choice = input("\nPress Enter for next hand (or 'q' to quit): ").strip().lower()
-    if choice == "q":
-        break
+        dealer_idx = seats.index(next_dealer)
+        choice = input("\nPress Enter for next hand (or 'q' to quit): ").strip().lower()
+        if choice == "q":
+            break
