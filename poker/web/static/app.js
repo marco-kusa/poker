@@ -510,6 +510,10 @@ function createSeatNode(name) {
   dealerEl.src = "/static/assets/dealer.svg";
   dealerEl.alt = "Dealer";
 
+  const thinkingDotEl = document.createElement("span");
+  thinkingDotEl.className = "seat-thinking-dot hidden";
+  thinkingDotEl.title = "Thinking";
+
   const headerEl = document.createElement("div");
   headerEl.className = "seat-header";
   const nameEl = document.createElement("span");
@@ -519,16 +523,18 @@ function createSeatNode(name) {
   botTagEl.textContent = "BOT";
   headerEl.append(nameEl, botTagEl);
 
+  const metaRowEl = document.createElement("div");
+  metaRowEl.className = "seat-meta-row";
   const posEl = document.createElement("span");
   posEl.className = "seat-pos-tag";
-
   const stackEl = document.createElement("div");
   stackEl.className = "seat-stack";
+  metaRowEl.append(posEl, stackEl);
 
   const badgeEl = document.createElement("div");
   badgeEl.className = "seat-badge hidden";
 
-  boxEl.append(dealerEl, headerEl, posEl, stackEl, badgeEl);
+  boxEl.append(dealerEl, thinkingDotEl, headerEl, metaRowEl, badgeEl);
 
   const timerTrackEl = document.createElement("div");
   timerTrackEl.className = "seat-timer-track hidden";
@@ -551,6 +557,7 @@ function createSeatNode(name) {
     cardsEl,
     cardsKey: "",
     dealerEl,
+    thinkingDotEl,
     nameEl,
     botTagEl,
     posEl,
@@ -671,22 +678,22 @@ function renderSeats(table) {
     node.stackEl.textContent = fmtMoney(p.stack);
     node.stackEl.className = `seat-stack${p.stack === 0 ? " zero" : ""}`;
     node.dealerEl.classList.toggle("hidden", !p.is_dealer);
+    node.thinkingDotEl.classList.toggle("hidden", !(isActive && p.is_bot));
 
     let badgeText = "";
     let badgeClass = "seat-badge";
     if (isWinner) {
       badgeText = `WON +$${p.hand_winnings}`;
       badgeClass += " won";
-    } else if (isActive) {
-      badgeText = p.is_bot ? "Thinking..." : "Your Turn";
-      if (p.is_bot) badgeClass += " thinking";
+    } else if (isActive && !p.is_bot) {
+      badgeText = "Your Turn";
     } else if (isFolded) {
       badgeText = "Folded";
       badgeClass += " folded";
     } else if (p.all_in) {
       badgeText = "ALL-IN";
       badgeClass += " allin";
-    } else if (p.last_action) {
+    } else if (p.last_action && !isActive) {
       badgeText = p.last_action;
     }
 

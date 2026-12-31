@@ -307,7 +307,7 @@ export function computeTableStackPositions(
 
   // Real CSS pixel footprints converted into 1100x620 SVG units
   const seatHalfW = 76 * pxToSvgX;
-  const seatHalfH = 98 * pxToSvgY;
+  const seatHalfH = 86 * pxToSvgY;
   const stackHalfW = 46 * pxToSvgX;
   const stackHalfH = 20 * pxToSvgY;
   const uniformClearance = 24 * Math.min(pxToSvgX, pxToSvgY);
