@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from holdem import (
+from poker import (
     AsyncTableController,
     EventBus,
     Hand,
@@ -12,9 +12,9 @@ from holdem import (
     Player,
     Table,
 )
-from modules.bot_funcs import PokerBot
-from modules.cli_driver import run_cli
-from modules.helper_funcs import ValueContainer
+from poker.core.bot import PokerBot
+from poker.cli.driver import run_cli
+from poker.core.utils import ValueContainer
 
 
 def make_players(count=4, stack=1000, bots=False, delay=None):
@@ -254,7 +254,7 @@ class TestTableAndAsyncController(unittest.TestCase):
     def test_cli_driver_smoke(self):
         # Play 1 hand in CLI where human folds and quits
         with patch(
-            "modules.cli_driver.PLAYERS",
+            "poker.cli.driver.PLAYERS",
             return_value=[
                 (["Player0", ValueContainer(1000)], {}),
                 (

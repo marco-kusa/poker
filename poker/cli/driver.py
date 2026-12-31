@@ -1,9 +1,9 @@
 import random
 import time
 
-from modules import cli_ui
-from modules.engine import InvalidActionError, Player, Table
-from modules.player_funcs import (
+from poker.cli import ui as cli_ui
+from poker.core.engine import InvalidActionError, Player, Table
+from poker.core.seats import (
     Action,
     BOLD,
     FormatCards,

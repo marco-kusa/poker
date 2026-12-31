@@ -1,6 +1,6 @@
 from pprint import pprint
-from modules.helper_funcs import StreetIdxToStreet, ValueContainer
-from modules.bot_funcs import PokerBot
+from poker.core.utils import StreetIdxToStreet, ValueContainer
+from poker.core.bot import PokerBot
 
 RESET = "\033[0m"
 BOLD = "\033[1m"

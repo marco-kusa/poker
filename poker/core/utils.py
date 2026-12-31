@@ -1,6 +1,6 @@
 import os, pickle, glob
 
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HANDS_DIR = os.path.join(ROOT_DIR, "hands")
 
 
@@ -51,7 +51,7 @@ def GetHandCards(hand):
 
 
 def GetCardsfromPrintCards(printcards):
-    from modules.hand_funcs import Card
+    from poker.core.cards import Card
 
     return [Card(card[0], card[1]) for card in printcards]
 

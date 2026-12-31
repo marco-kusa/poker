@@ -1,6 +1,6 @@
 import random
-from modules.hand_funcs import Deck, HandRank
-from modules.helper_funcs import GetTotalPotsValue
+from poker.core.cards import Deck, HandRank
+from poker.core.utils import GetTotalPotsValue
 
 # Base rank values used by the Chen pre-flop formula
 CHEN_VALUES = {

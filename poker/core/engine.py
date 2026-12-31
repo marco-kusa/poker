@@ -2,9 +2,9 @@ from collections import defaultdict, deque
 import random
 from uuid import uuid1
 
-from modules.events import EventBus, make_event
-from modules.hand_funcs import Deck, HandRank, SortCardsByRank
-from modules.helper_funcs import (
+from poker.core.events import EventBus, make_event
+from poker.core.cards import Deck, HandRank, SortCardsByRank
+from poker.core.utils import (
     GetCardsfromPrintCards,
     GetHandCards,
     GetTotalPotsValue,
@@ -14,7 +14,7 @@ from modules.helper_funcs import (
     TakeValue,
     TakeValueFromPot,
 )
-from modules.player_funcs import (
+from poker.core.seats import (
     ActivePlayers,
     ActivePlayersWithHand,
     AllinPlayers,
@@ -226,7 +226,7 @@ class Player(object):
 
 class StakesDict(defaultdict):
     def __missing__(self, key):
-        from modules.helper_funcs import ValueContainer
+        from poker.core.utils import ValueContainer
 
         self[key] = value = ValueContainer(0)
         return value
@@ -286,7 +286,7 @@ class Pot(object):
         if self.players_stakes[player].value + value <= self.MAX:
             self.players_stakes[player].value += value
         else:
-            from modules.helper_funcs import ValueContainer
+            from poker.core.utils import ValueContainer
 
             bet = ValueContainer(value)
             player_max = self.MAX - self.players_stakes[player].value

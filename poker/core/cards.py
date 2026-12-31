@@ -1,7 +1,7 @@
 import random
 from collections import deque
 from collections import Counter
-from modules.helper_funcs import *
+from poker.core.utils import *
 
 
 def STREETS():
