@@ -13,7 +13,7 @@ from poker.web.auth import AuthManager, UserAccount
 from poker.web.persistence import StateStore
 
 
-VALID_CARD_STYLES = ("classic", "vintage", "modern", "noir")
+VALID_CARD_STYLES = ("classic", "parisian", "vintage", "modern", "noir")
 
 DEFAULT_TABLES = [
     {
