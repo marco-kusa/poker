@@ -25,6 +25,9 @@ const state = {
   // Active turn timer state synced from server
   activeTimer: null, // { player, durationMs, deadlineMs, token }
   timerRafId: null,
+  // Bet input tracking for default Enter action (Call/Check vs Bet/Raise)
+  turnDefaultAmount: 0,
+  betAmountModified: false,
 };
 
 // DOM elements
@@ -481,27 +484,80 @@ function renderHistoryAndSession(table) {
     : `<span class="muted" style="font-size:12px;">Completed hands appear here.</span>`;
 }
 
+function getDefaultAction(turn) {
+  if (!turn) return null;
+  const val = Number(els.betInput.value);
+  const increased =
+    state.betAmountModified && Number.isFinite(val) && val > state.turnDefaultAmount;
+
+  if (increased) {
+    if (val >= turn.max_bet_add && turn.options.includes("AllIn")) {
+      return "AllIn";
+    }
+    if (turn.options.includes("Raise")) return "Raise";
+    if (turn.options.includes("Bet")) return "Bet";
+    if (turn.options.includes("AllIn")) return "AllIn";
+  }
+
+  if (turn.options.includes("Call")) return "Call";
+  if (turn.options.includes("Check")) return "Check";
+  if (turn.options.includes("Raise")) return "Raise";
+  if (turn.options.includes("Bet")) return "Bet";
+  return turn.options[0] || null;
+}
+
+function updateDefaultActionHighlight() {
+  const turn = state.table?.hand?.turn;
+  if (!turn || turn.player !== state.viewer) return;
+  const defaultAct = getDefaultAction(turn);
+  els.actionButtons.querySelectorAll("button[data-action]").forEach((btn) => {
+    btn.classList.toggle("btn-default-action", btn.dataset.action === defaultAct);
+  });
+}
+
+function submitPlayerAction(action, turn) {
+  if (!turn) return;
+  let amount = null;
+  if (action === "Bet" || action === "Raise") {
+    const minLegal = action === "Bet" ? turn.min_bet : turn.min_raise_add;
+    const raw = Number(els.betInput.value);
+    // If the user clicked Bet/Raise directly without typing above the default, use the legal minimum
+    amount =
+      !state.betAmountModified && raw < minLegal
+        ? minLegal
+        : Math.trunc(raw);
+  }
+  sendMsg({ type: "ACTION", action, amount });
+}
+
 function syncBetControls(turn) {
   const hasBetOrRaise = turn.options.includes("Bet") || turn.options.includes("Raise");
   if (!hasBetOrRaise) {
     els.betControls.classList.add("hidden");
+    state.turnDefaultAmount = turn.to_call || 0;
+    state.betAmountModified = false;
     return;
   }
 
-  const isBet = turn.options.includes("Bet");
-  const minVal = isBet ? turn.min_bet : turn.min_raise_add;
+  const defaultVal = turn.to_call > 0 ? turn.to_call : 0;
   const maxVal = turn.max_bet_add;
 
-  els.betControls.classList.remove("hidden");
-  els.betSlider.min = String(minVal);
-  els.betSlider.max = String(maxVal);
-  els.betInput.min = String(minVal);
-  els.betInput.max = String(maxVal);
+  state.turnDefaultAmount = defaultVal;
+  state.betAmountModified = false;
 
-  const cur = Number(els.betInput.value);
-  const clamped = Number.isFinite(cur) ? Math.max(minVal, Math.min(maxVal, cur)) : minVal;
-  els.betSlider.value = String(clamped);
-  els.betInput.value = String(clamped);
+  els.betControls.classList.remove("hidden");
+  els.betSlider.min = String(defaultVal);
+  els.betSlider.max = String(maxVal);
+  els.betInput.min = String(defaultVal);
+  els.betInput.max = String(maxVal);
+  els.betSlider.value = String(defaultVal);
+  els.betInput.value = String(defaultVal);
+
+  // Focus and select the bet input so the player can immediately type a number or press Enter
+  requestAnimationFrame(() => {
+    els.betInput.focus();
+    els.betInput.select();
+  });
 }
 
 function renderActionDock(table) {
@@ -597,11 +653,10 @@ function renderActionDock(table) {
 
   els.actionButtons.querySelectorAll("button[data-action]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const action = btn.dataset.action;
-      const amount = action === "Bet" || action === "Raise" ? Number(els.betInput.value) : null;
-      sendMsg({ type: "ACTION", action, amount });
+      submitPlayerAction(btn.dataset.action, turn);
     });
   });
+  updateDefaultActionHighlight();
 }
 
 function syncTurnTimer(table) {
@@ -682,10 +737,31 @@ els.btnNewSession.addEventListener("click", () => {
 
 els.betSlider.addEventListener("input", () => {
   els.betInput.value = els.betSlider.value;
+  state.betAmountModified = Number(els.betSlider.value) > state.turnDefaultAmount;
+  updateDefaultActionHighlight();
 });
 
 els.betInput.addEventListener("input", () => {
-  els.betSlider.value = els.betInput.value;
+  const val = Number(els.betInput.value);
+  if (Number.isFinite(val)) {
+    els.betSlider.value = String(val);
+  }
+  state.betAmountModified = Number.isFinite(val) && val > state.turnDefaultAmount;
+  updateDefaultActionHighlight();
+});
+
+els.betInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const turn = state.table?.hand?.turn;
+    if (!turn || turn.player !== state.viewer) return;
+    const defaultAct = getDefaultAction(turn);
+    if (defaultAct) {
+      submitPlayerAction(defaultAct, turn);
+    }
+  } else if (e.key === "Escape") {
+    els.betInput.blur();
+  }
 });
 
 document.querySelectorAll(".btn-preset").forEach((btn) => {
@@ -705,10 +781,13 @@ document.querySelectorAll(".btn-preset").forEach((btn) => {
     const clamped = Math.max(minVal, Math.min(maxVal, target));
     els.betSlider.value = String(clamped);
     els.betInput.value = String(clamped);
+    state.betAmountModified = clamped > state.turnDefaultAmount;
+    updateDefaultActionHighlight();
+    els.betInput.focus();
   });
 });
 
-// Keyboard shortcuts matching CLI (1-6) + Enter for Next Hand
+// Keyboard shortcuts matching CLI (1-6) + Enter for default action / Next Hand
 document.addEventListener("keydown", (e) => {
   if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
     return;
@@ -716,9 +795,19 @@ document.addEventListener("keydown", (e) => {
   const table = state.table;
   if (!table) return;
 
-  if (e.key === "Enter" && (!table.hand || table.hand.phase === "HAND_OVER")) {
-    if (table.status !== "session_over") {
-      sendMsg({ type: "START_HAND" });
+  if (e.key === "Enter") {
+    if (!table.hand || table.hand.phase === "HAND_OVER") {
+      if (table.status !== "session_over") {
+        sendMsg({ type: "START_HAND" });
+      }
+      return;
+    }
+    const turn = table.hand?.turn;
+    if (turn && turn.player === state.viewer) {
+      const defaultAct = getDefaultAction(turn);
+      if (defaultAct) {
+        submitPlayerAction(defaultAct, turn);
+      }
     }
     return;
   }
@@ -728,9 +817,7 @@ document.addEventListener("keydown", (e) => {
 
   const matched = Object.entries(ACTION_KEYS).find(([, key]) => key === e.key);
   if (matched && turn.options.includes(matched[0])) {
-    const action = matched[0];
-    const amount = action === "Bet" || action === "Raise" ? Number(els.betInput.value) : null;
-    sendMsg({ type: "ACTION", action, amount });
+    submitPlayerAction(matched[0], turn);
   }
 });
 
