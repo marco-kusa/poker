@@ -339,10 +339,10 @@ export function computeTableStackPositions(
     const ty = Math.abs(ny) > 1e-4 ? seatVertH / Math.abs(ny) : 1e9;
     const tExit = Math.min(tx, ty);
 
-    // Uniform edge-to-edge clearance (20% tighter for top-half players)
+    // Uniform edge-to-edge clearance (15% tighter for top-half players)
     const stackExtent = Math.abs(nx) * stackHalfW + Math.abs(ny) * stackHalfH;
     const baseDist = tExit + uniformClearance + stackExtent;
-    const dist = sy < FELT_CY ? baseDist * 0.8 : baseDist;
+    const dist = sy < FELT_CY ? baseDist * 0.85 : baseDist;
 
     const cx = sx + nx * dist;
     const cy = sy + ny * dist;
