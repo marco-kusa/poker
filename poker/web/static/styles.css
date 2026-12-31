@@ -838,22 +838,6 @@ html, body {
   pointer-events: none;
 }
 
-.felt-blinds {
-  position: absolute;
-  left: 50%;
-  top: 68.5%;
-  transform: translate(-50%, -50%);
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 3.5px;
-  color: rgba(235, 208, 137, 0.56);
-  text-transform: uppercase;
-  pointer-events: none;
-  white-space: nowrap;
-  z-index: 3;
-}
-
 .seats-layer.table-dense .seat-box {
   min-width: 118px;
   padding: 5px 8px;
@@ -1710,9 +1694,23 @@ html, body {
 
 .hero-info {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   font-size: 13px;
+}
+
+.table-specs-pill {
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: var(--btn-ghost-bg);
+  border: 1px solid var(--btn-ghost-border);
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .hero-info .hand-rank-pill {

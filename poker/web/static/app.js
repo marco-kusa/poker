@@ -91,7 +91,6 @@ const els = {
   potsBar: document.getElementById("pots-bar"),
   boardCards: document.getElementById("board-cards"),
   statusBanner: document.getElementById("status-banner"),
-  feltBlinds: document.getElementById("felt-blinds"),
   stacksLayer: document.getElementById("stacks-layer"),
   seatsLayer: document.getElementById("seats-layer"),
   historyLog: document.getElementById("history-log"),
@@ -1120,11 +1119,12 @@ function renderActionDock(table) {
     maxBet: turn?.max_bet_add || 0,
   });
 
-  // Left hero info
+  // Left hero info + table specs (Texas Hold'em • No Limit • Blinds • Max Seats)
+  const specsHtml = `<span class="table-specs-pill">Texas Hold'em &bull; No Limit &bull; Blinds ${table.blinds} &bull; ${table.max_seats || 6}-Max</span>`;
   if (!table.human_seated && table.pending_sit_in === null) {
-    els.heroInfo.innerHTML = `<span class="muted">Spectating <strong>${table.table_name}</strong> (${table.blinds}) — autonomous bots are playing live.</span>`;
+    els.heroInfo.innerHTML = `${specsHtml}<span class="muted">Spectating <strong>${table.table_name}</strong></span>`;
   } else if (table.pending_sit_in !== null) {
-    els.heroInfo.innerHTML = `<span class="muted">Seated with <strong>${fmtMoney(table.pending_sit_in)}</strong> — you will be dealt into the next hand.</span>`;
+    els.heroInfo.innerHTML = `${specsHtml}<span class="muted">Seated with <strong>${fmtMoney(table.pending_sit_in)}</strong> — joining next hand.</span>`;
   } else {
     const hero = (hand?.players || []).find((p) => p.name === state.viewer);
     if (hero) {
@@ -1134,12 +1134,13 @@ function renderActionDock(table) {
           ? `<span>To Call: <strong style="color:var(--gold)">$${turn.to_call}</strong></span>`
           : "";
       els.heroInfo.innerHTML = `
+        ${specsHtml}
         ${rankPill}
         <span>Stack: <strong style="color:var(--green)">${fmtMoney(hero.stack)}</strong></span>
         ${toCallHtml}
       `;
     } else {
-      els.heroInfo.innerHTML = `<span class="muted">Seated at <strong>${table.table_name}</strong>.</span>`;
+      els.heroInfo.innerHTML = `${specsHtml}<span class="muted">Seated at <strong>${table.table_name}</strong>.</span>`;
     }
   }
 
@@ -1309,7 +1310,6 @@ function renderActiveTable() {
   if (!table) return;
   state.renderedTableId = state.selectedTab;
   applyTableThemes(table);
-  els.feltBlinds.textContent = `NO LIMIT  •  BLINDS ${table.blinds}  •  ${table.max_seats || 6}-MAX`;
   els.tableFourColor.checked = Boolean(table.four_color);
   const isAdmin = Boolean(state.user?.is_admin);
   els.tableRevealWrap.classList.toggle("hidden", !isAdmin);

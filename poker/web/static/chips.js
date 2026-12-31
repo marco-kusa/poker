@@ -262,8 +262,6 @@ const TABLE_W = 1100;
 const TABLE_H = 620;
 const FELT_CX = 550;
 const FELT_CY = 304;
-const CHIP_RING_FLAT_X = 165; // Horizontal half-span of stadium spine
-const CHIP_RING_CAP_R = 146;  // End-cap radius of inner chip ring
 const FELT_BOUND_FLAT_X = 240; // Felt stadium straight half-span (with inner margin)
 const FELT_BOUND_CAP_R = 166;  // Felt stadium end-cap radius (with inner margin)
 
@@ -288,52 +286,72 @@ function clampInsideFelt(x, y) {
 
 /**
  * Compute optimal, non-overlapping felt positions `[leftPct, topPct]` for any
- * number of seats using parametric stadium projection, seat card/box obstacle
- * avoidance, and pairwise stack repulsion (zero hardcoded per-seat-count tables).
+ * number of seats:
+ *  - Central top/bottom players: stacks sit directly in front of them on the felt.
+ *  - Side/corner players: stacks sit inward at a 45° angle from their seat box
+ *    toward the table, keeping clear of both player cards and community board cards.
+ *  - Clamped strictly inside the felt stadium with pairwise repulsion for dense tables.
  */
 export function computeTableStackPositions(seatCoordsPct) {
-  const seatHalfW = 88;
-  const seatHalfH = 152;
-  const stackHalfW = 46;
+  // Center community board + pot exclusion zone in 1100x620 SVG units
+  const boardL = 315;
+  const boardR = 785;
+  const boardT = 195;
+  const boardB = 385;
+  const stackHalfW = 48;
+  const stackH = 40;
+  // Seat box center sits ~35 SVG units below the seat's vertical midpoint (cards are above box)
+  const seatBoxOffsetY = 35;
 
   const raw = seatCoordsPct.map(([sxPct, syPct]) => {
     const sx = (sxPct / 100) * TABLE_W;
     const sy = (syPct / 100) * TABLE_H;
+    const boxY = sy + seatBoxOffsetY;
+    const dxCenter = FELT_CX - sx;
+    const dyCenter = FELT_CY - sy;
 
-    // 1. Project seat radially from the table's stadium spine onto the inner chip ring
-    const spineX = clamp(sx, FELT_CX - CHIP_RING_FLAT_X, FELT_CX + CHIP_RING_FLAT_X);
-    const vx = sx - spineX;
-    const vy = sy - FELT_CY;
-    const len = Math.hypot(vx, vy) || 1;
-    let px = spineX + (vx / len) * CHIP_RING_CAP_R;
-    let py = FELT_CY + (vy / len) * CHIP_RING_CAP_R;
+    let px;
+    let py;
 
-    // 2. Avoid overlapping the player's own hole cards, seat box, or bet pill
-    const stackTop = py - 42;
-    const stackBot = py + 4;
-    const overlapsX = Math.abs(px - sx) < seatHalfW + stackHalfW;
-    const overlapsY = stackBot > sy - seatHalfH && stackTop < sy + seatHalfH;
-
-    if (overlapsX && overlapsY) {
-      if (Math.abs(vy) > Math.abs(vx) * 1.4) {
-        // Top/bottom straight seats: slide cleanly to the side of the seat cards/box
-        const dirX = sx >= FELT_CX - 10 ? 1 : -1;
-        px = sx + dirX * (seatHalfW + stackHalfW - 8);
-        py = py > FELT_CY ? FELT_CY + 168 : FELT_CY - 152;
-      } else {
-        // Side seats: offset gently inward along the normal toward table center
-        const nx = FELT_CX - px;
-        const ny = FELT_CY - py;
-        const nlen = Math.hypot(nx, ny) || 1;
-        px += (nx / nlen) * 28;
-        py += (ny / nlen) * 5;
-      }
+    if (Math.abs(dxCenter) < 30) {
+      // Central players (top-center / bottom-center): directly in front on the felt
+      px = sx;
+      py = sy > FELT_CY ? 448 : 158;
+    } else if (Math.abs(dyCenter) < 70) {
+      // Mid-left / mid-right seats (4-max, 8-max): straight inward onto the felt
+      const dirX = dxCenter > 0 ? 1 : -1;
+      px = sx + dirX * 150;
+      py = sy + 12;
+    } else {
+      // Corner / off-center seats: step inward at 45 degrees from the player's seat box
+      const dirX = dxCenter > 0 ? 1 : -1;
+      const dirY = dyCenter > 0 ? 1 : -1;
+      const diagOffset = 118; // equal X & Y offset = exact 45° inward vector
+      px = sx + dirX * diagOffset;
+      py = boxY + dirY * diagOffset;
     }
 
-    return clampInsideFelt(px, py);
+    [px, py] = clampInsideFelt(px, py);
+
+    // Keep clear of the center board & pot exclusion zone
+    if (
+      px + stackHalfW > boardL &&
+      px - stackHalfW < boardR &&
+      py > boardT &&
+      py - stackH < boardB
+    ) {
+      if (Math.abs(dxCenter) >= 30) {
+        px = px < FELT_CX ? boardL - stackHalfW - 6 : boardR + stackHalfW + 6;
+      } else {
+        py = py > FELT_CY ? boardB + stackH + 6 : boardT - 6;
+      }
+      [px, py] = clampInsideFelt(px, py);
+    }
+
+    return [px, py];
   });
 
-  // 3. Pairwise repulsion so stacks never collide on dense (7-9 player) tables
+  // Pairwise repulsion so stacks never overlap on dense (7–9 player) tables
   const minDist = 92;
   for (let iter = 0; iter < 3; iter++) {
     for (let i = 0; i < raw.length; i++) {
