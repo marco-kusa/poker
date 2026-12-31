@@ -818,29 +818,53 @@ function renderBoardAndPots(table) {
   }
 }
 
+function getStreetClass(street) {
+  const s = String(street || "").toLowerCase();
+  if (s === "preflop") return "street-preflop";
+  if (s === "flop") return "street-flop";
+  if (s === "turn") return "street-turn";
+  if (s === "river") return "street-river";
+  return "";
+}
+
+function getActionClass(action) {
+  const a = String(action || "").toLowerCase();
+  if (a === "fold") return "act-fold";
+  if (a === "check") return "act-check";
+  if (a === "call") return "act-call";
+  if (a === "bet" || a === "raise" || a === "minraise") return "act-raise";
+  if (a === "allin" || a === "all-in") return "act-allin";
+  if (a === "post") return "act-post";
+  return "";
+}
+
 function renderHistoryEntriesHtml(entries) {
   return (entries || [])
     .map((entry) => {
       if (!entry || entry[0] === "Hand Id:") return "";
       if (entry[0] === "New Street:") {
-        return `<div class="history-item street-sep">${entry[1]}</div>`;
+        const sCls = getStreetClass(entry[1]);
+        return `<div class="history-item street-sep ${sCls}">${entry[1]}</div>`;
       }
       if (entry.length === 4) {
         const [, name, action] = entry;
+        const aCls = getActionClass(action);
         return `
           <div class="history-item">
             <span class="h-player ${name === state.viewer ? "you" : ""}" title="${name}">${name}</span>
-            <span class="h-action">${action}</span>
+            <span class="h-action ${aCls}">${action}</span>
             <span class="h-amt"></span>
           </div>`;
       }
       if (entry.length >= 5) {
         const [, name, action, amt] = entry;
+        const aCls = getActionClass(action);
+        const amtHtml = amt ? `<span class="h-amt-box">$${amt}</span>` : "";
         return `
           <div class="history-item">
             <span class="h-player ${name === state.viewer ? "you" : ""}" title="${name}">${name}</span>
-            <span class="h-action">${action}</span>
-            <span class="h-amt">${amt ? `$${amt}` : ""}</span>
+            <span class="h-action ${aCls}">${action}</span>
+            <span class="h-amt">${amtHtml}</span>
           </div>`;
       }
       return "";
@@ -914,7 +938,9 @@ function renderHistoryAndSeatPanel(table) {
   els.sidebarTableTitle.textContent = `${table.table_name} (${table.blinds})`;
   els.btnLiveHistory.href = `/table-history/${encodeURIComponent(table.table_id)}`;
   els.handBadge.textContent = `#${table.hand_number || 0}`;
-  els.streetBadge.textContent = hand ? hand.street : "—";
+  const curStreet = hand ? hand.street : "—";
+  els.streetBadge.textContent = curStreet;
+  els.streetBadge.className = `pill pill-muted street-pill ${getStreetClass(curStreet)}`;
 
   const history = hand?.history || [];
   const prevHands = (table.recent_hands || []).filter((h) => h.hand_id !== handId).slice(-20);
@@ -944,7 +970,7 @@ function renderHistoryAndSeatPanel(table) {
                   <span class="prev-summary-left">
                     <span class="prev-caret">▸</span>
                     <span>Hand #${ph.hand_number}</span>
-                    <span class="prev-street-tag">${lastStreet}</span>
+                    <span class="prev-street-tag ${getStreetClass(lastStreet)}">${lastStreet}</span>
                   </span>
                   <span class="prev-pot">${fmtMoney(potAmt)}</span>
                 </div>

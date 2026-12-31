@@ -1136,14 +1136,14 @@ html, body {
   font-size: 12px;
   padding-right: 12px;
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
+  scrollbar-width: auto;
   scrollbar-color: var(--scroll-thumb) var(--scroll-track);
 }
 
 .history-log::-webkit-scrollbar,
 .ledger-list::-webkit-scrollbar,
 .bankroll-view::-webkit-scrollbar {
-  width: 7px;
+  width: 11px;
 }
 
 .history-log::-webkit-scrollbar-track,
@@ -1168,7 +1168,7 @@ html, body {
 
 .history-item {
   display: grid;
-  grid-template-columns: 76px 1fr 56px;
+  grid-template-columns: 74px 1fr 74px;
   align-items: center;
   gap: 6px;
   padding: 4px 7px;
@@ -1180,16 +1180,40 @@ html, body {
 .history-item.street-sep {
   display: block;
   text-align: center;
-  background: rgba(59, 130, 246, 0.12);
-  color: #93c5fd;
+  background: rgba(99, 102, 241, 0.16);
+  color: #a5b4fc;
+  border: 1px solid rgba(99, 102, 241, 0.3);
   font-weight: 700;
   text-transform: uppercase;
   font-size: 11px;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.7px;
+}
+
+/* Theme-independent street colour coding (live log, collapsed pills & header pill) */
+.street-preflop {
+  background: rgba(99, 102, 241, 0.18) !important;
+  color: #a5b4fc !important;
+  border: 1px solid rgba(99, 102, 241, 0.34);
+}
+.street-flop {
+  background: rgba(16, 185, 129, 0.18) !important;
+  color: #6ee7b7 !important;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.street-turn {
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #fcd34d !important;
+  border: 1px solid rgba(245, 158, 11, 0.36);
+}
+.street-river {
+  background: rgba(244, 63, 94, 0.18) !important;
+  color: #fda4af !important;
+  border: 1px solid rgba(244, 63, 94, 0.36);
 }
 
 .history-item .h-player {
   font-weight: 600;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1197,16 +1221,39 @@ html, body {
 .history-item .h-player.you { color: #7dd3fc; }
 .history-item .h-action {
   color: var(--text-muted);
-  text-align: left;
+  text-align: center;
+  justify-self: center;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Theme-independent action colour coding */
+.history-item .h-action.act-fold { color: #94a3b8; }
+.history-item .h-action.act-check { color: #7dd3fc; }
+.history-item .h-action.act-call { color: #60a5fa; }
+.history-item .h-action.act-raise { color: #fbbf24; }
+.history-item .h-action.act-allin { color: #f87171; }
+.history-item .h-action.act-post { color: #c4b5fd; }
+
 .history-item .h-amt {
-  color: var(--gold);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.h-amt-box {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(11, 16, 23, 0.65);
+  border: 1px solid rgba(229, 193, 108, 0.32);
+  color: #f3d27c;
+  font-size: 11px;
   font-weight: 700;
-  text-align: right;
   font-variant-numeric: tabular-nums;
+  line-height: 1.35;
 }
 
 .prev-hand-group {
