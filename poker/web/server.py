@@ -7,9 +7,11 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from poker.core.engine import InvalidActionError
+from poker.web.persistence import StateStore
 from poker.web.room import DEFAULT_TABLES, PokerRoom
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 # Maximum time (in seconds) a player can think before auto-checking/folding (None disables)
 PLAYER_TURN_TIMEOUT: Optional[float] = 60.0
@@ -28,8 +30,10 @@ class WebRoomHub(object):
         turn_timeout: Optional[float] = PLAYER_TURN_TIMEOUT,
         between_hand_delay: float = BETWEEN_HAND_DELAY,
         starting_balance: int = 15000,
+        data_dir: Optional[Path] = DEFAULT_DATA_DIR,
     ):
         self.connections: Set[WebSocket] = set()
+        store = StateStore(data_dir) if data_dir is not None else None
         self.room = PokerRoom(
             table_configs=table_configs or DEFAULT_TABLES,
             on_broadcast=self._on_table_event,
@@ -37,6 +41,7 @@ class WebRoomHub(object):
             turn_timeout=turn_timeout,
             between_hand_delay=between_hand_delay,
             starting_balance=starting_balance,
+            state_store=store,
         )
 
     def start(self):
@@ -84,6 +89,7 @@ def create_app(
     between_hand_delay: float = BETWEEN_HAND_DELAY,
     starting_balance: int = 15000,
     auto_start: bool = True,
+    data_dir: Optional[Path] = DEFAULT_DATA_DIR,
 ) -> FastAPI:
     hub = WebRoomHub(
         table_configs=table_configs,
@@ -91,6 +97,7 @@ def create_app(
         turn_timeout=turn_timeout,
         between_hand_delay=between_hand_delay,
         starting_balance=starting_balance,
+        data_dir=data_dir,
     )
 
     @asynccontextmanager
@@ -117,8 +124,11 @@ def create_app(
     @app.websocket("/ws")
     async def websocket_endpoint(ws: WebSocket):
         await ws.accept()
+        was_empty = len(hub.connections) == 0
         hub.connections.add(ws)
         try:
+            if was_empty:
+                await hub.room.on_player_connected()
             await ws.send_json(hub.build_sync_payload())
             while True:
                 msg = await ws.receive_json()
@@ -147,6 +157,41 @@ def create_app(
                             except (TypeError, ValueError):
                                 raise InvalidActionError("Bet amount must be an integer")
                         await lt.submit_action(action, amount=amount)
+                    elif mtype == "CREATE_TABLE":
+                        name = msg.get("name", "")
+                        sb = msg.get("small_blind", 10)
+                        max_seats = msg.get("max_seats", 6)
+                        default_buy_in = msg.get("default_buy_in")
+                        try:
+                            if isinstance(sb, bool):
+                                raise ValueError
+                            sb = int(sb)
+                            if isinstance(max_seats, bool):
+                                raise ValueError
+                            max_seats = int(max_seats)
+                            if default_buy_in is not None:
+                                if isinstance(default_buy_in, bool):
+                                    raise ValueError
+                                default_buy_in = int(default_buy_in)
+                        except (TypeError, ValueError):
+                            raise InvalidActionError("Invalid table numeric parameters")
+
+                        lt = hub.room.create_table(
+                            name=name,
+                            small_blind=sb,
+                            max_seats=max_seats,
+                            default_buy_in=default_buy_in,
+                        )
+                        await hub._broadcast(hub.build_sync_payload())
+                        await ws.send_json(
+                            {"type": "TABLE_CREATED", "table_id": lt.id}
+                        )
+                    elif mtype == "DELETE_TABLE":
+                        await hub.room.delete_table(table_id)
+                        await hub._broadcast(hub.build_sync_payload())
+                        await hub._broadcast(
+                            {"type": "TABLE_DELETED", "table_id": table_id}
+                        )
                     elif mtype == "RESET_BANKROLL":
                         await hub.room.reset_bankroll()
                         await hub._broadcast(hub.build_sync_payload())
@@ -165,6 +210,8 @@ def create_app(
             pass
         finally:
             hub.connections.discard(ws)
+            if not hub.connections:
+                await hub.room.on_player_disconnected()
 
     return app
 

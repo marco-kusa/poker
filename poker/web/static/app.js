@@ -49,6 +49,7 @@ const els = {
   potsBar: document.getElementById("pots-bar"),
   boardCards: document.getElementById("board-cards"),
   statusBanner: document.getElementById("status-banner"),
+  feltBlinds: document.getElementById("felt-blinds"),
   seatsLayer: document.getElementById("seats-layer"),
   historyLog: document.getElementById("history-log"),
   seatPanel: document.getElementById("seat-panel"),
@@ -64,6 +65,18 @@ const els = {
   activeSeatsCount: document.getElementById("active-seats-count"),
   activeSeatsList: document.getElementById("active-seats-list"),
   ledgerList: document.getElementById("ledger-list"),
+  // Create Table modal
+  createModal: document.getElementById("create-table-modal"),
+  createForm: document.getElementById("create-table-form"),
+  btnCloseModal: document.getElementById("btn-close-modal"),
+  btnCancelModal: document.getElementById("btn-cancel-modal"),
+  newTableName: document.getElementById("new-table-name"),
+  newTableSb: document.getElementById("new-table-sb"),
+  newTableBbLabel: document.getElementById("new-table-bb-label"),
+  newTableBuyin: document.getElementById("new-table-buyin"),
+  newTableBuyinRange: document.getElementById("new-table-buyin-range"),
+  blindPresets: document.getElementById("blind-presets"),
+  seatCountPills: document.getElementById("seat-count-pills"),
   toast: document.getElementById("toast"),
 };
 
@@ -146,6 +159,18 @@ function connect() {
       } else if (state.selectedTab === "bankroll") {
         renderBankrollScreen();
       }
+    } else if (msg.type === "TABLE_CREATED") {
+      closeCreateTableModal();
+      if (msg.table_id) {
+        selectTab(msg.table_id);
+      }
+    } else if (msg.type === "TABLE_DELETED") {
+      if (state.selectedTab === msg.table_id) {
+        const fallback = state.room?.tables?.[0]?.id || "bankroll";
+        state.selectedTab = fallback;
+        resetTableCaches();
+        renderAll();
+      }
     } else if (msg.type === "ERROR") {
       showToast(msg.message || "Action failed");
     }
@@ -183,50 +208,144 @@ function resetTableCaches() {
   }
 }
 
-/* ==================== TOP TABS ==================== */
+/* ==================== TOP TABS (Persistent DOM — zero flicker) ==================== */
+
+const tabNodes = new Map(); // table_id -> { btn, dotEl, joiningEl, nameEl, subEl, actEl, closeEl, tableName }
+let bankrollTab = null; // { btn, netEl }
+let newTableTabBtn = null;
+
+function ensureStaticTabs() {
+  if (!bankrollTab) {
+    const btn = document.createElement("button");
+    btn.className = "tab-btn";
+    btn.dataset.tab = "bankroll";
+    const label = document.createElement("span");
+    label.textContent = "Bankroll";
+    const netEl = document.createElement("span");
+    netEl.className = "tab-blinds";
+    btn.append(label, netEl);
+    btn.addEventListener("click", () => selectTab("bankroll"));
+    bankrollTab = { btn, netEl };
+    els.tableTabs.appendChild(btn);
+  }
+  if (!newTableTabBtn) {
+    const btn = document.createElement("button");
+    btn.className = "tab-btn tab-new";
+    btn.id = "btn-open-new-table";
+    btn.title = "Create a custom table";
+    btn.textContent = "+ New Table";
+    btn.addEventListener("click", openCreateTableModal);
+    newTableTabBtn = btn;
+    els.tableTabs.appendChild(btn);
+  }
+}
+
+function createTableTabNode(t) {
+  const btn = document.createElement("button");
+  btn.className = "tab-btn";
+  btn.dataset.tab = t.id;
+
+  const dotEl = document.createElement("span");
+  dotEl.className = "tab-seated-dot hidden";
+  dotEl.title = "Seated";
+
+  const joiningEl = document.createElement("span");
+  joiningEl.className = "tab-blinds hidden";
+  joiningEl.textContent = "(Joining)";
+
+  const nameEl = document.createElement("span");
+  nameEl.textContent = t.name;
+
+  const subEl = document.createElement("span");
+  subEl.className = "tab-blinds";
+
+  const actEl = document.createElement("span");
+  actEl.className = "tab-act-pill hidden";
+  actEl.textContent = "ACT";
+
+  const closeEl = document.createElement("span");
+  closeEl.className = "tab-close hidden";
+  closeEl.textContent = "×";
+  closeEl.title = `Delete ${t.name}`;
+
+  const node = {
+    btn,
+    dotEl,
+    joiningEl,
+    nameEl,
+    subEl,
+    actEl,
+    closeEl,
+    tableName: t.name,
+  };
+
+  btn.addEventListener("click", () => selectTab(t.id));
+  closeEl.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (
+      confirm(
+        `Delete "${node.tableName}"? Any chips you have at this table will be returned to your wallet.`
+      )
+    ) {
+      sendMsg({ type: "DELETE_TABLE", table_id: t.id });
+    }
+  });
+
+  btn.append(dotEl, joiningEl, nameEl, subEl, actEl, closeEl);
+  els.tableTabs.insertBefore(btn, bankrollTab.btn);
+  return node;
+}
 
 function renderTopTabs() {
   if (!state.room) return;
+  ensureStaticTabs();
+
   const bankroll = state.room.bankroll;
   els.walletBalance.textContent = fmtMoney(bankroll.balance);
 
-  const tableButtons = state.room.tables
-    .map((t) => {
-      const isActive = state.selectedTab === t.id;
-      const urgent = t.is_human_turn && !isActive;
-      const seatedHtml = t.human_seated
-        ? `<span class="tab-seated-dot" title="Seated"></span>`
-        : t.pending_sit_in
-        ? `<span class="tab-blinds">(Joining)</span>`
-        : "";
-      const actHtml = t.is_human_turn ? `<span class="tab-act-pill">ACT</span>` : "";
-      const stackHtml =
-        t.human_seated && t.human_stack !== null
-          ? `<span class="tab-blinds">${fmtMoney(t.human_stack)}</span>`
-          : `<span class="tab-blinds">${t.blinds}</span>`;
+  const tables = state.room.tables || [];
+  const canDelete = tables.length > 1;
+  const activeIds = new Set(tables.map((t) => t.id));
 
-      return `
-        <button class="tab-btn ${isActive ? "active" : ""} ${urgent ? "urgent" : ""}" data-tab="${t.id}">
-          ${seatedHtml}
-          <span>${t.name}</span>
-          ${stackHtml}
-          ${actHtml}
-        </button>`;
-    })
-    .join("");
+  // Remove tabs for deleted tables
+  for (const [tid, node] of tabNodes.entries()) {
+    if (!activeIds.has(tid)) {
+      node.btn.remove();
+      tabNodes.delete(tid);
+    }
+  }
 
+  // Create or update table tabs in place (never destroys hovered/clicked buttons)
+  for (const t of tables) {
+    let node = tabNodes.get(t.id);
+    if (!node) {
+      node = createTableTabNode(t);
+      tabNodes.set(t.id, node);
+    }
+
+    const isActive = state.selectedTab === t.id;
+    const urgent = t.is_human_turn && !isActive;
+
+    node.tableName = t.name;
+    node.btn.classList.toggle("active", isActive);
+    node.btn.classList.toggle("urgent", urgent);
+    node.dotEl.classList.toggle("hidden", !t.human_seated);
+    node.joiningEl.classList.toggle("hidden", t.human_seated || !t.pending_sit_in);
+    node.nameEl.textContent = t.name;
+    node.subEl.textContent =
+      t.human_seated && t.human_stack !== null ? fmtMoney(t.human_stack) : t.blinds;
+    node.actEl.classList.toggle("hidden", !t.is_human_turn);
+    node.closeEl.classList.toggle("hidden", !canDelete);
+    node.closeEl.title = `Delete ${t.name}`;
+  }
+
+  // Update Bankroll tab in place
   const bankrollActive = state.selectedTab === "bankroll";
-  const netCls = bankroll.total_net > 0 ? "pos" : bankroll.total_net < 0 ? "neg" : "";
-  const bankrollBtn = `
-    <button class="tab-btn ${bankrollActive ? "active" : ""}" data-tab="bankroll">
-      <span>Bankroll</span>
-      <span class="tab-blinds ${netCls}">${fmtSigned(bankroll.total_net)}</span>
-    </button>`;
-
-  els.tableTabs.innerHTML = tableButtons + bankrollBtn;
-  els.tableTabs.querySelectorAll("button[data-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => selectTab(btn.dataset.tab));
-  });
+  bankrollTab.btn.classList.toggle("active", bankrollActive);
+  bankrollTab.netEl.textContent = fmtSigned(bankroll.total_net);
+  bankrollTab.netEl.className =
+    "tab-blinds" +
+    (bankroll.total_net > 0 ? " pos" : bankroll.total_net < 0 ? " neg" : "");
 }
 
 /* ==================== LIVE TABLE RENDERING ==================== */
@@ -262,17 +381,18 @@ function getOrderedSeats(table) {
   return base;
 }
 
-function getSeatSlotIndices(count) {
-  const maps = {
-    1: [0],
-    2: [0, 3],
-    3: [0, 2, 4],
-    4: [0, 1, 3, 5],
-    5: [0, 1, 2, 4, 5],
-    6: [0, 1, 2, 3, 4, 5],
-  };
-  return maps[count] || [0, 1, 2, 3, 4, 5];
-}
+// Seat coordinates [left%, top%] around the 1100x620 oval (index 0 = hero bottom-center)
+const SEAT_LAYOUTS = {
+  1: [[50, 93]],
+  2: [[50, 93], [50, 6]],
+  3: [[50, 93], [14, 27], [86, 27]],
+  4: [[50, 93], [12, 50], [50, 6], [88, 50]],
+  5: [[50, 93], [14, 73], [14, 27], [86, 27], [86, 73]],
+  6: [[50, 93], [14, 73], [14, 27], [50, 6], [86, 27], [86, 73]],
+  7: [[50, 93], [18, 82], [11, 45], [27, 10], [73, 10], [89, 45], [82, 82]],
+  8: [[50, 93], [19, 84], [10, 50], [19, 16], [50, 6], [81, 16], [90, 50], [81, 84]],
+  9: [[50, 93], [22, 88], [10, 60], [13, 24], [36, 7], [64, 7], [87, 24], [90, 60], [78, 88]],
+};
 
 function createSeatNode(name) {
   const root = document.createElement("div");
@@ -348,9 +468,11 @@ function renderSeats(table) {
   const hand = table.hand;
   const handId = hand ? hand.hand_id : "none";
   const seats = getOrderedSeats(table);
-  const slots = getSeatSlotIndices(seats.length);
+  const layout = SEAT_LAYOUTS[seats.length] || SEAT_LAYOUTS[6];
   const inHand = hand !== null;
   const activeNames = new Set(seats.map((p) => p.name));
+
+  els.seatsLayer.classList.toggle("table-dense", seats.length >= 7);
 
   for (const [name, node] of state.seatNodes.entries()) {
     if (!activeNames.has(name)) {
@@ -366,15 +488,16 @@ function renderSeats(table) {
       state.seatNodes.set(p.name, node);
     }
 
-    const slot = slots[i] ?? i;
+    const [leftPct, topPct] = layout[i] || [50, 50];
     const isHero = p.name === state.viewer;
     const isActive = Boolean(p.is_current && hand && hand.phase === "WAITING_FOR_ACTION");
     const isWinner = Boolean(hand && hand.phase === "HAND_OVER" && p.hand_winnings > 0);
     const isFolded = Boolean(p.folded);
 
+    node.root.style.left = `${leftPct}%`;
+    node.root.style.top = `${topPct}%`;
     node.root.className = [
       "seat",
-      `seat-pos-${slot}`,
       isHero ? "seat-hero" : "",
       isActive ? "is-active" : "",
       isWinner ? "is-winner" : "",
@@ -509,7 +632,10 @@ function renderBoardAndPots(table) {
     }
   }
 
-  if (hand.phase === "HAND_OVER") {
+  if (table.paused) {
+    els.statusBanner.textContent = `PAUSED — ${table.pause_reason || "Waiting for player to return"}`;
+    els.statusBanner.classList.remove("hidden");
+  } else if (hand.phase === "HAND_OVER") {
     const winners = (hand.players || []).filter((p) => p.hand_winnings > 0);
     if (hand.showdown && hand.showdown.length > 0) {
       const summary = winners
@@ -875,6 +1001,7 @@ function renderActiveTable() {
   const table = state.tableStates[state.selectedTab];
   if (!table) return;
   state.renderedTableId = state.selectedTab;
+  els.feltBlinds.textContent = `NO LIMIT  •  BLINDS ${table.blinds}  •  ${table.max_seats || 6}-MAX`;
   renderSeats(table);
   renderBoardAndPots(table);
   renderHistoryAndSeatPanel(table);
@@ -1165,6 +1292,97 @@ document.addEventListener("keydown", (e) => {
   if (matched && turn.options.includes(matched[0])) {
     submitPlayerAction(matched[0], turn);
   }
+});
+
+/* ==================== CREATE TABLE MODAL ==================== */
+
+let selectedSeatCount = 6;
+
+function syncModalBlindDerived(sbValue) {
+  const sb = Math.max(1, Math.trunc(Number(sbValue) || 10));
+  const bb = sb * 2;
+  els.newTableBbLabel.textContent = `Big Blind: $${bb.toLocaleString()}`;
+  els.newTableBuyin.value = String(bb * 100);
+  els.newTableBuyin.min = String(bb * 20);
+  els.newTableBuyin.max = String(bb * 300);
+  els.newTableBuyinRange.textContent = `Min $${(bb * 20).toLocaleString()} • Max $${(bb * 300).toLocaleString()}`;
+}
+
+function openCreateTableModal() {
+  const nextNum = (state.room?.tables?.length || 0) + 1;
+  els.newTableName.value = `Table ${nextNum}`;
+  els.newTableSb.value = "10";
+  selectedSeatCount = 6;
+  els.blindPresets.querySelectorAll(".choice-pill").forEach((b) => {
+    b.classList.toggle("active", b.dataset.sb === "10");
+  });
+  els.seatCountPills.querySelectorAll(".choice-pill").forEach((b) => {
+    b.classList.toggle("active", b.dataset.seats === "6");
+  });
+  syncModalBlindDerived(10);
+  els.createModal.classList.remove("hidden");
+  requestAnimationFrame(() => {
+    els.newTableName.focus();
+    els.newTableName.select();
+  });
+}
+
+function closeCreateTableModal() {
+  els.createModal.classList.add("hidden");
+}
+
+els.btnCloseModal.addEventListener("click", closeCreateTableModal);
+els.btnCancelModal.addEventListener("click", closeCreateTableModal);
+els.createModal.addEventListener("click", (e) => {
+  if (e.target === els.createModal) closeCreateTableModal();
+});
+
+els.blindPresets.querySelectorAll(".choice-pill").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const sb = Number(btn.dataset.sb);
+    els.newTableSb.value = String(sb);
+    els.blindPresets.querySelectorAll(".choice-pill").forEach((b) => {
+      b.classList.toggle("active", b === btn);
+    });
+    syncModalBlindDerived(sb);
+  });
+});
+
+els.newTableSb.addEventListener("input", () => {
+  const sb = Number(els.newTableSb.value);
+  els.blindPresets.querySelectorAll(".choice-pill").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.sb) === sb);
+  });
+  if (Number.isFinite(sb) && sb >= 1) {
+    syncModalBlindDerived(sb);
+  }
+});
+
+els.seatCountPills.querySelectorAll(".choice-pill").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    selectedSeatCount = Number(btn.dataset.seats);
+    els.seatCountPills.querySelectorAll(".choice-pill").forEach((b) => {
+      b.classList.toggle("active", b === btn);
+    });
+  });
+});
+
+els.createForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = els.newTableName.value.trim();
+  const sb = Number(els.newTableSb.value);
+  const buyIn = Number(els.newTableBuyin.value);
+  if (!name) {
+    showToast("Please enter a table title");
+    return;
+  }
+  sendMsg({
+    type: "CREATE_TABLE",
+    name,
+    small_blind: sb,
+    max_seats: selectedSeatCount,
+    default_buy_in: buyIn,
+  });
 });
 
 connect();

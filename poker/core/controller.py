@@ -25,6 +25,7 @@ class AsyncTableController(object):
         self._turn_token = 0
         self._turn_deadline = None
         self._turn_player = None
+        self._paused = False
 
     def subscribe(self, listener):
         return self.table.event_bus.subscribe(listener)
@@ -144,6 +145,8 @@ class AsyncTableController(object):
         return state
 
     def _ensure_bot_driver(self):
+        if self._paused:
+            return
         hand = self.table.current_hand
         if hand is None or hand.phase != "WAITING_FOR_ACTION":
             return
@@ -153,9 +156,31 @@ class AsyncTableController(object):
         if self._bot_task is None or self._bot_task.done():
             self._bot_task = asyncio.create_task(self._drive_bots())
 
+    async def pause(self):
+        """Suspend bot execution and turn timers while preserving exact hand state."""
+        async with self.lock:
+            self._paused = True
+            self._cancel_turn_timer()
+            if self._bot_task is not None and not self._bot_task.done():
+                self._bot_task.cancel()
+                try:
+                    await self._bot_task
+                except asyncio.CancelledError:
+                    pass
+                self._bot_task = None
+
+    async def resume(self):
+        """Resume turn timer and bot driver from the exact saved hand state."""
+        async with self.lock:
+            self._paused = False
+            self._sync_turn_timer()
+        self._ensure_bot_driver()
+
     async def _drive_bots(self):
         while True:
             async with self.lock:
+                if self._paused:
+                    return
                 hand = self.table.current_hand
                 if hand is None or hand.phase != "WAITING_FOR_ACTION":
                     return
@@ -184,10 +209,11 @@ class AsyncTableController(object):
                 await asyncio.sleep(wait_s)
 
             async with self.lock:
-                # Re-verify state didn't change while bot was thinking
+                # Re-verify state didn't change (or pause) while bot was thinking
                 cur_hand = self.table.current_hand
                 if (
-                    cur_hand is None
+                    self._paused
+                    or cur_hand is None
                     or cur_hand.id != hand_id
                     or cur_hand.phase != "WAITING_FOR_ACTION"
                     or cur_hand.current_actor is None

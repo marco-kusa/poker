@@ -10,3 +10,4 @@ modules/__pycache__/player_funcs.cpython-38.pyc
 __pycache__/
 *.py[cod]
 .venv/
+data/

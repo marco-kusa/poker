@@ -8,6 +8,7 @@ from poker.core.bot import BOT_NAMES, PokerBot
 from poker.core.controller import AsyncTableController
 from poker.core.engine import InvalidActionError, Player, Table
 from poker.core.utils import ValueContainer
+from poker.web.persistence import StateStore
 
 
 DEFAULT_TABLES = [
@@ -210,6 +211,8 @@ class LiveTable:
         self._last_recorded_hand_id: Optional[str] = None
         self._auto_loop_task: Optional[asyncio.Task] = None
         self._running = False
+        self.paused = False
+        self.pause_reason: Optional[str] = None
 
         seats = [self._make_bot() for _ in range(self.max_seats)]
         self.table = Table(
@@ -351,21 +354,54 @@ class LiveTable:
             self._running = True
             self._auto_loop_task = asyncio.create_task(self._run_loop())
 
+    async def pause(self, reason: str = "Waiting for player to return"):
+        self.paused = True
+        self.pause_reason = reason
+        await self.controller.pause()
+        await self.on_broadcast(
+            self.id,
+            {"type": "TABLE_PAUSED", "table_id": self.id, "reason": reason},
+        )
+
+    async def resume(self):
+        if not self.paused:
+            return
+        self.paused = False
+        self.pause_reason = None
+        await self.controller.resume()
+        await self.on_broadcast(
+            self.id, {"type": "TABLE_RESUMED", "table_id": self.id}
+        )
+
     async def _run_loop(self):
         try:
+            # If restored mid-hand and not paused, resume active turn immediately
+            if not self.paused:
+                hand = self.table.current_hand
+                if hand is not None and hand.phase == "WAITING_FOR_ACTION":
+                    await self.controller.resume()
+
             while self._running:
+                if self.paused:
+                    await asyncio.sleep(0.15)
+                    continue
+
                 should_deal = False
                 async with self.controller.lock:
-                    hand = self.table.current_hand
-                    if hand is None or hand.phase == "HAND_OVER":
-                        self._prepare_seats_for_next_hand()
-                        should_deal = True
+                    if not self.paused:
+                        hand = self.table.current_hand
+                        if hand is None or hand.phase == "HAND_OVER":
+                            self._prepare_seats_for_next_hand()
+                            should_deal = True
 
                 if should_deal:
                     await self.controller.start_next_hand()
 
-                # Wait until the current hand finishes
+                # Wait until the current hand finishes (or table is paused)
                 while self._running:
+                    if self.paused:
+                        await asyncio.sleep(0.15)
+                        continue
                     hand = self.table.current_hand
                     if hand is None or hand.phase == "HAND_OVER":
                         break
@@ -376,9 +412,103 @@ class LiveTable:
 
                 # Pause briefly between hands so players/spectators can read showdown results
                 if self.between_hand_delay > 0:
-                    await asyncio.sleep(self.between_hand_delay)
+                    waited = 0.0
+                    while self._running and waited < self.between_hand_delay:
+                        await asyncio.sleep(min(0.15, self.between_hand_delay - waited))
+                        if not self.paused:
+                            waited += 0.15
         except asyncio.CancelledError:
             return
+
+    def to_snapshot(self) -> dict:
+        return {
+            "config": {
+                "id": self.id,
+                "name": self.name,
+                "small_blind": self.small_blind,
+                "default_buy_in": self.default_buy_in,
+                "min_buy_in": self.min_buy_in,
+                "max_buy_in": self.max_buy_in,
+                "max_seats": self.max_seats,
+            },
+            "bot_counter": self._bot_counter,
+            "name_pool": list(self._name_pool),
+            "human_seated": self.human_seated,
+            "human_buy_in": self.human_buy_in,
+            "pending_sit_in": self.pending_sit_in,
+            "pending_leave": self.pending_leave,
+            "last_recorded_hand_id": self._last_recorded_hand_id,
+            "table": {
+                "seats": self.table.seats,
+                "dealer_idx": self.table.dealer_idx,
+                "small_blind": self.table.small_blind,
+                "hand_number": self.table.hand_number,
+                "session_results": self.table.session_results,
+                "status": self.table.status,
+                "session_over_reason": self.table.session_over_reason,
+                "current_hand": self.table.current_hand,
+            },
+        }
+
+    @classmethod
+    def from_snapshot(
+        cls,
+        snap: dict,
+        bankroll: PlayerBankroll,
+        on_broadcast: Callable,
+        bot_delay: Optional[Tuple[float, float]] = (1.2, 4.5),
+        turn_timeout: Optional[float] = 60.0,
+        between_hand_delay: float = 3.0,
+        get_chips_in_play: Optional[Callable[[], int]] = None,
+    ) -> "LiveTable":
+        lt = cls(
+            config=snap["config"],
+            bankroll=bankroll,
+            on_broadcast=on_broadcast,
+            bot_delay=bot_delay,
+            turn_timeout=turn_timeout,
+            between_hand_delay=between_hand_delay,
+            persist=False,
+            get_chips_in_play=get_chips_in_play,
+        )
+        lt._bot_counter = snap["bot_counter"]
+        lt._name_pool = list(snap["name_pool"])
+        lt.human_seated = snap["human_seated"]
+        lt.human_buy_in = snap["human_buy_in"]
+        lt.pending_sit_in = snap["pending_sit_in"]
+        lt.pending_leave = snap["pending_leave"]
+        lt._last_recorded_hand_id = snap["last_recorded_hand_id"]
+
+        t_snap = snap["table"]
+        lt.table.seats = t_snap["seats"]
+        lt.table.dealer_idx = t_snap["dealer_idx"]
+        lt.table.small_blind = t_snap["small_blind"]
+        lt.table.hand_number = t_snap["hand_number"]
+        lt.table.session_results = t_snap["session_results"]
+        lt.table.status = t_snap["status"]
+        lt.table.session_over_reason = t_snap["session_over_reason"]
+        lt.table.current_hand = t_snap["current_hand"]
+        if lt.table.current_hand is not None:
+            lt.table.current_hand.event_bus = lt.table.event_bus
+
+        # Refresh bot delay configuration on restored bots
+        for p in lt.table.seats:
+            if p.agent is not None:
+                p.agent.delay = bot_delay
+        if lt.table.current_hand is not None:
+            for p in list(lt.table.current_hand.players) + list(
+                lt.table.current_hand.folded_players
+            ):
+                if p.agent is not None:
+                    p.agent.delay = bot_delay
+
+        # Pause tables that have a human player present until they return
+        if lt.human_seated or lt.pending_sit_in is not None:
+            lt.paused = True
+            lt.pause_reason = "Waiting for player to return"
+            lt.controller._paused = True
+
+        return lt
 
     async def sit_in(self, buy_in: Optional[int] = None):
         amount = self.default_buy_in if buy_in is None else int(buy_in)
@@ -443,6 +573,7 @@ class LiveTable:
         state["table_id"] = self.id
         state["table_name"] = self.name
         state["blinds"] = f"${self.small_blind}/${self.big_blind}"
+        state["max_seats"] = self.max_seats
         state["default_buy_in"] = self.default_buy_in
         state["min_buy_in"] = self.min_buy_in
         state["max_buy_in"] = self.max_buy_in
@@ -450,6 +581,8 @@ class LiveTable:
         state["pending_sit_in"] = self.pending_sit_in
         state["pending_leave"] = self.pending_leave
         state["human_buy_in"] = self.human_buy_in
+        state["paused"] = self.paused
+        state["pause_reason"] = self.pause_reason
         return state
 
     def get_summary(self) -> dict:
@@ -460,6 +593,7 @@ class LiveTable:
             "small_blind": self.small_blind,
             "big_blind": self.big_blind,
             "blinds": f"${self.small_blind}/${self.big_blind}",
+            "max_seats": self.max_seats,
             "hand_number": self.table.hand_number,
             "pot_total": hand.to_dict()["pot_total"] if hand is not None else 0,
             "human_seated": self.human_seated,
@@ -467,6 +601,8 @@ class LiveTable:
             "pending_leave": self.pending_leave,
             "human_stack": self.get_human_stack() if (self.human_seated or self.pending_sit_in is not None) else None,
             "is_human_turn": self.is_human_turn(),
+            "paused": self.paused,
+            "pause_reason": self.pause_reason,
             "default_buy_in": self.default_buy_in,
             "min_buy_in": self.min_buy_in,
             "max_buy_in": self.max_buy_in,
@@ -494,42 +630,213 @@ class PokerRoom:
         turn_timeout: Optional[float] = 60.0,
         between_hand_delay: float = 3.0,
         starting_balance: int = 15000,
+        state_store: Optional[StateStore] = None,
     ):
-        self.bankroll = PlayerBankroll(
-            player_name="Player0",
-            starting_balance=starting_balance,
-            balance=starting_balance,
-        )
-        self._on_broadcast = on_broadcast or self._noop_broadcast
+        self.state_store = state_store
+        self.bot_delay = bot_delay
+        self.turn_timeout = turn_timeout
+        self.between_hand_delay = between_hand_delay
+        self._external_broadcast = on_broadcast or self._noop_broadcast
+        self._running = False
+        self._table_counter = 0
         self.tables: Dict[str, LiveTable] = {}
-        for cfg in table_configs or DEFAULT_TABLES:
-            lt = LiveTable(
-                config=cfg,
-                bankroll=self.bankroll,
-                on_broadcast=self._on_broadcast,
-                bot_delay=bot_delay,
-                turn_timeout=turn_timeout,
-                between_hand_delay=between_hand_delay,
-                persist=False,
-                get_chips_in_play=self.total_chips_in_play,
+
+        restored = self.state_store.load() if self.state_store is not None else None
+        if restored is not None:
+            self.bankroll = restored["bankroll"]
+            self._table_counter = restored.get("table_counter", 0)
+            for t_snap in restored["tables"]:
+                lt = LiveTable.from_snapshot(
+                    t_snap,
+                    bankroll=self.bankroll,
+                    on_broadcast=self._handle_table_event,
+                    bot_delay=bot_delay,
+                    turn_timeout=turn_timeout,
+                    between_hand_delay=between_hand_delay,
+                    get_chips_in_play=self.total_chips_in_play,
+                )
+                self.tables[lt.id] = lt
+            self._log(
+                "ROOM_RESTORED",
+                tables=[
+                    {"id": lt.id, "hand": lt.table.hand_number, "paused": lt.paused}
+                    for lt in self.tables.values()
+                ],
+                wallet=self.bankroll.balance,
             )
-            self.tables[lt.id] = lt
+        else:
+            self.bankroll = PlayerBankroll(
+                player_name="Player0",
+                starting_balance=starting_balance,
+                balance=starting_balance,
+            )
+            for cfg in table_configs or DEFAULT_TABLES:
+                lt = LiveTable(
+                    config=cfg,
+                    bankroll=self.bankroll,
+                    on_broadcast=self._handle_table_event,
+                    bot_delay=bot_delay,
+                    turn_timeout=turn_timeout,
+                    between_hand_delay=between_hand_delay,
+                    persist=False,
+                    get_chips_in_play=self.total_chips_in_play,
+                )
+                self.tables[lt.id] = lt
+            self._log(
+                "ROOM_INITIALIZED",
+                tables=[lt.id for lt in self.tables.values()],
+                wallet=self.bankroll.balance,
+            )
+            self.save_state()
 
     async def _noop_broadcast(self, _table_id: str, _event: dict):
         pass
 
+    def _log(self, category: str, **fields):
+        if self.state_store is not None:
+            self.state_store.log_event(category, **fields)
+
+    def save_state(self):
+        if self.state_store is None:
+            return
+        snapshot = {
+            "version": 1,
+            "bankroll": self.bankroll,
+            "table_counter": self._table_counter,
+            "tables": [lt.to_snapshot() for lt in self.tables.values()],
+        }
+        self.state_store.save_atomic(snapshot)
+
+    async def _handle_table_event(self, table_id: str, event: dict):
+        self._log("TABLE_EVENT", table_id=table_id, event=event)
+        self.save_state()
+        await self._external_broadcast(table_id, event)
+
     def set_broadcaster(self, callback: Callable):
-        self._on_broadcast = callback
-        for lt in self.tables.values():
-            lt.on_broadcast = callback
+        self._external_broadcast = callback
 
     def start(self):
+        self._running = True
         for lt in self.tables.values():
             lt.start_autonomous_loop()
 
     async def close(self):
+        self._running = False
         for lt in self.tables.values():
             await lt.close()
+        self.save_state()
+        self._log("ROOM_STOPPED", wallet=self.bankroll.balance)
+
+    async def on_player_connected(self):
+        """Resume any tables that were paused waiting for the human player to return."""
+        resumed = []
+        for lt in self.tables.values():
+            if lt.paused and (lt.human_seated or lt.pending_sit_in is not None):
+                await lt.resume()
+                resumed.append(lt.id)
+        if resumed:
+            self._log("PLAYER_RETURNED", resumed_tables=resumed)
+            self.save_state()
+
+    async def on_player_disconnected(self):
+        """Pause tables where the human player is seated/queued until they return."""
+        paused = []
+        for lt in self.tables.values():
+            if not lt.paused and (lt.human_seated or lt.pending_sit_in is not None):
+                await lt.pause("Waiting for player to return")
+                paused.append(lt.id)
+        if paused:
+            self._log("PLAYER_DISCONNECTED", paused_tables=paused)
+            self.save_state()
+
+    def create_table(
+        self,
+        name: str,
+        small_blind: int = 10,
+        max_seats: int = 6,
+        default_buy_in: Optional[int] = None,
+        min_buy_in: Optional[int] = None,
+        max_buy_in: Optional[int] = None,
+    ) -> LiveTable:
+        clean_name = (name or "").strip()
+        if not clean_name:
+            raise InvalidActionError("Table title cannot be empty")
+        if len(clean_name) > 32:
+            raise InvalidActionError("Table title must be 32 characters or fewer")
+        if isinstance(small_blind, bool) or not isinstance(small_blind, int) or small_blind < 1 or small_blind > 10000:
+            raise InvalidActionError("Small blind must be an integer between $1 and $10,000")
+        if isinstance(max_seats, bool) or not isinstance(max_seats, int) or max_seats < 2 or max_seats > 9:
+            raise InvalidActionError("Number of players must be between 2 and 9")
+
+        bb = small_blind * 2
+        resolved_min = int(min_buy_in) if min_buy_in is not None else bb * 20
+        resolved_default = int(default_buy_in) if default_buy_in is not None else bb * 100
+        resolved_max = int(max_buy_in) if max_buy_in is not None else max(bb * 300, resolved_default)
+
+        if resolved_min <= 0 or resolved_default < resolved_min or resolved_max < resolved_default:
+            raise InvalidActionError("Invalid buy-in limits")
+
+        self._table_counter += 1
+        table_id = f"custom-{self._table_counter}"
+        while table_id in self.tables:
+            self._table_counter += 1
+            table_id = f"custom-{self._table_counter}"
+
+        # Mirror bot/timeout/delay settings from existing tables
+        sample = next(iter(self.tables.values()), None)
+        bot_delay = sample.bot_delay if sample else (1.2, 4.5)
+        turn_timeout = sample.controller.turn_timeout if sample else 60.0
+        between_hand_delay = sample.between_hand_delay if sample else 3.0
+
+        cfg = {
+            "id": table_id,
+            "name": clean_name,
+            "small_blind": small_blind,
+            "default_buy_in": resolved_default,
+            "min_buy_in": resolved_min,
+            "max_buy_in": resolved_max,
+            "max_seats": max_seats,
+        }
+        lt = LiveTable(
+            config=cfg,
+            bankroll=self.bankroll,
+            on_broadcast=self._handle_table_event,
+            bot_delay=bot_delay,
+            turn_timeout=turn_timeout,
+            between_hand_delay=between_hand_delay,
+            persist=False,
+            get_chips_in_play=self.total_chips_in_play,
+        )
+        self.tables[lt.id] = lt
+        self._log("TABLE_CREATED", table_id=lt.id, config=cfg)
+        self.save_state()
+        if self._running:
+            lt.start_autonomous_loop()
+        return lt
+
+    async def delete_table(self, table_id: str):
+        if table_id not in self.tables:
+            raise InvalidActionError(f"Unknown table: {table_id!r}")
+        if len(self.tables) <= 1:
+            raise InvalidActionError("Cannot delete the last remaining table")
+
+        lt = self.tables[table_id]
+        # Stop autonomous loop and refund any seated/queued human chips to bankroll
+        await lt.close()
+        if lt.pending_sit_in is not None and not lt.human_seated:
+            refund = lt.pending_sit_in
+            lt.pending_sit_in = None
+            self.bankroll.deposit_cash_out(refund, lt.id, lt.name)
+        elif lt.human_seated:
+            cash_out_amt = lt.get_human_stack()
+            lt.human_seated = False
+            lt.human_buy_in = 0
+            lt.pending_leave = False
+            self.bankroll.deposit_cash_out(cash_out_amt, lt.id, lt.name)
+
+        del self.tables[table_id]
+        self._log("TABLE_DELETED", table_id=table_id, wallet=self.bankroll.balance)
+        self.save_state()
 
     def get_table(self, table_id: str) -> LiveTable:
         if table_id not in self.tables:
@@ -594,3 +901,5 @@ class PokerRoom:
                     else:
                         lt.pending_leave = True
         self.bankroll.reset()
+        self._log("BANKROLL_RESET", wallet=self.bankroll.balance)
+        self.save_state()

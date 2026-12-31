@@ -43,7 +43,10 @@
             <div id="status-banner" class="status-banner hidden"></div>
           </div>
 
-          <!-- 6 Seats Positioned Around the Oval -->
+          <!-- Dynamic felt blinds & seat count label -->
+          <div id="felt-blinds" class="felt-blinds"></div>
+
+          <!-- 2 to 9 Seats Positioned Around the Oval -->
           <div id="seats-layer" class="seats-layer"></div>
         </div>
       </section>
@@ -130,6 +133,64 @@
 
       <div id="action-buttons" class="action-buttons"></div>
     </footer>
+  </div>
+
+  <!-- Create Table Modal -->
+  <div id="create-table-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title">Create New Table</h2>
+        <button id="btn-close-modal" class="btn btn-ghost btn-sm" aria-label="Close">✕</button>
+      </div>
+
+      <form id="create-table-form" class="modal-form">
+        <div class="form-field">
+          <label for="new-table-name">Table Title</label>
+          <input id="new-table-name" type="text" maxlength="32" placeholder="e.g. Friday Night Cash" required />
+        </div>
+
+        <div class="form-field">
+          <label>Blinds (Small / Big)</label>
+          <div class="choice-pills" id="blind-presets">
+            <button type="button" class="choice-pill" data-sb="5">$5 / $10</button>
+            <button type="button" class="choice-pill active" data-sb="10">$10 / $20</button>
+            <button type="button" class="choice-pill" data-sb="25">$25 / $50</button>
+            <button type="button" class="choice-pill" data-sb="50">$50 / $100</button>
+            <button type="button" class="choice-pill" data-sb="100">$100 / $200</button>
+          </div>
+          <div class="inline-field">
+            <span class="muted">Custom Small Blind: $</span>
+            <input id="new-table-sb" type="number" min="1" max="10000" step="1" value="10" required />
+            <span id="new-table-bb-label" class="muted">Big Blind: $20</span>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>Number of Players (Seats)</label>
+          <div class="choice-pills" id="seat-count-pills">
+            <button type="button" class="choice-pill" data-seats="2">2 (Heads-Up)</button>
+            <button type="button" class="choice-pill" data-seats="4">4-Max</button>
+            <button type="button" class="choice-pill active" data-seats="6">6-Max</button>
+            <button type="button" class="choice-pill" data-seats="8">8-Max</button>
+            <button type="button" class="choice-pill" data-seats="9">9 (Full Ring)</button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="new-table-buyin">Default Buy-In (100 BB recommended)</label>
+          <div class="inline-field">
+            <span class="muted">$</span>
+            <input id="new-table-buyin" type="number" min="40" max="500000" step="50" value="2000" required />
+            <span id="new-table-buyin-range" class="muted">Min $400 • Max $6,000</span>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-modal" class="btn btn-ghost">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create &amp; Open Table</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Error / Info Toast -->
