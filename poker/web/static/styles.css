@@ -3,6 +3,7 @@
   --bg-glow: #162230;
   --bg-panel: #121924;
   --bg-elevated: #1a2433;
+  --bg-bar: rgba(12, 17, 25, 0.94);
   --felt-light: #1f7a4c;
   --felt-mid: #135c38;
   --felt-dark: #0a3822;
@@ -14,44 +15,147 @@
   --red: #e74c3c;
   --blue: #3b82f6;
   --amber: #f59e0b;
+  --btn-primary-top: #2ecc71;
+  --btn-primary-bot: #229954;
+  --btn-fold-top: #4b5563;
+  --btn-fold-bot: #374151;
+  --btn-call-top: #3b82f6;
+  --btn-call-bot: #1d4ed8;
+  --btn-raise-top: #f59e0b;
+  --btn-raise-bot: #b45309;
+  --btn-danger-top: #ef4444;
+  --btn-danger-bot: #b91c1c;
+  --btn-ghost-bg: rgba(255, 255, 255, 0.06);
+  --btn-ghost-border: rgba(255, 255, 255, 0.13);
+  --btn-ghost-hover: rgba(255, 255, 255, 0.11);
 }
 
-/* Interface Background Themes */
+/* Interface Background Themes (with harmonized bar & button palettes) */
 :root[data-bg-theme="midnight"] {
   --bg-deep: #0b1017;
   --bg-glow: #162230;
   --bg-panel: #121924;
   --bg-elevated: #1a2433;
+  --bg-bar: rgba(12, 17, 25, 0.94);
+  --gold: #e5c16c;
+  --btn-primary-top: #2ecc71;
+  --btn-primary-bot: #229954;
+  --btn-fold-top: #4b5563;
+  --btn-fold-bot: #374151;
+  --btn-call-top: #3b82f6;
+  --btn-call-bot: #1d4ed8;
+  --btn-raise-top: #f59e0b;
+  --btn-raise-bot: #b45309;
+  --btn-danger-top: #ef4444;
+  --btn-danger-bot: #b91c1c;
+  --btn-ghost-bg: rgba(255, 255, 255, 0.06);
+  --btn-ghost-border: rgba(255, 255, 255, 0.13);
+  --btn-ghost-hover: rgba(255, 255, 255, 0.11);
 }
 :root[data-bg-theme="obsidian"] {
   --bg-deep: #07080b;
   --bg-glow: #1b1e25;
   --bg-panel: #111318;
   --bg-elevated: #1a1d24;
+  --bg-bar: rgba(13, 15, 20, 0.95);
+  --gold: #e2c57a;
+  --btn-primary-top: #10b981;
+  --btn-primary-bot: #047857;
+  --btn-fold-top: #3f4450;
+  --btn-fold-bot: #272b33;
+  --btn-call-top: #4f79c8;
+  --btn-call-bot: #2f5194;
+  --btn-raise-top: #d4a345;
+  --btn-raise-bot: #9a6f20;
+  --btn-danger-top: #dc4c4c;
+  --btn-danger-bot: #9e2626;
+  --btn-ghost-bg: rgba(255, 255, 255, 0.05);
+  --btn-ghost-border: rgba(226, 197, 122, 0.22);
+  --btn-ghost-hover: rgba(226, 197, 122, 0.11);
 }
 :root[data-bg-theme="emerald_dark"] {
   --bg-deep: #071410;
   --bg-glow: #102a22;
   --bg-panel: #0d1d18;
   --bg-elevated: #152b24;
+  --bg-bar: rgba(9, 22, 18, 0.95);
+  --gold: #e6c677;
+  --btn-primary-top: #2eb872;
+  --btn-primary-bot: #1d8651;
+  --btn-fold-top: #394d46;
+  --btn-fold-bot: #25352f;
+  --btn-call-top: #2f8ea8;
+  --btn-call-bot: #1d6478;
+  --btn-raise-top: #dda23a;
+  --btn-raise-bot: #a47019;
+  --btn-danger-top: #d94c4c;
+  --btn-danger-bot: #9e2a2a;
+  --btn-ghost-bg: rgba(180, 240, 215, 0.06);
+  --btn-ghost-border: rgba(180, 240, 215, 0.15);
+  --btn-ghost-hover: rgba(180, 240, 215, 0.12);
 }
 :root[data-bg-theme="burgundy"] {
   --bg-deep: #12070b;
   --bg-glow: #2e141d;
   --bg-panel: #1c0d13;
   --bg-elevated: #28141c;
+  --bg-bar: rgba(22, 9, 14, 0.95);
+  --gold: #e8c382;
+  --btn-primary-top: #34a878;
+  --btn-primary-bot: #217a55;
+  --btn-fold-top: #573d47;
+  --btn-fold-bot: #3d2830;
+  --btn-call-top: #5376b8;
+  --btn-call-bot: #36528a;
+  --btn-raise-top: #d69642;
+  --btn-raise-bot: #9c641f;
+  --btn-danger-top: #c93b4b;
+  --btn-danger-bot: #8f1d2b;
+  --btn-ghost-bg: rgba(245, 200, 212, 0.06);
+  --btn-ghost-border: rgba(232, 195, 130, 0.22);
+  --btn-ghost-hover: rgba(245, 200, 212, 0.12);
 }
 :root[data-bg-theme="navy"] {
   --bg-deep: #080f1f;
   --bg-glow: #132342;
   --bg-panel: #0e172a;
   --bg-elevated: #172440;
+  --bg-bar: rgba(10, 18, 34, 0.95);
+  --gold: #e5c678;
+  --btn-primary-top: #26b87a;
+  --btn-primary-bot: #188557;
+  --btn-fold-top: #3f4e6b;
+  --btn-fold-bot: #2b374f;
+  --btn-call-top: #3b82f6;
+  --btn-call-bot: #1e56b8;
+  --btn-raise-top: #e09f34;
+  --btn-raise-bot: #a66d14;
+  --btn-danger-top: #e04a52;
+  --btn-danger-bot: #a8252d;
+  --btn-ghost-bg: rgba(186, 214, 255, 0.07);
+  --btn-ghost-border: rgba(186, 214, 255, 0.16);
+  --btn-ghost-hover: rgba(186, 214, 255, 0.13);
 }
 :root[data-bg-theme="mahogany"] {
   --bg-deep: #120c09;
   --bg-glow: #2d1e17;
   --bg-panel: #1c130f;
   --bg-elevated: #291c16;
+  --bg-bar: rgba(22, 15, 11, 0.95);
+  --gold: #e8be72;
+  --btn-primary-top: #32a86c;
+  --btn-primary-bot: #20784b;
+  --btn-fold-top: #59463d;
+  --btn-fold-bot: #3d2f28;
+  --btn-call-top: #4b7ea8;
+  --btn-call-bot: #305a7d;
+  --btn-raise-top: #d49035;
+  --btn-raise-bot: #996018;
+  --btn-danger-top: #cc443f;
+  --btn-danger-bot: #942622;
+  --btn-ghost-bg: rgba(240, 208, 178, 0.06);
+  --btn-ghost-border: rgba(232, 190, 114, 0.22);
+  --btn-ghost-hover: rgba(240, 208, 178, 0.12);
 }
 
 /* Table Felt Themes */
@@ -113,7 +217,7 @@ html, body {
   justify-content: space-between;
   gap: 12px;
   padding: 0 18px;
-  background: rgba(12, 17, 25, 0.94);
+  background: var(--bg-bar);
   border-bottom: 1px solid var(--border-subtle);
   backdrop-filter: blur(8px);
 }
@@ -562,13 +666,13 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 119px;
+  min-height: 102px;
 }
 
 .board-slot {
-  width: 84px;
-  height: 118px;
-  border-radius: 8px;
+  width: 72px;
+  height: 100px;
+  border-radius: 7px;
   border: 1.5px dashed rgba(255, 255, 255, 0.14);
   background: rgba(0, 0, 0, 0.12);
 }
@@ -585,11 +689,11 @@ html, body {
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
 }
 
-/* Playing Cards (+30% scale, even pixel dimensions to prevent subpixel aliasing) */
+/* Playing Cards — unified 72x100 (5:7) proportion for board and hole cards */
 .playing-card {
-  width: 84px;
-  height: 118px;
-  border-radius: 8px;
+  width: 72px;
+  height: 100px;
+  border-radius: 7px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
   flex-shrink: 0;
 }
@@ -607,17 +711,17 @@ html, body {
 }
 
 .seat-cards .playing-card {
-  width: 62px;
-  height: 88px;
+  width: 72px;
+  height: 100px;
 }
 
 .seat-hero .seat-cards .playing-card {
-  width: 76px;
-  height: 106px;
+  width: 72px;
+  height: 100px;
 }
 
 .seat-cards .playing-card + .playing-card {
-  margin-left: -15px;
+  margin-left: -14px;
 }
 
 @keyframes cardDeal {
@@ -658,13 +762,8 @@ html, body {
   min-width: 118px;
   padding: 5px 8px;
 }
-.seats-layer.table-dense .seat-cards .playing-card {
-  width: 54px;
-  height: 76px;
-}
-.seats-layer.table-dense .seat-hero .seat-cards .playing-card {
-  width: 68px;
-  height: 96px;
+.seats-layer.table-dense .seat-cards .playing-card + .playing-card {
+  margin-left: -18px;
 }
 .seats-layer.table-dense .seat-timer-track {
   width: 118px;
@@ -1143,11 +1242,20 @@ html, body {
 
 .style-menu-btn {
   flex: 1;
-  border: 1px solid var(--border-subtle);
+  background: var(--btn-ghost-bg);
+  border: 1px solid var(--btn-ghost-border);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.35px;
+  padding: 6px 12px;
   justify-content: center;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 .style-menu-btn:hover {
-  border-color: rgba(229, 193, 108, 0.55);
+  background: var(--btn-ghost-hover);
+  border-color: var(--gold);
+  color: var(--gold);
 }
 
 .style-modal-card {
@@ -1454,7 +1562,7 @@ html, body {
   justify-content: space-between;
   gap: 14px;
   padding: 12px 22px;
-  background: rgba(13, 19, 28, 0.96);
+  background: var(--bg-bar);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -1556,13 +1664,26 @@ html, body {
 .btn-sm { padding: 5px 11px; font-size: 12px; }
 .btn-lg { padding: 10px 22px; font-size: 14px; }
 
-.btn-primary { background: linear-gradient(180deg, #2ecc71, #229954); }
-.btn-fold { background: linear-gradient(180deg, #4b5563, #374151); }
-.btn-check, .btn-call { background: linear-gradient(180deg, #3b82f6, #1d4ed8); }
-.btn-bet, .btn-raise { background: linear-gradient(180deg, #f59e0b, #b45309); }
-.btn-allin, .btn-danger { background: linear-gradient(180deg, #ef4444, #b91c1c); }
-.btn-ghost { background: rgba(255, 255, 255, 0.08); color: var(--text-main); }
-.btn-preset { padding: 4px 8px; font-size: 11px; background: rgba(255, 255, 255, 0.08); color: var(--text-main); }
+.btn-primary { background: linear-gradient(180deg, var(--btn-primary-top), var(--btn-primary-bot)); }
+.btn-fold { background: linear-gradient(180deg, var(--btn-fold-top), var(--btn-fold-bot)); }
+.btn-check, .btn-call { background: linear-gradient(180deg, var(--btn-call-top), var(--btn-call-bot)); }
+.btn-bet, .btn-raise { background: linear-gradient(180deg, var(--btn-raise-top), var(--btn-raise-bot)); }
+.btn-allin, .btn-danger { background: linear-gradient(180deg, var(--btn-danger-top), var(--btn-danger-bot)); }
+.btn-ghost {
+  background: var(--btn-ghost-bg);
+  border: 1px solid var(--btn-ghost-border);
+  color: var(--text-main);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: var(--btn-ghost-hover);
+}
+.btn-preset {
+  padding: 4px 8px;
+  font-size: 11px;
+  background: var(--btn-ghost-bg);
+  border: 1px solid var(--btn-ghost-border);
+  color: var(--text-main);
+}
 
 .kbd {
   font-size: 10px;
