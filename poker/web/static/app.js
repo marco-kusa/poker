@@ -101,9 +101,8 @@ const els = {
   newTableSb: document.getElementById("new-table-sb"),
   newTableBbLabel: document.getElementById("new-table-bb-label"),
   newTableBuyin: document.getElementById("new-table-buyin"),
+  newTableMaxBuyin: document.getElementById("new-table-max-buyin"),
   newTableBuyinRange: document.getElementById("new-table-buyin-range"),
-  newTableStyle: document.getElementById("new-table-style"),
-  newTableFourColor: document.getElementById("new-table-fourcolor"),
   blindPresets: document.getElementById("blind-presets"),
   seatCountPills: document.getElementById("seat-count-pills"),
   toast: document.getElementById("toast"),
@@ -1643,11 +1642,15 @@ let selectedSeatCount = 6;
 function syncModalBlindDerived(sbValue) {
   const sb = Math.max(1, Math.trunc(Number(sbValue) || 10));
   const bb = sb * 2;
+  const minBuy = bb * 20;
+  const defBuy = bb * 100;
+  const maxBuy = bb * 300;
   els.newTableBbLabel.textContent = `Big Blind: $${bb.toLocaleString()}`;
-  els.newTableBuyin.value = String(bb * 100);
-  els.newTableBuyin.min = String(bb * 20);
-  els.newTableBuyin.max = String(bb * 300);
-  els.newTableBuyinRange.textContent = `Min $${(bb * 20).toLocaleString()} • Max $${(bb * 300).toLocaleString()}`;
+  els.newTableBuyin.value = String(defBuy);
+  els.newTableBuyin.min = String(minBuy);
+  els.newTableMaxBuyin.value = String(maxBuy);
+  els.newTableMaxBuyin.min = String(minBuy);
+  els.newTableBuyinRange.textContent = `Min $${minBuy.toLocaleString()} (20 BB)`;
 }
 
 function openCreateTableModal() {
@@ -1714,8 +1717,13 @@ els.createForm.addEventListener("submit", (e) => {
   const name = els.newTableName.value.trim();
   const sb = Number(els.newTableSb.value);
   const buyIn = Number(els.newTableBuyin.value);
+  const maxBuyIn = Number(els.newTableMaxBuyin.value);
   if (!name) {
     showToast("Please enter a table title");
+    return;
+  }
+  if (maxBuyIn < buyIn) {
+    showToast("Maximum buy-in must be at least the default buy-in");
     return;
   }
   sendMsg({
@@ -1724,8 +1732,7 @@ els.createForm.addEventListener("submit", (e) => {
     small_blind: sb,
     max_seats: selectedSeatCount,
     default_buy_in: buyIn,
-    card_style: els.newTableStyle.value,
-    four_color: els.newTableFourColor.checked,
+    max_buy_in: maxBuyIn,
   });
 });
 

@@ -209,7 +209,7 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 self.assertTrue(sync["room"]["is_admin"])
                 self.assertEqual(len(sync["room"]["tables"]), 3)
 
-                # Create a custom 8-max $50/$100 table
+                # Create a custom 8-max $50/$100 table with custom max_buy_in
                 ws.send_json(
                     {
                         "type": "CREATE_TABLE",
@@ -217,15 +217,24 @@ class TestMultiUserWebRoom(unittest.TestCase):
                         "small_blind": 50,
                         "max_seats": 8,
                         "default_buy_in": 10000,
+                        "max_buy_in": 25000,
                     }
                 )
                 created_id = None
+                vip_summary = None
                 for _ in range(100):
                     msg = ws.receive_json()
-                    if msg["type"] == "TABLE_CREATED":
+                    if msg["type"] == "ROOM_SYNC":
+                        vip_summary = next(
+                            (t for t in msg["room"]["tables"] if t["name"] == "VIP Lounge"),
+                            vip_summary,
+                        )
+                    elif msg["type"] == "TABLE_CREATED":
                         created_id = msg["table_id"]
                         break
                 self.assertIsNotNone(created_id)
+                self.assertIsNotNone(vip_summary)
+                self.assertEqual(vip_summary["max_buy_in"], 25000)
 
                 # Admin sits in at VIP Lounge, then deletes it and gets full refund
                 ws.send_json(

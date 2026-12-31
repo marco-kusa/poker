@@ -93,7 +93,6 @@ class WebRoomHub(object):
     async def _on_table_event(self, table_id: str, event: dict):
         if not self.connections:
             return
-        lt = self.room.get_table(table_id)
         for ws, username in list(self.connections.items()):
             await self._send_safe(
                 ws,
@@ -101,7 +100,9 @@ class WebRoomHub(object):
                     "type": "ROOM_EVENT",
                     "table_id": table_id,
                     "event": event,
-                    "state": lt.get_state(viewer=username),
+                    "state": self.room.get_table_state_for_user(
+                        table_id, viewer=username
+                    ),
                     "room": self.room.get_room_summary(viewer=username),
                 },
             )
@@ -533,8 +534,7 @@ def create_app(
                         sb = msg.get("small_blind", 10)
                         max_seats = msg.get("max_seats", 6)
                         default_buy_in = msg.get("default_buy_in")
-                        card_style = msg.get("card_style", "classic")
-                        four_color = bool(msg.get("four_color", False))
+                        max_buy_in = msg.get("max_buy_in")
                         try:
                             if isinstance(sb, bool):
                                 raise ValueError
@@ -546,6 +546,10 @@ def create_app(
                                 if isinstance(default_buy_in, bool):
                                     raise ValueError
                                 default_buy_in = int(default_buy_in)
+                            if max_buy_in is not None:
+                                if isinstance(max_buy_in, bool):
+                                    raise ValueError
+                                max_buy_in = int(max_buy_in)
                         except (TypeError, ValueError):
                             raise InvalidActionError("Invalid table numeric parameters")
 
@@ -554,19 +558,40 @@ def create_app(
                             small_blind=sb,
                             max_seats=max_seats,
                             default_buy_in=default_buy_in,
-                            card_style=card_style,
-                            four_color=four_color,
+                            max_buy_in=max_buy_in,
                         )
                         await hub.broadcast_sync_all()
                         await hub._send_safe(
                             ws, {"type": "TABLE_CREATED", "table_id": lt.id}
                         )
                     elif mtype == "UPDATE_TABLE_STYLE":
-                        await hub.room.update_table_appearance(
+                        pref = hub.room.set_user_table_pref(
+                            username=username,
                             table_id=table_id,
                             card_style=msg.get("card_style"),
                             four_color=msg.get("four_color"),
                         )
+                        # Push updated preference to all of THIS user's connected sockets
+                        for uws, uname in list(hub.connections.items()):
+                            if uname == username:
+                                await hub._send_safe(
+                                    uws,
+                                    {
+                                        "type": "ROOM_EVENT",
+                                        "table_id": table_id,
+                                        "event": {
+                                            "type": "TABLE_STYLE_UPDATED",
+                                            "table_id": table_id,
+                                            **pref,
+                                        },
+                                        "state": hub.room.get_table_state_for_user(
+                                            table_id, viewer=username
+                                        ),
+                                        "room": hub.room.get_room_summary(
+                                            viewer=username
+                                        ),
+                                    },
+                                )
                     elif mtype == "DELETE_TABLE":
                         await hub.room.delete_table(table_id, deleted_by=username)
                         await hub.broadcast_sync_all(

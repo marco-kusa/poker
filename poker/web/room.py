@@ -817,6 +817,8 @@ class PokerRoom:
         self.tables: Dict[str, LiveTable] = {}
         self.archived_tables: Dict[str, dict] = {}
         self.bankrolls: Dict[str, PlayerBankroll] = {}
+        # Per-user, per-table display preferences: username -> { table_id -> {card_style, four_color} }
+        self.user_table_prefs: Dict[str, Dict[str, dict]] = {}
 
         restored = self.state_store.load() if self.state_store is not None else None
         if restored is not None and restored.get("version", 1) >= 2:
@@ -824,6 +826,7 @@ class PokerRoom:
             self.bankrolls = restored.get("bankrolls", {})
             self._table_counter = restored.get("table_counter", 0)
             self.archived_tables = dict(restored.get("archived_tables", {}))
+            self.user_table_prefs = dict(restored.get("user_table_prefs", {}))
             for uname in self.auth.users:
                 self._ensure_bankroll(uname)
             for t_snap in restored["tables"]:
@@ -897,6 +900,7 @@ class PokerRoom:
             "table_counter": self._table_counter,
             "tables": [lt.to_snapshot() for lt in self.tables.values()],
             "archived_tables": dict(self.archived_tables),
+            "user_table_prefs": dict(self.user_table_prefs),
         }
         self.state_store.save_atomic(snapshot)
 
@@ -1348,12 +1352,64 @@ class PokerRoom:
                 )
         return seats
 
+    def get_user_table_pref(self, username: str, table_id: str) -> dict:
+        prefs = self.user_table_prefs.get(username, {}).get(table_id, {})
+        style = prefs.get("card_style", "classic")
+        if style not in VALID_CARD_STYLES:
+            style = "classic"
+        return {
+            "card_style": style,
+            "four_color": bool(prefs.get("four_color", False)),
+        }
+
+    def set_user_table_pref(
+        self,
+        username: str,
+        table_id: str,
+        card_style: Optional[str] = None,
+        four_color: Optional[bool] = None,
+    ) -> dict:
+        self.get_table(table_id)
+        current = self.get_user_table_pref(username, table_id)
+        if card_style is not None:
+            if card_style not in VALID_CARD_STYLES:
+                raise InvalidActionError(f"Unknown card style: {card_style!r}")
+            current["card_style"] = card_style
+        if four_color is not None:
+            current["four_color"] = bool(four_color)
+        self.user_table_prefs.setdefault(username, {})[table_id] = current
+        self._log(
+            "USER_TABLE_PREF_UPDATED",
+            username=username,
+            table_id=table_id,
+            card_style=current["card_style"],
+            four_color=current["four_color"],
+        )
+        self.save_state()
+        return current
+
+    def get_table_state_for_user(self, table_id: str, viewer: str) -> dict:
+        lt = self.get_table(table_id)
+        state = lt.get_state(viewer=viewer)
+        pref = self.get_user_table_pref(viewer, table_id)
+        state["card_style"] = pref["card_style"]
+        state["four_color"] = pref["four_color"]
+        return state
+
     def get_room_summary(self, viewer: str) -> dict:
         acct = self.auth.users.get(viewer)
+        tables_summary = []
+        for lt in self.tables.values():
+            s = lt.get_summary(viewer)
+            pref = self.get_user_table_pref(viewer, lt.id)
+            s["card_style"] = pref["card_style"]
+            s["four_color"] = pref["four_color"]
+            tables_summary.append(s)
+
         summary = {
             "viewer": viewer,
             "is_admin": acct.is_admin if acct else False,
-            "tables": [lt.get_summary(viewer) for lt in self.tables.values()],
+            "tables": tables_summary,
             "bankroll": self.get_bankroll(viewer).to_dict(
                 self.user_active_seats_info(viewer)
             ),
@@ -1364,4 +1420,7 @@ class PokerRoom:
         return summary
 
     def get_all_table_states(self, viewer: str) -> Dict[str, dict]:
-        return {tid: lt.get_state(viewer) for tid, lt in self.tables.items()}
+        return {
+            tid: self.get_table_state_for_user(tid, viewer=viewer)
+            for tid in self.tables
+        }
