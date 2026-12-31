@@ -782,9 +782,29 @@ function renderPrevHandResultsHtml(players) {
     </div>`;
 }
 
+function renderHistoryBoardHtml(board, fourColor) {
+  if (!board || !board.length) return "";
+  const cards = board
+    .map((c) => {
+      const suit = c.slice(1);
+      const suitCls =
+        suit === "♥"
+          ? "suit-heart"
+          : suit === "♦"
+          ? "suit-diamond"
+          : suit === "♣"
+          ? "suit-club"
+          : "suit-spade";
+      return `<span class="hist-card ${suitCls}${fourColor ? " four-color" : ""}">${c}</span>`;
+    })
+    .join("");
+  return `<div class="prev-board-line">${cards}</div>`;
+}
+
 function renderHistoryAndSeatPanel(table) {
   const hand = table.hand;
   const handId = hand ? hand.hand_id : null;
+  const fourColor = Boolean(table.four_color);
   els.sidebarTableTitle.textContent = `${table.table_name} (${table.blinds})`;
   els.btnLiveHistory.href = `/table-history/${encodeURIComponent(table.table_id)}`;
   els.handBadge.textContent = `#${table.hand_number || 0}`;
@@ -792,7 +812,7 @@ function renderHistoryAndSeatPanel(table) {
 
   const history = hand?.history || [];
   const prevHands = (table.recent_hands || []).filter((h) => h.hand_id !== handId).slice(-20);
-  const historyKey = `${table.table_id}:${handId}:${history.length}:${prevHands.length}:${prevHands[prevHands.length - 1]?.hand_id || ""}`;
+  const historyKey = `${table.table_id}:${handId}:${history.length}:${prevHands.length}:${prevHands[prevHands.length - 1]?.hand_id || ""}:${fourColor}`;
 
   if (historyKey !== state.lastHistoryKey) {
     const wasNearBottom =
@@ -810,10 +830,7 @@ function renderHistoryAndSeatPanel(table) {
           const board = ph.board || [];
           const potAmt =
             ph.pot_total || (ph.players || []).reduce((s, p) => s + (p.won || 0), 0);
-          const boardHtml =
-            board.length > 0
-              ? `<div class="prev-board-line">${board.join("  ")}</div>`
-              : "";
+          const boardHtml = renderHistoryBoardHtml(board, fourColor);
           return `
             <details class="prev-hand-group" data-prev-hand="${ph.hand_id}" ${isOpen ? "open" : ""}>
               <summary>
