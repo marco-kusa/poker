@@ -155,7 +155,6 @@ class Player(object):
             self.last_action = "Post"
         if self.last_action == "Raise" and actual_bet == minbet:
             self.last_action = "MinRaise"
-        TakeValue(self.stack, betsize)
         self.curbet = self.curbet + actual_bet
         # Need to trigger value change
         self.stack = self.stack
