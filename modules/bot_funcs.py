@@ -1,5 +1,4 @@
 import random
-import time
 from modules.hand_funcs import Deck, HandRank
 from modules.helper_funcs import GetTotalPotsValue
 
@@ -184,10 +183,10 @@ class PokerBot(object):
         return max(min_add, min(rounded, stack))
 
     def decide(self, hand, player, options):
-        """Return (action_name, betsize_or_False) where betsize is additional chips to put in."""
-        if self.delay:
-            time.sleep(random.uniform(*self.delay))
-
+        """
+        Pure decision logic: return (action_name, betsize_or_None) where betsize is
+        additional chips to put in. Delays are handled by the caller (CLI or async controller).
+        """
         highest_bet = max(
             (p.curbet for p in hand.players if isinstance(p.curbet, int)),
             default=0,
@@ -219,26 +218,26 @@ class PokerBot(object):
 
             if effective_equity >= raise_threshold or is_bluff:
                 if "Raise" in options:
-                    min_add = max(1, player.GetMinRaise() - player.curbet)
+                    min_add = max(1, player.GetMinRaise(hand) - player.curbet)
                     # Size between min-raise and ~70% pot
                     desired = max(
                         min_add, int(to_call + pot * random.uniform(0.5, 0.75))
                     )
                     size = self._size_bet(desired, min_add, player.stack.value)
                     if size >= player.stack.value and "AllIn" in options:
-                        return "AllIn", False
+                        return "AllIn", None
                     return "Raise", size
                 if "AllIn" in options and effective_equity >= 0.65:
-                    return "AllIn", False
+                    return "AllIn", None
 
             # Call if equity clears pot odds (adjusted by looseness)
             if effective_equity + self.call_looseness >= pot_odds:
                 if "Call" in options:
-                    return "Call", False
+                    return "Call", None
                 if "AllIn" in options:
-                    return "AllIn", False
+                    return "AllIn", None
 
-            return "Fold", False
+            return "Fold", None
 
         # --- Case 2: Checked to us (or BB option pre-flop) ---
         bet_threshold = 0.52 - (self.aggression * 0.14)
@@ -250,18 +249,18 @@ class PokerBot(object):
                 desired = max(bb, int(pot * random.uniform(0.45, 0.75)))
                 size = self._size_bet(desired, min_add, player.stack.value)
                 if size >= player.stack.value and "AllIn" in options:
-                    return "AllIn", False
+                    return "AllIn", None
                 return "Bet", size
             if "Raise" in options:
-                min_add = max(1, player.GetMinRaise() - player.curbet)
+                min_add = max(1, player.GetMinRaise(hand) - player.curbet)
                 desired = max(min_add, int(bb * random.uniform(2.5, 3.5)))
                 size = self._size_bet(desired, min_add, player.stack.value)
                 if size >= player.stack.value and "AllIn" in options:
-                    return "AllIn", False
+                    return "AllIn", None
                 return "Raise", size
             if "AllIn" in options and effective_equity >= 0.65:
-                return "AllIn", False
+                return "AllIn", None
 
         if "Check" in options:
-            return "Check", False
-        return options[0], False
+            return "Check", None
+        return options[0], None
