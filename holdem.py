@@ -444,10 +444,6 @@ class Hand(object):
         self.street += 1
         PersistHand(self)
 
-    def PlayerBettingOver(self):
-        # Skip betting turn if player has folded or is all in
-        return True if p.curbet == "Fold" or p.stack.value == 0 else False
-
     def StreetBettingOver(self, idx):
         if self.street == 2:  # PreFlop
             if (
