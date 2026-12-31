@@ -306,8 +306,10 @@ export function computeTableStackPositions(
   const pxToSvgY = TABLE_H / h;
 
   // Real CSS pixel footprints converted into 1100x620 SVG units
+  // (cards sit above seat center; compact info box sits below)
   const seatHalfW = 76 * pxToSvgX;
-  const seatHalfH = 86 * pxToSvgY;
+  const seatTopH = 86 * pxToSvgY;
+  const seatBotH = 62 * pxToSvgY;
   const stackHalfW = 46 * pxToSvgX;
   const stackHalfH = 20 * pxToSvgY;
   const uniformClearance = 24 * Math.min(pxToSvgX, pxToSvgY);
@@ -332,13 +334,15 @@ export function computeTableStackPositions(
     const ny = vy / len;
 
     // Exact ray exit distance from the seat's card+box AABB along (nx, ny)
+    const seatVertH = ny > 0 ? seatBotH : seatTopH;
     const tx = Math.abs(nx) > 1e-4 ? seatHalfW / Math.abs(nx) : 1e9;
-    const ty = Math.abs(ny) > 1e-4 ? seatHalfH / Math.abs(ny) : 1e9;
+    const ty = Math.abs(ny) > 1e-4 ? seatVertH / Math.abs(ny) : 1e9;
     const tExit = Math.min(tx, ty);
 
-    // Uniform edge-to-edge clearance from every player's seat boundary
+    // Uniform edge-to-edge clearance (20% tighter for top-half players)
     const stackExtent = Math.abs(nx) * stackHalfW + Math.abs(ny) * stackHalfH;
-    const dist = tExit + uniformClearance + stackExtent;
+    const baseDist = tExit + uniformClearance + stackExtent;
+    const dist = sy < FELT_CY ? baseDist * 0.8 : baseDist;
 
     const cx = sx + nx * dist;
     const cy = sy + ny * dist;
