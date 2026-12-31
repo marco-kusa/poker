@@ -742,6 +742,46 @@ function renderHistoryEntriesHtml(entries) {
     .join("");
 }
 
+function getLastStreetFromHand(ph) {
+  let street = "PreFlop";
+  for (const row of ph.history || []) {
+    if (row && row[0] === "New Street:" && row[1]) {
+      street = row[1];
+    }
+  }
+  const boardLen = (ph.board || []).length;
+  if (boardLen === 5) return "River";
+  if (boardLen === 4) return "Turn";
+  if (boardLen === 3) return "Flop";
+  return street;
+}
+
+function renderPrevHandResultsHtml(players) {
+  const rows = [...(players || [])]
+    .filter((p) => p.net !== 0 || p.won > 0)
+    .sort((a, b) => b.net - a.net);
+
+  if (!rows.length) {
+    return "";
+  }
+
+  return `
+    <div class="prev-results-box">
+      <div class="prev-results-title">Hand Results</div>
+      ${rows
+        .map((p) => {
+          const cls = p.net > 0 ? "pos" : p.net < 0 ? "neg" : "muted";
+          const isYou = p.name === state.viewer;
+          return `
+            <div class="prev-result-row">
+              <span class="r-name ${isYou ? "you" : ""}">${p.name}</span>
+              <span class="r-net ${cls}">${fmtSigned(p.net)}</span>
+            </div>`;
+        })
+        .join("")}
+    </div>`;
+}
+
 function renderHistoryAndSeatPanel(table) {
   const hand = table.hand;
   const handId = hand ? hand.hand_id : null;
@@ -766,18 +806,31 @@ function renderHistoryAndSeatPanel(table) {
       html += prevHands
         .map((ph) => {
           const isOpen = state.expandedPrevHands.has(ph.hand_id);
-          const winners = (ph.players || []).filter((p) => p.won > 0);
-          const winTxt = winners.length
-            ? winners.map((w) => `${w.name} +$${w.won}`).join(", ")
-            : `Pot $${ph.pot_total || 0}`;
-          const boardTxt = ph.board && ph.board.length ? ph.board.join(" ") : "PreFlop";
+          const lastStreet = getLastStreetFromHand(ph);
+          const board = ph.board || [];
+          const potAmt =
+            ph.pot_total || (ph.players || []).reduce((s, p) => s + (p.won || 0), 0);
+          const boardHtml =
+            board.length > 0
+              ? `<div class="prev-board-line">${board.join("  ")}</div>`
+              : "";
           return `
             <details class="prev-hand-group" data-prev-hand="${ph.hand_id}" ${isOpen ? "open" : ""}>
               <summary>
-                <span>▸ Hand #${ph.hand_number} (${boardTxt})</span>
-                <span class="pos">${winTxt}</span>
+                <div class="prev-summary-top">
+                  <span class="prev-summary-left">
+                    <span class="prev-caret">▸</span>
+                    <span>Hand #${ph.hand_number}</span>
+                    <span class="prev-street-tag">${lastStreet}</span>
+                  </span>
+                  <span class="prev-pot">Pot ${fmtMoney(potAmt)}</span>
+                </div>
+                ${boardHtml}
               </summary>
-              <div class="prev-hand-body">${renderHistoryEntriesHtml(ph.history)}</div>
+              <div class="prev-hand-body">
+                ${renderHistoryEntriesHtml(ph.history)}
+                ${renderPrevHandResultsHtml(ph.players)}
+              </div>
             </details>`;
         })
         .join("");

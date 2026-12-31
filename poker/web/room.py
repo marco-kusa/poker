@@ -371,7 +371,7 @@ class LiveTable:
                         "hand_id": hand.id,
                         "timestamp": round(time.time(), 2),
                         "board": hand_dict["board"],
-                        "pot_total": hand_dict["pot_total"],
+                        "pot_total": sum(p.hand_winnings for p in all_p) or hand_dict["pot_total"],
                         "showdown": hand_dict["showdown"],
                         "players": [
                             {
