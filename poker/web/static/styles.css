@@ -146,8 +146,21 @@ html, body {
   animation: pulse 1s ease-in-out infinite;
 }
 
-.tab-close {
+.tab-popout {
   margin-left: 2px;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.tab-popout:hover {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+}
+
+.tab-close {
+  margin-left: 1px;
   padding: 0 4px;
   border-radius: 4px;
   color: var(--text-muted);

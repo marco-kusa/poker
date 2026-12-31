@@ -9,6 +9,12 @@ const ACTION_KEYS = {
   AllIn: "6",
 };
 
+function getInitialTabFromUrl() {
+  const seg = decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, ""));
+  if (!seg || seg.includes("/")) return "main";
+  return seg;
+}
+
 const state = {
   ws: null,
   reconnectTimer: null,
@@ -16,7 +22,7 @@ const state = {
   viewer: null,
   room: null, // { viewer, is_admin, tables: [...], bankroll: {...}, admin_users?: [...], archived_tables?: [...] }
   tableStates: {}, // table_id -> table state dict
-  selectedTab: "main", // table_id, "bankroll", "admin", or null (0 tables)
+  selectedTab: getInitialTabFromUrl(), // table_id, "bankroll", "admin", or null (0 tables)
   toastTimer: null,
   // Render caches for the currently viewed table (prevents flicker)
   renderedTableId: null,
@@ -254,6 +260,10 @@ function connect() {
 function selectTab(tabId) {
   if (state.selectedTab === tabId) return;
   state.selectedTab = tabId;
+  const newPath = tabId ? `/${encodeURIComponent(tabId)}` : "/";
+  if (location.pathname !== newPath) {
+    history.replaceState(null, "", newPath);
+  }
   if (tabId !== "bankroll" && tabId !== "admin" && state.renderedTableId !== tabId) {
     resetTableCaches();
   }
@@ -322,10 +332,15 @@ function createTableTabNode(t) {
   actEl.className = "tab-act-pill hidden";
   actEl.textContent = "ACT";
 
+  const popoutEl = document.createElement("span");
+  popoutEl.className = "tab-popout";
+  popoutEl.textContent = "↗";
+  popoutEl.title = `Open ${t.name} in a new browser tab`;
+
   const closeEl = document.createElement("span");
   closeEl.className = "tab-close hidden";
   closeEl.textContent = "×";
-  closeEl.title = `Delete ${t.name}`;
+  closeEl.title = `Archive & close ${t.name}`;
 
   const node = {
     btn,
@@ -334,11 +349,16 @@ function createTableTabNode(t) {
     nameEl,
     subEl,
     actEl,
+    popoutEl,
     closeEl,
     tableName: t.name,
   };
 
   btn.addEventListener("click", () => selectTab(t.id));
+  popoutEl.addEventListener("click", (e) => {
+    e.stopPropagation();
+    window.open(`/${encodeURIComponent(t.id)}`, "_blank", "noopener");
+  });
   closeEl.addEventListener("click", (e) => {
     e.stopPropagation();
     if (
@@ -350,7 +370,7 @@ function createTableTabNode(t) {
     }
   });
 
-  btn.append(dotEl, joiningEl, nameEl, subEl, actEl, closeEl);
+  btn.append(dotEl, joiningEl, nameEl, subEl, actEl, popoutEl, closeEl);
   els.tableTabs.insertBefore(btn, newTableTabBtn);
   return node;
 }

@@ -619,6 +619,12 @@ def create_app(
             hub.connections.pop(ws, None)
             await hub.room.on_user_disconnected(username, hub.connected_usernames())
 
+    # Catch-all top-level table route (`/<table_id>`) so each table can be opened
+    # directly in its own browser tab (placed last so /api, /admin, /static, /ws win)
+    @app.get("/{table_id}")
+    async def table_direct_page(table_id: str):
+        return FileResponse(STATIC_DIR / "index.html")
+
     return app
 
 

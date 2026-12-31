@@ -29,10 +29,14 @@ class TestMultiUserWebRoom(unittest.TestCase):
             data_dir=None,
         )
         with TestClient(app) as client:
-            # Index HTML and static assets load (shows login gate)
+            # Index HTML and direct /<table_id> routes load (shows login gate)
             r = client.get("/")
             self.assertEqual(r.status_code, 200)
             self.assertIn("login-form", r.text)
+
+            r_direct = client.get("/main")
+            self.assertEqual(r_direct.status_code, 200)
+            self.assertIn("login-form", r_direct.text)
 
             # Unauthenticated /api/me -> authenticated: False
             me = client.get("/api/me").json()
