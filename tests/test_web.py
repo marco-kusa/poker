@@ -395,10 +395,23 @@ class TestMultiUserWebRoom(unittest.TestCase):
                         self.assertEqual(msg["state"]["table_theme"], "royal_blue")
                         self.assertTrue(msg["state"]["four_color"])
                         self.assertTrue(msg["state"]["reveal_cards"])
+                        self.assertEqual(msg["state"]["admin_revealing"], [DEFAULT_ADMIN_USERNAME])
                         if msg["state"]["hand"]:
                             for p in msg["state"]["hand"]["players"]:
                                 self.assertEqual(len(p["cards"]), 2)
                         break
+
+                # Verify non-admin player is warned that admin can see cards
+                saved_admin_cookies = dict(admin_client.cookies)
+                admin_client.cookies.clear()
+                self.assertEqual(_login(admin_client, "player1", "pw1").status_code, 200)
+                p1_room = admin_client.get("/api/room").json()
+                self.assertEqual(
+                    p1_room["table_states"]["main"]["admin_revealing"],
+                    [DEFAULT_ADMIN_USERNAME],
+                )
+                admin_client.cookies.clear()
+                admin_client.cookies.update(saved_admin_cookies)
 
                 # Admin freezes and unfreezes "main"
                 ws.send_json({"type": "FREEZE_TABLE", "table_id": "main", "frozen": True})

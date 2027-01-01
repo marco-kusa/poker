@@ -94,6 +94,7 @@ const els = {
   potsBar: document.getElementById("pots-bar"),
   boardCards: document.getElementById("board-cards"),
   statusBanner: document.getElementById("status-banner"),
+  adminRevealWarning: document.getElementById("admin-reveal-warning"),
   stacksLayer: document.getElementById("stacks-layer"),
   tableDealerBtn: document.getElementById("table-dealer-btn"),
   seatsLayer: document.getElementById("seats-layer"),
@@ -1395,6 +1396,15 @@ function renderActiveTable() {
   if (isAdmin) {
     els.tableRevealCards.checked = Boolean(table.reveal_cards);
     els.tableFreezeToggle.checked = Boolean(table.admin_frozen);
+  }
+  const otherRevealingAdmins = (table.admin_revealing || []).filter(
+    (u) => u !== state.viewer
+  );
+  if (otherRevealingAdmins.length > 0) {
+    els.adminRevealWarning.textContent = `Admin notice: ${otherRevealingAdmins.join(", ")} can currently view all hole cards at this table.`;
+    els.adminRevealWarning.classList.remove("hidden");
+  } else {
+    els.adminRevealWarning.classList.add("hidden");
   }
   syncStyleModalUI(table);
   renderSeats(table);

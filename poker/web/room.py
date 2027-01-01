@@ -1505,6 +1505,18 @@ class PokerRoom:
         self.save_state()
         return current
 
+    def admins_revealing_table(self, table_id: str) -> List[str]:
+        """Return sorted list of admin usernames who currently have reveal_cards enabled on `table_id`."""
+        revealing = []
+        for uname, acct in self.auth.users.items():
+            if not acct.is_admin:
+                continue
+            prefs = self.user_table_prefs.get(uname, {}).get(table_id, {})
+            if prefs.get("reveal_cards"):
+                revealing.append(uname)
+        revealing.sort()
+        return revealing
+
     def get_table_state_for_user(self, table_id: str, viewer: str) -> dict:
         lt = self.get_table(table_id)
         pref = self.get_user_table_pref(viewer, table_id)
@@ -1515,6 +1527,7 @@ class PokerRoom:
         state["bg_theme"] = pref["bg_theme"]
         state["table_theme"] = pref["table_theme"]
         state["reveal_cards"] = pref["reveal_cards"]
+        state["admin_revealing"] = self.admins_revealing_table(table_id)
         return state
 
     def get_room_summary(self, viewer: str) -> dict:

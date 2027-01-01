@@ -695,6 +695,25 @@ html, body {
   scrollbar-color: var(--scroll-thumb) var(--scroll-track);
 }
 
+.admin-reveal-warning {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(127, 29, 29, 0.92);
+  border: 1px solid rgba(252, 165, 165, 0.65);
+  color: #fef2f2;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
 .table-canvas {
   position: relative;
   margin: auto;

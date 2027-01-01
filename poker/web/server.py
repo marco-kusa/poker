@@ -565,6 +565,7 @@ def create_app(
                             ws, {"type": "TABLE_CREATED", "table_id": lt.id}
                         )
                     elif mtype == "UPDATE_TABLE_STYLE":
+                        reveal_changed = "reveal_cards" in msg and msg.get("reveal_cards") is not None
                         pref = hub.room.set_user_table_pref(
                             username=username,
                             table_id=table_id,
@@ -575,9 +576,10 @@ def create_app(
                             table_theme=msg.get("table_theme"),
                             reveal_cards=msg.get("reveal_cards"),
                         )
-                        # Push updated preference to all of THIS user's connected sockets
+                        # Notify all sockets when admin reveal_cards changes (for player warning);
+                        # otherwise push personal style preference only to THIS user's sockets.
                         for uws, uname in list(hub.connections.items()):
-                            if uname == username:
+                            if reveal_changed or uname == username:
                                 await hub._send_safe(
                                     uws,
                                     {
@@ -589,10 +591,10 @@ def create_app(
                                             **pref,
                                         },
                                         "state": hub.room.get_table_state_for_user(
-                                            table_id, viewer=username
+                                            table_id, viewer=uname
                                         ),
                                         "room": hub.room.get_room_summary(
-                                            viewer=username
+                                            viewer=uname
                                         ),
                                     },
                                 )
