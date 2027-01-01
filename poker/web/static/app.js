@@ -736,19 +736,17 @@ function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl
 
   const anim = flyer.animate(
     [
-      { transform: "translate(-50%, -50%) scale(0.82)", opacity: 0 },
-      { transform: `translate(calc(-50% + ${dxPx * 0.1}px), calc(-50% + ${dyPx * 0.1}px)) scale(1.06)`, opacity: 1, offset: 0.1 },
-      { transform: `translate(calc(-50% + ${dxPx * 0.9}px), calc(-50% + ${dyPx * 0.9}px)) scale(1.02)`, opacity: 1, offset: 0.86 },
-      { transform: `translate(calc(-50% + ${dxPx}px), calc(-50% + ${dyPx}px)) scale(0.84)`, opacity: 0 },
+      { transform: "translate(-50%, -50%) scale(0.84)", opacity: 0 },
+      { transform: `translate(calc(-50% + ${dxPx * 0.12}px), calc(-50% + ${dyPx * 0.12}px)) scale(1.06)`, opacity: 1, offset: 0.12 },
+      { transform: `translate(calc(-50% + ${dxPx}px), calc(-50% + ${dyPx}px)) scale(1)`, opacity: 1 },
     ],
     {
-      duration: 2100,
+      duration: 1800,
       delay: delayMs,
       easing: "cubic-bezier(0.22, 0.82, 0.3, 1)",
       fill: "forwards",
     }
   );
-  anim.onfinish = () => flyer.remove();
   anim.oncancel = () => flyer.remove();
 
   if (stackNodeEl) {
@@ -756,7 +754,7 @@ function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl
       stackNodeEl.classList.remove("stack-receive");
       void stackNodeEl.offsetWidth;
       stackNodeEl.classList.add("stack-receive");
-    }, delayMs + 1750);
+    }, delayMs + 1600);
   }
 }
 
@@ -776,18 +774,16 @@ function animatePlayerLoss(stackLeftPct, stackTopPct, lossAmount, seatEl, delayM
   const anim = badge.animate(
     [
       { transform: "translate(-50%, -50%) translateY(0px) scale(0.88)", opacity: 0 },
-      { transform: "translate(-50%, -50%) translateY(-8px) scale(1.04)", opacity: 1, offset: 0.14 },
-      { transform: "translate(-50%, -50%) translateY(-18px) scale(1)", opacity: 1, offset: 0.82 },
-      { transform: "translate(-50%, -50%) translateY(-28px) scale(0.92)", opacity: 0 },
+      { transform: "translate(-50%, -50%) translateY(-10px) scale(1.04)", opacity: 1, offset: 0.16 },
+      { transform: "translate(-50%, -50%) translateY(-20px) scale(1)", opacity: 1 },
     ],
     {
-      duration: 2100,
+      duration: 1800,
       delay: delayMs,
       easing: "cubic-bezier(0.22, 0.82, 0.3, 1)",
       fill: "forwards",
     }
   );
-  anim.onfinish = () => badge.remove();
   anim.oncancel = () => badge.remove();
 
   if (seatEl) {
@@ -1130,8 +1126,19 @@ function renderSeats(table) {
     }
   });
 
+  // Clear previous hand's win/loss badges once the next hand begins (or table clears)
+  if ((!inHand || hand.phase !== "HAND_OVER") && state.awardedHandId !== null && handId !== state.awardedHandId) {
+    if (els.betsLayer) {
+      els.betsLayer.querySelectorAll(".flying-award-chips, .flying-loss-badge").forEach((n) => n.remove());
+    }
+    state.awardedHandId = null;
+  }
+
   // At hand end, slowly ship won chips to winners and animate losses on losing players
   if (inHand && hand.phase === "HAND_OVER" && state.awardedHandId !== handId) {
+    if (els.betsLayer) {
+      els.betsLayer.querySelectorAll(".flying-award-chips, .flying-loss-badge").forEach((n) => n.remove());
+    }
     state.awardedHandId = handId;
     const awardDelay = anyBetSwept ? 620 : 120;
     for (const target of awardTargets) {

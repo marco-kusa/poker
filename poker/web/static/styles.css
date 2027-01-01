@@ -1046,8 +1046,8 @@ body.is-resizing-sidebar * {
   flex-wrap: wrap;
   justify-content: center;
   align-items: flex-end;
-  gap: 8px;
-  min-height: 36px;
+  gap: 10px;
+  min-height: 48px;
 }
 
 .pots-bar.pot-absorb .pot-pill {
@@ -1073,23 +1073,27 @@ body.is-resizing-sidebar * {
 .pot-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 12px;
+  gap: 12px;
+  padding: 7px 18px;
   border-radius: 999px;
-  background: rgba(8, 18, 13, 0.72);
-  border: 1px solid rgba(229, 193, 108, 0.45);
-  color: var(--gold);
-  font-size: 13px;
-  font-weight: 700;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  background: rgba(8, 18, 13, 0.84);
+  border: 1.5px solid rgba(229, 193, 108, 0.62);
+  color: #fde68a;
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
 .pot-chips-wrap {
   display: inline-flex;
   align-items: flex-end;
   line-height: 0;
-  margin-top: -4px;
+  margin-top: -5px;
   margin-bottom: -2px;
+  transform: scale(1.28);
+  transform-origin: center bottom;
 }
 
 .chip-stack-svg {
