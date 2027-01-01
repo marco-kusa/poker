@@ -260,6 +260,50 @@ const els = {
   toast: document.getElementById("toast"),
 };
 
+// Bind login form immediately so it can never fall back to a native GET /? submit
+if (els.loginForm) {
+  els.loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (els.loginError) els.loginError.classList.add("hidden");
+    const submitBtn = els.loginForm.querySelector('button[type="submit"]');
+    const origText = submitBtn ? submitBtn.textContent : "";
+    const username = (els.loginUsername?.value || "").trim();
+    const password = els.loginPassword?.value || "";
+    if (!username || !password) return;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Signing in...";
+    }
+    try {
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (els.loginError) {
+          els.loginError.textContent = data.detail || "Invalid credentials";
+          els.loginError.classList.remove("hidden");
+        }
+        return;
+      }
+      if (els.loginPassword) els.loginPassword.value = "";
+      enterAuthenticatedApp(data.user, data.token);
+    } catch (_) {
+      if (els.loginError) {
+        els.loginError.textContent = "Unable to reach server";
+        els.loginError.classList.remove("hidden");
+      }
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origText;
+      }
+    }
+  });
+}
+
 // Initialize 5 persistent board card slots
 const boardSlotWrappers = [];
 for (let i = 0; i < 5; i++) {
@@ -3080,54 +3124,7 @@ function renderAdminScreen() {
   // Active Tables (Admin can rename live tables)
   const activeTables = state.room.tables || [];
   els.adminTablesCount.textContent = `${activeTables.length} active`;
-  if (els.btnAdminSoftReload) {
-  els.btnAdminSoftReload.addEventListener("click", async () => {
-    const res = await apiFetch("/api/admin/reload-assets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode: "soft" }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showToast(err.detail || "Failed to reload assets");
-    }
-  });
-}
-
-if (els.btnAdminFullReload) {
-  els.btnAdminFullReload.addEventListener("click", async () => {
-    const res = await apiFetch("/api/admin/reload-assets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode: "full" }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showToast(err.detail || "Failed to reload UI");
-    }
-  });
-}
-
-if (els.adminAutoReloadToggle) {
-  els.adminAutoReloadToggle.addEventListener("change", async () => {
-    const enabled = els.adminAutoReloadToggle.checked;
-    const res = await apiFetch("/api/admin/auto-reload", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled }),
-    });
-    if (!res.ok) {
-      els.adminAutoReloadToggle.checked = !enabled;
-      const err = await res.json().catch(() => ({}));
-      showToast(err.detail || "Failed to update Auto-Watch");
-    } else {
-      state.autoReloadAssets = enabled;
-      showToast(enabled ? "Auto-Watch Assets enabled" : "Auto-Watch Assets disabled", "ok");
-    }
-  });
-}
-
-if (els.btnAdminDeleteAllTables) {
+  if (els.btnAdminDeleteAllTables) {
     els.btnAdminDeleteAllTables.disabled = activeTables.length === 0;
   }
   const editingTables =
@@ -3624,37 +3621,12 @@ els.optionsForm.addEventListener("submit", async (e) => {
   showToast("Options saved", true);
 });
 
-els.btnLogout.addEventListener("click", async () => {
+els.btnLogout?.addEventListener("click", async () => {
   await apiFetch("/api/logout", { method: "POST" });
   showLoginScreen();
 });
 
-els.loginForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  els.loginError.classList.add("hidden");
-  const username = els.loginUsername.value.trim();
-  const password = els.loginPassword.value;
-  try {
-    const res = await fetch("/api/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      els.loginError.textContent = data.detail || "Invalid credentials";
-      els.loginError.classList.remove("hidden");
-      return;
-    }
-    els.loginPassword.value = "";
-    enterAuthenticatedApp(data.user, data.token);
-  } catch (_) {
-    els.loginError.textContent = "Unable to reach server";
-    els.loginError.classList.remove("hidden");
-  }
-});
-
-els.adminCreateForm.addEventListener("submit", async (e) => {
+els.adminCreateForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const username = els.adminNewUsername.value.trim();
   const password = els.adminNewPassword.value;
