@@ -222,7 +222,7 @@
       <!-- Horizontal Resizer for Right Sidebar -->
       <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize hand history panel" title="Drag to resize · Double-click to reset"></div>
 
-      <!-- Table Sidebar: Hand History & Table Seat Controls -->
+      <!-- Table Sidebar: Hand History Trigger & Table Seat Controls -->
       <aside class="sidebar">
         <div id="sidebar-history-section" class="sidebar-section sidebar-history-section">
           <div class="sidebar-header">
@@ -230,11 +230,10 @@
             <div class="sidebar-header-right">
               <span id="street-badge" class="pill pill-muted street-pill">—</span>
               <a id="btn-live-history" class="btn btn-ghost btn-xs" href="#" target="_blank" rel="noopener" title="Open live full table history in a new tab">Full ↗</a>
-              <button id="btn-toggle-history" type="button" class="btn btn-ghost btn-xs" title="Hide or show hand history">Hide</button>
+              <button id="btn-toggle-history" type="button" class="btn btn-ghost btn-xs" title="Open or close hand history popup" aria-expanded="false">History</button>
               <button id="btn-collapse-sidebar" type="button" class="btn btn-ghost btn-xs" title="Collapse entire sidebar">»</button>
             </div>
           </div>
-          <div id="history-log" class="history-log"></div>
         </div>
 
         <div class="sidebar-section sidebar-seat-controls">
@@ -285,6 +284,21 @@
           <div id="seat-panel" class="seat-panel"></div>
         </div>
       </aside>
+
+      <!-- Fixed Hand History Popup -->
+      <section id="history-popup" class="history-popup hidden" role="dialog" aria-label="Hand History">
+        <div class="history-popup-header">
+          <div class="history-popup-title-row">
+            <h3>Hand History</h3>
+            <span id="history-popup-hand" class="pill pill-muted">#0</span>
+          </div>
+          <div class="history-popup-actions">
+            <a id="btn-popup-live-history" class="btn btn-ghost btn-xs" href="#" target="_blank" rel="noopener" title="Open live full table history in a new tab">Full ↗</a>
+            <button id="btn-close-history-popup" type="button" class="btn btn-ghost btn-xs" title="Close hand history">✕</button>
+          </div>
+        </div>
+        <div id="history-log" class="history-log"></div>
+      </section>
     </main>
 
     <!-- View 1b: Empty Game View (when 0 tables are opened) -->

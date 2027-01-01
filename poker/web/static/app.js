@@ -194,6 +194,10 @@ const els = {
   sidebarAdminSection: document.getElementById("sidebar-admin-section"),
   btnRenameTableInline: document.getElementById("btn-rename-table-inline"),
   btnLiveHistory: document.getElementById("btn-live-history"),
+  historyPopup: document.getElementById("history-popup"),
+  historyPopupHand: document.getElementById("history-popup-hand"),
+  btnPopupLiveHistory: document.getElementById("btn-popup-live-history"),
+  btnCloseHistoryPopup: document.getElementById("btn-close-history-popup"),
   handBadge: document.getElementById("hand-badge"),
   streetBadge: document.getElementById("street-badge"),
   btnOpenStyleModal: document.getElementById("btn-open-style-modal"),
@@ -2595,8 +2599,12 @@ function renderHistoryAndSeatPanel(table) {
   const handId = hand ? hand.hand_id : null;
   const fourColor = Boolean(table.four_color);
   els.sidebarTableTitle.textContent = `${table.table_name} (${table.blinds})`;
-  els.btnLiveHistory.href = withTokenUrl(`/table-history/${encodeURIComponent(table.table_id)}`);
-  els.handBadge.textContent = `#${table.hand_number || 0}`;
+  const liveHistoryUrl = withTokenUrl(`/table-history/${encodeURIComponent(table.table_id)}`);
+  els.btnLiveHistory.href = liveHistoryUrl;
+  if (els.btnPopupLiveHistory) els.btnPopupLiveHistory.href = liveHistoryUrl;
+  const handNumText = `#${table.hand_number || 0}`;
+  els.handBadge.textContent = handNumText;
+  if (els.historyPopupHand) els.historyPopupHand.textContent = handNumText;
   const curStreet = hand ? hand.street : "—";
   els.streetBadge.textContent = curStreet;
   els.streetBadge.className = `pill pill-muted street-pill ${getStreetClass(curStreet)}`;
@@ -5484,8 +5492,9 @@ function setupSidebarResizer() {
   const resizer = document.getElementById("sidebar-resizer");
   const collapseBtn = document.getElementById("btn-collapse-sidebar");
   const expandBtn = document.getElementById("btn-expand-sidebar");
-  const historySection = document.getElementById("sidebar-history-section");
+  const historyPopup = els.historyPopup || document.getElementById("history-popup");
   const toggleHistoryBtn = document.getElementById("btn-toggle-history");
+  const closeHistoryPopupBtn = els.btnCloseHistoryPopup || document.getElementById("btn-close-history-popup");
   const workspace = els.tableView;
   if (!resizer || !workspace) return;
 
@@ -5493,7 +5502,6 @@ function setupSidebarResizer() {
   const MIN_WIDTH = 240;
   const STORAGE_KEY = "poker_sidebar_width";
   const COLLAPSE_KEY = "poker_sidebar_collapsed";
-  const HISTORY_COLLAPSE_KEY = "poker_history_collapsed";
 
   const maxAllowed = () => Math.max(MIN_WIDTH + 60, Math.min(720, Math.floor(window.innerWidth * 0.55)));
   const clampWidth = (w) => Math.round(Math.max(MIN_WIDTH, Math.min(maxAllowed(), w)));
@@ -5508,34 +5516,36 @@ function setupSidebarResizer() {
     });
   };
 
-  const setHistoryCollapsed = (collapsed, persist = false) => {
-    if (!historySection) return;
-    historySection.classList.toggle("is-collapsed", collapsed);
+  const setHistoryPopupOpen = (open) => {
+    if (!historyPopup) return;
+    historyPopup.classList.toggle("hidden", !open);
     if (toggleHistoryBtn) {
-      toggleHistoryBtn.textContent = collapsed ? "Show" : "Hide";
-      toggleHistoryBtn.title = collapsed ? "Show hand history" : "Hide hand history";
-      toggleHistoryBtn.setAttribute("aria-expanded", String(!collapsed));
+      toggleHistoryBtn.textContent = open ? "Hide" : "History";
+      toggleHistoryBtn.title = open ? "Close hand history popup" : "Open hand history popup";
+      toggleHistoryBtn.setAttribute("aria-expanded", String(open));
+      toggleHistoryBtn.classList.toggle("is-active", open);
     }
-    if (persist) {
-      try {
-        localStorage.setItem(HISTORY_COLLAPSE_KEY, collapsed ? "1" : "0");
-      } catch (_) {}
+    if (open && isMobileViewport()) {
+      setCollapsed(true, false);
     }
   };
 
-  if (toggleHistoryBtn && historySection) {
+  if (toggleHistoryBtn && historyPopup) {
     toggleHistoryBtn.addEventListener("click", () => {
-      setHistoryCollapsed(!historySection.classList.contains("is-collapsed"), true);
+      setHistoryPopupOpen(historyPopup.classList.contains("hidden"));
     });
   }
-
-  let historyCollapsed = true;
-  try {
-    if (localStorage.getItem(HISTORY_COLLAPSE_KEY) === "0") {
-      historyCollapsed = false;
+  if (closeHistoryPopupBtn && historyPopup) {
+    closeHistoryPopupBtn.addEventListener("click", () => setHistoryPopupOpen(false));
+  }
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && historyPopup && !historyPopup.classList.contains("hidden")) {
+      setHistoryPopupOpen(false);
     }
-  } catch (_) {}
-  setHistoryCollapsed(historyCollapsed, false);
+  });
+
+  // Always hidden by default on load
+  setHistoryPopupOpen(false);
 
   const setCollapsed = (collapsed, persist = false) => {
     workspace.classList.toggle("sidebar-collapsed", collapsed);
