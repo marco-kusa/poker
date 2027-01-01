@@ -639,7 +639,7 @@ function resetTableCaches() {
   }
   state.betNodes.clear();
   if (els.betsLayer) {
-    els.betsLayer.querySelectorAll(".flying-bet-chips, .flying-award-chips, .flying-loss-badge").forEach((n) => n.remove());
+    els.betsLayer.querySelectorAll(".flying-bet-chips, .flying-award-chips, .flying-loss-badge, .flying-fold-badge").forEach((n) => n.remove());
   }
   state.lastHandId = null;
   state.lastStreet = null;
@@ -867,7 +867,35 @@ function createBetNode(name) {
     lastBet: 0,
     lastLeftPct: 50,
     lastTopPct: 50,
+    lastCheckKey: "",
+    lastFoldKey: "",
   };
+}
+
+function spawnFoldFeltAnimation(betLeftPct, betTopPct, stackLeftPct, stackTopPct) {
+  if (!els.betsLayer) return;
+  const layerW = els.betsLayer.clientWidth || 1100;
+  const layerH = els.betsLayer.clientHeight || 620;
+  const fromDx = ((stackLeftPct - betLeftPct) / 100) * layerW * 0.45;
+  const fromDy = ((stackTopPct - betTopPct) / 100) * layerH * 0.45;
+
+  const el = document.createElement("div");
+  el.className = "flying-fold-badge";
+  el.textContent = "FOLD";
+  el.style.left = `${betLeftPct}%`;
+  el.style.top = `${betTopPct}%`;
+  els.betsLayer.appendChild(el);
+
+  const anim = el.animate(
+    [
+      { transform: `translate(calc(-50% + ${fromDx}px), calc(-50% + ${fromDy}px)) scale(0.84)`, opacity: 0 },
+      { transform: "translate(-50%, -50%) scale(1.04)", opacity: 0.96, offset: 0.18 },
+      { transform: "translate(-50%, -50%) scale(1)", opacity: 0.92, offset: 0.58 },
+      { transform: "translate(-50%, calc(-50% - 8px)) scale(0.95)", opacity: 0 },
+    ],
+    { duration: 1750, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
+  );
+  anim.onfinish = () => el.remove();
 }
 
 function computeStreetBetActions(hand) {
@@ -896,10 +924,14 @@ function computeStreetBetActions(hand) {
     if (act === "Post") {
       hasPost = true;
       const lbl = pos === "Small Blind" ? "SB" : pos === "Big Blind" ? "BB" : "BLIND";
-      map.set(pname, { label: lbl, cls: "bet-act-blind" });
+      map.set(pname, { label: lbl, cls: "bet-act-blind", kind: "bet" });
       if (curStreet === "PreFlop" && aggCount < 1) aggCount = 1;
+    } else if (act === "Check") {
+      map.set(pname, { label: "CHECK", cls: "bet-act-check", kind: "check" });
+    } else if (act === "Fold") {
+      map.set(pname, { label: "FOLD", cls: "bet-act-fold", kind: "fold" });
     } else if (act === "Call") {
-      map.set(pname, { label: "CALL", cls: "bet-act-call" });
+      map.set(pname, { label: "CALL", cls: "bet-act-call", kind: "bet" });
     } else if (act === "Bet" || act === "Raise" || act === "MinRaise" || act === "AllIn") {
       if (curStreet === "PreFlop" && hasPost && aggCount < 1) aggCount = 1;
       aggCount += 1;
@@ -921,7 +953,7 @@ function computeStreetBetActions(hand) {
           cls = "bet-act-reraise";
         }
       }
-      map.set(pname, { label, cls });
+      map.set(pname, { label, cls, kind: "bet" });
     }
   }
   return map;
@@ -1476,19 +1508,22 @@ function renderSeats(table) {
     }
 
     const showBet = Boolean(inHand && hand.phase !== "HAND_OVER" && p.curbet > 0);
+    const betActInfo = streetBetActions.get(p.name);
+    const streetKey = `${handId}:${curStreet || ""}`;
     if (showBet) {
       const prevBet = bnode.lastBet;
       const betKey = String(p.curbet);
       bnode.root.style.left = `${betLeftPct}%`;
       bnode.root.style.top = `${betTopPct}%`;
+      bnode.chipsEl.classList.remove("hidden");
+      bnode.amtEl.classList.remove("hidden");
       if (bnode.chipsKey !== betKey) {
         bnode.chipsKey = betKey;
         bnode.chipsEl.innerHTML = renderChipStackSVG(p.curbet, { variant: "bet" });
         bnode.root.title = `${displayNameOf(p.name)} bet: ${formatChipBreakdownTooltip(p.curbet)}`;
       }
       bnode.amtEl.textContent = fmtTableChip(p.curbet, table);
-      const betActInfo = streetBetActions.get(p.name);
-      if (betActInfo) {
+      if (betActInfo && betActInfo.kind === "bet") {
         bnode.actEl.textContent = betActInfo.label;
         bnode.actEl.className = `table-bet-action ${betActInfo.cls}`;
       } else if (p.last_action) {
@@ -1522,7 +1557,37 @@ function renderSeats(table) {
         anyBetSwept = true;
       }
       bnode.lastBet = 0;
-      bnode.root.classList.add("hidden");
+
+      // Persistent CHECK badge on the felt for the current street
+      if (inHand && hand.phase !== "HAND_OVER" && !isSittingOut && betActInfo?.kind === "check") {
+        bnode.root.style.left = `${betLeftPct}%`;
+        bnode.root.style.top = `${betTopPct}%`;
+        bnode.chipsEl.classList.add("hidden");
+        bnode.amtEl.classList.add("hidden");
+        bnode.actEl.textContent = "CHECK";
+        bnode.actEl.className = "table-bet-action bet-act-check is-standalone";
+        bnode.root.title = `${displayNameOf(p.name)}: Check`;
+        bnode.root.classList.remove("hidden");
+        if (bnode.lastCheckKey !== streetKey) {
+          bnode.lastCheckKey = streetKey;
+          bnode.root.animate(
+            [
+              { transform: "translate(-50%, -50%) scale(0.76)", opacity: 0 },
+              { transform: "translate(-50%, -50%) scale(1.06)", opacity: 1, offset: 0.6 },
+              { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+            ],
+            { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+          );
+        }
+      } else {
+        bnode.root.classList.add("hidden");
+      }
+
+      // Transient FOLD animation on the felt that appears and smoothly fades out
+      if (inHand && !isSittingOut && betActInfo?.kind === "fold" && bnode.lastFoldKey !== streetKey) {
+        bnode.lastFoldKey = streetKey;
+        spawnFoldFeltAnimation(betLeftPct, betTopPct, stackLeftPct, stackTopPct);
+      }
     }
 
     if (inHand && hand.phase === "HAND_OVER" && handNet !== null) {
