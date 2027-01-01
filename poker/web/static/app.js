@@ -1970,164 +1970,182 @@ function renderAdminScreen() {
   const users = state.room.admin_users || [];
   els.adminUsersCount.textContent = `${users.length} user(s)`;
 
-  els.adminUsersList.innerHTML = users
-    .map((u) => {
-      const roleCls = u.is_admin ? "admin" : "user";
-      const roleLabel = u.is_admin ? "Admin" : "Player";
-      const netCls = u.total_net > 0 ? "pos" : u.total_net < 0 ? "neg" : "muted";
-      const isSelf = u.username === state.viewer;
-      const safeDname = String(u.display_name || u.username).replaceAll('"', "&quot;");
-      return `
-        <div class="admin-user-row">
-          <div>
-            <strong>${u.username}</strong>
-            <span class="role-pill ${roleCls}">${roleLabel}</span>
-            <div class="muted" style="font-size:11px; margin-top:2px;">
-              Wallet: <strong class="pos">${fmtMoney(u.balance)}</strong>
-              • In Play: ${fmtMoney(u.chips_in_play)}
-              • Hands: ${u.hands_played}
-              • P/L: <strong class="${netCls}">${fmtSigned(u.total_net)}</strong>
+  const editingUsers =
+    document.activeElement &&
+    els.adminUsersList.contains(document.activeElement) &&
+    document.activeElement.tagName === "INPUT";
+
+  if (!editingUsers) {
+    els.adminUsersList.innerHTML = users
+      .map((u) => {
+        const roleCls = u.is_admin ? "admin" : "user";
+        const roleLabel = u.is_admin ? "Admin" : "Player";
+        const netCls = u.total_net > 0 ? "pos" : u.total_net < 0 ? "neg" : "muted";
+        const isSelf = u.username === state.viewer;
+        const safeDname = String(u.display_name || u.username).replaceAll('"', "&quot;");
+        return `
+          <div class="admin-user-row">
+            <div>
+              <strong>${u.username}</strong>
+              <span class="role-pill ${roleCls}">${roleLabel}</span>
+              <div class="muted" style="font-size:11px; margin-top:2px;">
+                Wallet: <strong class="pos">${fmtMoney(u.balance)}</strong>
+                • In Play: ${fmtMoney(u.chips_in_play)}
+                • Hands: ${u.hands_played}
+                • P/L: <strong class="${netCls}">${fmtSigned(u.total_net)}</strong>
+              </div>
+            </div>
+            <div class="admin-bankroll-edit">
+              <input type="text" maxlength="20" value="${safeDname}" data-dname-input="${u.username}" placeholder="Table name" style="width:128px;" />
+              <button class="btn btn-ghost btn-sm" data-save-dname="${u.username}">Update</button>
+            </div>
+            <div class="admin-bankroll-edit">
+              <input type="number" min="0" step="100" value="${u.balance}" data-bal-input="${u.username}" />
+              <button class="btn btn-primary btn-sm" data-save-bal="${u.username}">Set</button>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-ghost btn-sm" data-reset-pw="${u.username}">Password</button>
+              <button class="btn btn-danger btn-sm" data-del-user="${u.username}" ${isSelf ? "disabled" : ""}>Delete</button>
             </div>
           </div>
-          <div class="admin-bankroll-edit">
-            <input type="text" maxlength="20" value="${safeDname}" data-dname-input="${u.username}" placeholder="Table name" style="width:128px;" />
-            <button class="btn btn-ghost btn-sm" data-save-dname="${u.username}">Name</button>
-          </div>
-          <div class="admin-bankroll-edit">
-            <input type="number" min="0" step="100" value="${u.balance}" data-bal-input="${u.username}" />
-            <button class="btn btn-primary btn-sm" data-save-bal="${u.username}">Set</button>
-          </div>
-          <div style="display:flex; gap:6px;">
-            <button class="btn btn-ghost btn-sm" data-reset-pw="${u.username}">Password</button>
-            <button class="btn btn-danger btn-sm" data-del-user="${u.username}" ${isSelf ? "disabled" : ""}>Delete</button>
-          </div>
-        </div>
-      `;
-    })
-    .join("");
-
-  els.adminUsersList.querySelectorAll("[data-save-dname]").forEach((btn) => {
-    btn.onclick = async () => {
-      const uname = btn.dataset.saveDname;
-      const inp = els.adminUsersList.querySelector(`[data-dname-input="${uname}"]`);
-      const display_name = (inp?.value || "").trim();
-      if (!display_name) {
-        showToast("Table name cannot be empty");
-        return;
-      }
-      const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}/display-name`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ display_name }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        showToast(err.detail || "Failed to update player table name");
-      } else {
-        showToast(`Table name updated to "${display_name}"`, true);
-      }
-    };
-  });
-
-  els.adminUsersList.querySelectorAll("[data-save-bal]").forEach((btn) => {
-    btn.onclick = async () => {
-      const uname = btn.dataset.saveBal;
-      const inp = els.adminUsersList.querySelector(`[data-bal-input="${uname}"]`);
-      const balance = Number(inp.value);
-      const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}/bankroll`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ balance }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        showToast(err.detail || "Failed to update bankroll");
-      }
-    };
-  });
-
-  els.adminUsersList.querySelectorAll("[data-reset-pw]").forEach((btn) => {
-    btn.onclick = async () => {
-      const uname = btn.dataset.resetPw;
-      const pw = prompt(`Enter new password for "${uname}" (min 3 chars):`);
-      if (!pw) return;
-      const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}/password`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: pw }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        showToast(err.detail || "Failed to update password");
-      }
-    };
-  });
-
-  els.adminUsersList.querySelectorAll("[data-del-user]").forEach((btn) => {
-    btn.onclick = async () => {
-      const uname = btn.dataset.delUser;
-      if (!confirm(`Delete user "${uname}"?`)) return;
-      const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        showToast(err.detail || "Failed to delete user");
-      }
-    };
-  });
-
-  // Active Tables (Admin can rename live tables)
-  const activeTables = state.room.tables || [];
-  els.adminTablesCount.textContent = `${activeTables.length} active`;
-  if (!activeTables.length) {
-    els.adminTablesList.innerHTML = `<div class="muted" style="font-size:12px;">No active tables right now.</div>`;
-  } else {
-    els.adminTablesList.innerHTML = activeTables
-      .map(
-        (t) => `
-        <div class="admin-user-row">
-          <div>
-            <strong>${t.name}</strong>
-            <span class="table-id-code">${t.id}</span>
-            <div class="muted" style="font-size:11px; margin-top:2px;">
-              Blinds ${t.blinds} • ${t.max_seats}-Max • Hand #${t.hand_number}
-            </div>
-          </div>
-          <div></div>
-          <div class="admin-bankroll-edit">
-            <input type="text" maxlength="32" value="${t.name.replaceAll('"', "&quot;")}" data-table-name-input="${t.id}" style="width:155px;" />
-            <button class="btn btn-primary btn-sm" data-save-table-name="${t.id}">Rename</button>
-          </div>
-          <div>
-            <button class="btn btn-ghost btn-sm" data-open-table="${t.id}">Open</button>
-          </div>
-        </div>`
-      )
+        `;
+      })
       .join("");
 
-    els.adminTablesList.querySelectorAll("[data-save-table-name]").forEach((btn) => {
+    els.adminUsersList.querySelectorAll("[data-save-dname]").forEach((btn) => {
       btn.onclick = async () => {
-        const tid = btn.dataset.saveTableName;
-        const inp = els.adminTablesList.querySelector(`[data-table-name-input="${tid}"]`);
-        const name = inp.value.trim();
-        const res = await apiFetch(`/api/admin/tables/${encodeURIComponent(tid)}/name`, {
+        const uname = btn.dataset.saveDname;
+        const inp = els.adminUsersList.querySelector(`[data-dname-input="${uname}"]`);
+        const display_name = (inp?.value || "").trim();
+        if (!display_name) {
+          showToast("Table name cannot be empty");
+          return;
+        }
+        const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}/display-name`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name }),
+          body: JSON.stringify({ display_name }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          showToast(err.detail || "Failed to rename table");
+          showToast(err.detail || "Failed to update player table name");
         } else {
-          showToast("Table renamed", true);
+          if (inp) inp.blur();
+          showToast(`Table name updated to "${display_name}"`, true);
         }
       };
     });
 
-    els.adminTablesList.querySelectorAll("[data-open-table]").forEach((btn) => {
-      btn.onclick = () => selectTab(btn.dataset.openTable);
+    els.adminUsersList.querySelectorAll("[data-save-bal]").forEach((btn) => {
+      btn.onclick = async () => {
+        const uname = btn.dataset.saveBal;
+        const inp = els.adminUsersList.querySelector(`[data-bal-input="${uname}"]`);
+        const balance = Number(inp.value);
+        const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}/bankroll`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ balance }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.detail || "Failed to update bankroll");
+        } else if (inp) {
+          inp.blur();
+        }
+      };
     });
+
+    els.adminUsersList.querySelectorAll("[data-reset-pw]").forEach((btn) => {
+      btn.onclick = async () => {
+        const uname = btn.dataset.resetPw;
+        const pw = prompt(`Enter new password for "${uname}" (min 3 chars):`);
+        if (!pw) return;
+        const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}/password`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: pw }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.detail || "Failed to update password");
+        }
+      };
+    });
+
+    els.adminUsersList.querySelectorAll("[data-del-user]").forEach((btn) => {
+      btn.onclick = async () => {
+        const uname = btn.dataset.delUser;
+        if (!confirm(`Delete user "${uname}"?`)) return;
+        const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.detail || "Failed to delete user");
+        }
+      };
+    });
+  }
+
+  // Active Tables (Admin can rename live tables)
+  const activeTables = state.room.tables || [];
+  els.adminTablesCount.textContent = `${activeTables.length} active`;
+  const editingTables =
+    document.activeElement &&
+    els.adminTablesList.contains(document.activeElement) &&
+    document.activeElement.tagName === "INPUT";
+
+  if (!editingTables) {
+    if (!activeTables.length) {
+      els.adminTablesList.innerHTML = `<div class="muted" style="font-size:12px;">No active tables right now.</div>`;
+    } else {
+      els.adminTablesList.innerHTML = activeTables
+        .map(
+          (t) => `
+          <div class="admin-user-row">
+            <div>
+              <strong>${t.name}</strong>
+              <span class="table-id-code">${t.id}</span>
+              <div class="muted" style="font-size:11px; margin-top:2px;">
+                Blinds ${t.blinds} • ${t.max_seats}-Max • Hand #${t.hand_number}
+              </div>
+            </div>
+            <div></div>
+            <div class="admin-bankroll-edit">
+              <input type="text" maxlength="32" value="${t.name.replaceAll('"', "&quot;")}" data-table-name-input="${t.id}" style="width:155px;" />
+              <button class="btn btn-primary btn-sm" data-save-table-name="${t.id}">Rename</button>
+            </div>
+            <div>
+              <button class="btn btn-ghost btn-sm" data-open-table="${t.id}">Open</button>
+            </div>
+          </div>`
+        )
+        .join("");
+
+      els.adminTablesList.querySelectorAll("[data-save-table-name]").forEach((btn) => {
+        btn.onclick = async () => {
+          const tid = btn.dataset.saveTableName;
+          const inp = els.adminTablesList.querySelector(`[data-table-name-input="${tid}"]`);
+          const name = inp.value.trim();
+          const res = await apiFetch(`/api/admin/tables/${encodeURIComponent(tid)}/name`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            showToast(err.detail || "Failed to rename table");
+          } else {
+            if (inp) inp.blur();
+            showToast("Table renamed", true);
+          }
+        };
+      });
+
+      els.adminTablesList.querySelectorAll("[data-open-table]").forEach((btn) => {
+        btn.onclick = () => selectTab(btn.dataset.openTable);
+      });
+    }
   }
 
   // Archived / Resumable Table History
