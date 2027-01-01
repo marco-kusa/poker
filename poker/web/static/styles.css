@@ -1269,7 +1269,7 @@ body.is-resizing-sidebar * {
 }
 
 .seat-cards .playing-card + .playing-card {
-  margin-left: -18px;
+  margin-left: -29px;
 }
 
 @keyframes cardDeal {
@@ -1295,7 +1295,7 @@ body.is-resizing-sidebar * {
   padding: 5px 8px;
 }
 .seats-layer.table-dense .seat-cards .playing-card + .playing-card {
-  margin-left: -24px;
+  margin-left: -34px;
 }
 .seats-layer.table-dense .seat-timer-track {
   width: 118px;
