@@ -1,5 +1,6 @@
 import { renderCardBack, renderCardSVG } from "/static/cards.js";
 import {
+  computeDealerButtonPosition,
   computeTableStackPositions,
   formatChipBreakdownTooltip,
   renderChipStackSVG,
@@ -94,6 +95,7 @@ const els = {
   boardCards: document.getElementById("board-cards"),
   statusBanner: document.getElementById("status-banner"),
   stacksLayer: document.getElementById("stacks-layer"),
+  tableDealerBtn: document.getElementById("table-dealer-btn"),
   seatsLayer: document.getElementById("seats-layer"),
   historyLog: document.getElementById("history-log"),
   seatPanel: document.getElementById("seat-panel"),
@@ -297,6 +299,7 @@ function resetTableCaches() {
     snode.root.remove();
   }
   state.stackNodes.clear();
+  els.tableDealerBtn.classList.add("hidden");
   state.lastBoardKeys = ["", "", "", "", ""];
   state.lastPotsKey = "";
   state.lastActionKey = "";
@@ -505,11 +508,6 @@ function createSeatNode(name) {
   const boxEl = document.createElement("div");
   boxEl.className = "seat-box";
 
-  const dealerEl = document.createElement("img");
-  dealerEl.className = "dealer-puck hidden";
-  dealerEl.src = "/static/assets/dealer.svg";
-  dealerEl.alt = "Dealer";
-
   const thinkingDotEl = document.createElement("span");
   thinkingDotEl.className = "seat-thinking-dot hidden";
   thinkingDotEl.title = "Thinking";
@@ -534,7 +532,10 @@ function createSeatNode(name) {
   const badgeEl = document.createElement("div");
   badgeEl.className = "seat-badge is-empty";
 
-  boxEl.append(dealerEl, thinkingDotEl, headerEl, metaRowEl, badgeEl);
+  const handRankEl = document.createElement("div");
+  handRankEl.className = "hero-hand-badge hidden";
+
+  boxEl.append(thinkingDotEl, headerEl, metaRowEl, badgeEl, handRankEl);
 
   const belowEl = document.createElement("div");
   belowEl.className = "seat-below";
@@ -560,13 +561,13 @@ function createSeatNode(name) {
     root,
     cardsEl,
     cardsKey: "",
-    dealerEl,
     thinkingDotEl,
     nameEl,
     botTagEl,
     posEl,
     stackEl,
     badgeEl,
+    handRankEl,
     timerTrackEl,
     timerFillEl,
     betEl,
@@ -607,6 +608,8 @@ function renderSeats(table) {
     }
   }
 
+  let dealerStackCoord = null;
+
   seats.forEach((p, i) => {
     let node = state.seatNodes.get(p.name);
     if (!node) {
@@ -622,15 +625,21 @@ function renderSeats(table) {
     const [leftPct, topPct] = layout[i] || [50, 50];
     const [stackLeftPct, stackTopPct] = stackLayout[i] || [50, 50];
     const isHero = p.name === state.viewer;
+    const isDealer = Boolean(p.is_dealer);
     const isActive = Boolean(p.is_current && hand && hand.phase === "WAITING_FOR_ACTION");
     const isWinner = Boolean(hand && hand.phase === "HAND_OVER" && p.hand_winnings > 0);
     const isFolded = Boolean(p.folded);
+
+    if (isDealer) {
+      dealerStackCoord = [stackLeftPct, stackTopPct];
+    }
 
     node.root.style.left = `${leftPct}%`;
     node.root.style.top = `${topPct}%`;
     node.root.className = [
       "seat",
       isHero ? "seat-hero" : "",
+      isDealer ? "is-dealer" : "",
       isActive ? "is-active" : "",
       isWinner ? "is-winner" : "",
       isFolded ? "is-folded" : "",
@@ -681,8 +690,14 @@ function renderSeats(table) {
     node.posEl.textContent = p.position || "";
     node.stackEl.textContent = fmtMoney(p.stack);
     node.stackEl.className = `seat-stack${p.stack === 0 ? " zero" : ""}`;
-    node.dealerEl.classList.toggle("hidden", !p.is_dealer);
     node.thinkingDotEl.classList.toggle("hidden", !(isActive && p.is_bot));
+
+    if (isHero && inHand && !isFolded && p.hand_name) {
+      node.handRankEl.textContent = p.hand_name;
+      node.handRankEl.classList.remove("hidden");
+    } else {
+      node.handRankEl.classList.add("hidden");
+    }
 
     let badgeText = "";
     let badgeClass = "seat-badge";
@@ -735,6 +750,19 @@ function renderSeats(table) {
       node.betEl.classList.add("hidden");
     }
   });
+
+  // Position the Dealer button on the felt beside the dealer's chip stack
+  if (dealerStackCoord) {
+    const [dxPct, dyPct] = computeDealerButtonPosition(dealerStackCoord, {
+      canvasWidth: canvasRect.width || 1100,
+      canvasHeight: canvasRect.height || 620,
+    });
+    els.tableDealerBtn.style.left = `${dxPct}%`;
+    els.tableDealerBtn.style.top = `${dyPct}%`;
+    els.tableDealerBtn.classList.remove("hidden");
+  } else {
+    els.tableDealerBtn.classList.add("hidden");
+  }
 }
 
 function renderBoardAndPots(table) {
@@ -1165,29 +1193,12 @@ function renderActionDock(table) {
     maxBet: turn?.max_bet_add || 0,
   });
 
-  // Left hero info + table specs (Texas Hold'em • No Limit • Blinds • Max Seats)
+  // Left bottom bar: clean table specs only (hand rank sits beside hero's seat)
   const specsHtml = `<span class="table-specs-pill">Texas Hold'em &bull; No Limit &bull; Blinds ${table.blinds} &bull; ${table.max_seats || 6}-Max</span>`;
-  if (!table.human_seated && table.pending_sit_in === null) {
-    els.heroInfo.innerHTML = `${specsHtml}<span class="muted">Spectating <strong>${table.table_name}</strong></span>`;
-  } else if (table.pending_sit_in !== null) {
-    els.heroInfo.innerHTML = `${specsHtml}<span class="muted">Seated with <strong>${fmtMoney(table.pending_sit_in)}</strong> — joining next hand.</span>`;
+  if (!table.human_seated && table.pending_sit_in !== null) {
+    els.heroInfo.innerHTML = `${specsHtml}<span class="muted">Joining next hand</span>`;
   } else {
-    const hero = (hand?.players || []).find((p) => p.name === state.viewer);
-    if (hero) {
-      const rankPill = hero.hand_name ? `<span class="hand-rank-pill">${hero.hand_name}</span>` : "";
-      const toCallHtml =
-        turn && turn.player === state.viewer && turn.to_call > 0
-          ? `<span>To Call: <strong style="color:var(--gold)">$${turn.to_call}</strong></span>`
-          : "";
-      els.heroInfo.innerHTML = `
-        ${specsHtml}
-        ${rankPill}
-        <span>Stack: <strong style="color:var(--green)">${fmtMoney(hero.stack)}</strong></span>
-        ${toCallHtml}
-      `;
-    } else {
-      els.heroInfo.innerHTML = `${specsHtml}<span class="muted">Seated at <strong>${table.table_name}</strong>.</span>`;
-    }
+    els.heroInfo.innerHTML = specsHtml;
   }
 
   if (actionKey === state.lastActionKey) return;
@@ -1203,16 +1214,9 @@ function renderActionDock(table) {
     return;
   }
 
-  if (!hand || hand.phase === "HAND_OVER") {
+  if (!hand || hand.phase === "HAND_OVER" || !turn || turn.player !== state.viewer) {
     els.betControls.classList.add("hidden");
-    els.actionButtons.innerHTML = `<span class="muted">Next hand dealing automatically...</span>`;
-    return;
-  }
-
-  if (!turn || turn.player !== state.viewer) {
-    els.betControls.classList.add("hidden");
-    const actingName = turn ? turn.player : "Table";
-    els.actionButtons.innerHTML = `<span class="muted">Waiting for <strong>${actingName}</strong>...</span>`;
+    els.actionButtons.innerHTML = "";
     return;
   }
 

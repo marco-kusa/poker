@@ -393,3 +393,33 @@ export function computeTableStackPositions(
   ]);
 }
 
+/**
+ * Compute a clean felt position `[leftPct, topPct]` for the table Dealer button
+ * right beside the dealer's chip stack (offset tangentially along the felt rail
+ * so it never overlaps the stack, cards, or board).
+ */
+export function computeDealerButtonPosition(
+  dealerStackPct,
+  { canvasWidth = TABLE_W, canvasHeight = TABLE_H } = {}
+) {
+  const [sxPct, syPct] = dealerStackPct;
+  const w = Math.max(480, canvasWidth || TABLE_W);
+  const h = Math.max(270, canvasHeight || TABLE_H);
+  const pxToSvgX = TABLE_W / w;
+  const pxToSvgY = TABLE_H / h;
+
+  const sx = (sxPct / 100) * TABLE_W;
+  const sy = (syPct / 100) * TABLE_H;
+  const stackCenterY = sy - 16 * pxToSvgY;
+
+  // Offset horizontally to the side of the dealer's chip stack (left for right-side seats, right for left/center seats)
+  const offsetX = 64 * pxToSvgX;
+  const dirX = sx > FELT_CX + 120 ? -1 : 1;
+  const [bx, by] = clampInsideFelt(sx + dirX * offsetX, stackCenterY);
+
+  return [
+    Number(((bx / TABLE_W) * 100).toFixed(2)),
+    Number(((by / TABLE_H) * 100).toFixed(2)),
+  ];
+}
+
