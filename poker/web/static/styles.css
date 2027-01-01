@@ -1278,31 +1278,21 @@ body.is-resizing-sidebar * {
     inset 0 0 12px rgba(253, 230, 138, 0.16);
 }
 
-/* Crisp yellow downward pointer marker above the currently acting player */
+/* Crisp static yellow downward pointer marker above the currently acting player */
 .seat-turn-marker {
   position: absolute;
-  top: -19px;
+  top: -25px;
   left: 50%;
   transform: translateX(-50%);
   pointer-events: none;
   opacity: 0;
   z-index: 20;
-  filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.85)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.75));
+  filter: drop-shadow(0 0 9px rgba(250, 204, 21, 0.9)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
   transition: opacity 0.18s ease;
 }
 
 .seat.is-active .seat-turn-marker {
   opacity: 1;
-  animation: turnMarkerBob 1.15s ease-in-out infinite;
-}
-
-@keyframes turnMarkerBob {
-  0%, 100% {
-    transform: translate(-50%, 0);
-  }
-  50% {
-    transform: translate(-50%, 4px);
-  }
 }
 
 .seat.is-dealer.is-active .seat-box {
@@ -1320,21 +1310,23 @@ body.is-resizing-sidebar * {
   box-shadow: 0 0 0 2px rgba(46, 204, 113, 0.35), 0 0 24px rgba(46, 204, 113, 0.55);
 }
 
-/* Faint red aura on live opponents the acting player is currently facing */
+/* Red aura on live opponents the acting player is currently facing */
 .seat.is-opponent-live .seat-box {
-  border-color: rgba(248, 113, 113, 0.48);
+  border-color: rgba(248, 113, 113, 0.78);
   box-shadow:
-    0 0 0 1px rgba(239, 68, 68, 0.22),
-    0 0 16px rgba(239, 68, 68, 0.26),
-    inset 0 0 10px rgba(239, 68, 68, 0.08);
+    0 0 0 2px rgba(239, 68, 68, 0.42),
+    0 0 18px rgba(239, 68, 68, 0.52),
+    0 0 34px rgba(220, 38, 38, 0.34),
+    inset 0 0 12px rgba(239, 68, 68, 0.14);
 }
 
 .seat.is-dealer.is-opponent-live .seat-box {
   border-color: #38bdf8;
   box-shadow:
-    0 0 0 1.5px rgba(56, 189, 248, 0.32),
-    0 0 18px rgba(239, 68, 68, 0.28),
-    inset 0 0 10px rgba(239, 68, 68, 0.08);
+    0 0 0 2px rgba(56, 189, 248, 0.36),
+    0 0 20px rgba(239, 68, 68, 0.5),
+    0 0 34px rgba(220, 38, 38, 0.32),
+    inset 0 0 12px rgba(239, 68, 68, 0.14);
 }
 
 .seat.is-folded {
