@@ -283,22 +283,22 @@
           </div>
           <div id="seat-panel" class="seat-panel"></div>
         </div>
-      </aside>
 
-      <!-- Fixed Hand History Popup -->
-      <section id="history-popup" class="history-popup hidden" role="dialog" aria-label="Hand History">
-        <div class="history-popup-header">
-          <div class="history-popup-title-row">
-            <h3>Hand History</h3>
-            <span id="history-popup-hand" class="pill pill-muted">#0</span>
+        <!-- Slide-over Hand History Panel (slides from right edge over sidebar only) -->
+        <section id="history-popup" class="history-popup" role="dialog" aria-label="Hand History" aria-hidden="true">
+          <div class="history-popup-header">
+            <div class="history-popup-title-row">
+              <h3>Hand History</h3>
+              <span id="history-popup-hand" class="pill pill-muted">#0</span>
+            </div>
+            <div class="history-popup-actions">
+              <a id="btn-popup-live-history" class="btn btn-ghost btn-xs" href="#" target="_blank" rel="noopener" title="Open live full table history in a new tab">Full ↗</a>
+              <button id="btn-close-history-popup" type="button" class="btn btn-ghost btn-xs" title="Close hand history">✕</button>
+            </div>
           </div>
-          <div class="history-popup-actions">
-            <a id="btn-popup-live-history" class="btn btn-ghost btn-xs" href="#" target="_blank" rel="noopener" title="Open live full table history in a new tab">Full ↗</a>
-            <button id="btn-close-history-popup" type="button" class="btn btn-ghost btn-xs" title="Close hand history">✕</button>
-          </div>
-        </div>
-        <div id="history-log" class="history-log"></div>
-      </section>
+          <div id="history-log" class="history-log"></div>
+        </section>
+      </aside>
     </main>
 
     <!-- View 1b: Empty Game View (when 0 tables are opened) -->

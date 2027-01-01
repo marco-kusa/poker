@@ -5543,28 +5543,26 @@ function setupSidebarResizer() {
 
   const setHistoryPopupOpen = (open) => {
     if (!historyPopup) return;
-    historyPopup.classList.toggle("hidden", !open);
+    historyPopup.classList.toggle("is-open", open);
+    historyPopup.setAttribute("aria-hidden", String(!open));
     if (toggleHistoryBtn) {
       toggleHistoryBtn.textContent = open ? "Hide" : "History";
-      toggleHistoryBtn.title = open ? "Close hand history popup" : "Open hand history popup";
+      toggleHistoryBtn.title = open ? "Close hand history" : "Open hand history";
       toggleHistoryBtn.setAttribute("aria-expanded", String(open));
       toggleHistoryBtn.classList.toggle("is-active", open);
-    }
-    if (open && isMobileViewport()) {
-      setCollapsed(true, false);
     }
   };
 
   if (toggleHistoryBtn && historyPopup) {
     toggleHistoryBtn.addEventListener("click", () => {
-      setHistoryPopupOpen(historyPopup.classList.contains("hidden"));
+      setHistoryPopupOpen(!historyPopup.classList.contains("is-open"));
     });
   }
   if (closeHistoryPopupBtn && historyPopup) {
     closeHistoryPopupBtn.addEventListener("click", () => setHistoryPopupOpen(false));
   }
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && historyPopup && !historyPopup.classList.contains("hidden")) {
+    if (e.key === "Escape" && historyPopup && historyPopup.classList.contains("is-open")) {
       setHistoryPopupOpen(false);
     }
   });

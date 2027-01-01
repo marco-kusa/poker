@@ -2548,6 +2548,7 @@ body.is-resizing-sidebar * {
 
 /* Sidebar */
 .sidebar {
+  position: relative;
   display: flex;
   flex-direction: column;
   background: var(--bg-panel);
@@ -2577,30 +2578,31 @@ body.is-resizing-sidebar * {
   color: var(--gold);
 }
 
-/* Fixed Hand History Popup (never expands or shifts the right sidebar) */
+/* Slide-over Hand History Panel (slides from right edge over the right sidebar, same size, never enters game area) */
 .history-popup {
-  position: fixed;
-  top: 66px;
-  right: calc(var(--sidebar-width, 296px) + 16px);
-  width: min(350px, calc(100vw - 32px));
-  height: min(560px, calc(100vh - 165px));
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--bg-panel);
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: -10px 0 28px rgba(0, 0, 0, 0.48);
   padding: 12px 14px;
-  z-index: 80;
+  z-index: 40;
   overflow: hidden;
+  transform: translateX(100%);
+  pointer-events: none;
+  visibility: hidden;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.24s;
 }
 
-.workspace.sidebar-collapsed .history-popup {
-  right: 16px;
-}
-
-.history-popup.hidden {
-  display: none;
+.history-popup.is-open {
+  transform: translateX(0);
+  pointer-events: auto;
+  visibility: visible;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
 
 .history-popup-header {
@@ -4205,13 +4207,15 @@ body.is-resizing-sidebar * {
     pointer-events: none;
   }
 
-  .history-popup,
-  .workspace.sidebar-collapsed .history-popup {
-    top: 58px;
-    left: 10px;
-    right: 10px;
-    width: auto;
-    height: min(72dvh, 520px);
+  .history-popup {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: min(88vw, 340px);
+    max-width: 340px;
+    height: 100%;
     z-index: 105;
   }
 
