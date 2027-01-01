@@ -2402,12 +2402,15 @@ async function bootstrapAuth() {
 
 function setupSidebarResizer() {
   const resizer = document.getElementById("sidebar-resizer");
+  const collapseBtn = document.getElementById("btn-collapse-sidebar");
+  const expandBtn = document.getElementById("btn-expand-sidebar");
   const workspace = els.tableView;
   if (!resizer || !workspace) return;
 
   const DEFAULT_WIDTH = 296;
   const MIN_WIDTH = 240;
   const STORAGE_KEY = "poker_sidebar_width";
+  const COLLAPSE_KEY = "poker_sidebar_collapsed";
 
   const maxAllowed = () => Math.max(MIN_WIDTH + 60, Math.min(720, Math.floor(window.innerWidth * 0.55)));
   const clampWidth = (w) => Math.round(Math.max(MIN_WIDTH, Math.min(maxAllowed(), w)));
@@ -2421,6 +2424,30 @@ function setupSidebarResizer() {
       if (table) renderSeats(table);
     });
   };
+
+  const setCollapsed = (collapsed, persist = false) => {
+    workspace.classList.toggle("sidebar-collapsed", collapsed);
+    if (expandBtn) expandBtn.classList.toggle("hidden", !collapsed);
+    if (persist) {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
+      } catch (_) {}
+    }
+    scheduleRelayout();
+  };
+
+  if (collapseBtn) {
+    collapseBtn.addEventListener("click", () => setCollapsed(true, true));
+  }
+  if (expandBtn) {
+    expandBtn.addEventListener("click", () => setCollapsed(false, true));
+  }
+
+  try {
+    if (localStorage.getItem(COLLAPSE_KEY) === "1") {
+      setCollapsed(true, false);
+    }
+  } catch (_) {}
 
   const applyWidth = (w, persist = false) => {
     const clamped = clampWidth(w);

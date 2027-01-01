@@ -70,6 +70,7 @@
     <main id="table-view" class="workspace">
       <section class="table-stage">
         <div id="admin-reveal-warning" class="admin-reveal-warning hidden" role="alert"></div>
+        <button id="btn-expand-sidebar" type="button" class="btn btn-ghost btn-xs sidebar-expand-btn hidden" title="Show Hand History &amp; Table Controls">◀ History</button>
         <div class="table-canvas">
           <svg class="table-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 620" fill="none" role="img" aria-label="Poker table">
             <defs>
@@ -192,6 +193,7 @@
               <button id="btn-rename-table-inline" type="button" class="btn btn-ghost btn-xs hidden" title="Admin: rename this table">Rename</button>
               <span id="street-badge" class="pill pill-muted street-pill">—</span>
               <a id="btn-live-history" class="btn btn-ghost btn-xs" href="#" target="_blank" rel="noopener" title="Open live full table history in a new tab">Full ↗</a>
+              <button id="btn-collapse-sidebar" type="button" class="btn btn-ghost btn-xs" title="Collapse Hand History sidebar">»</button>
             </div>
           </div>
           <div id="history-log" class="history-log"></div>
