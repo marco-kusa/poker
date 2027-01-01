@@ -2008,6 +2008,7 @@ class PokerRoom:
             turn_timeout=self.turn_timeout,
             between_hand_delay=self.between_hand_delay,
             get_user_chips_in_play=self.user_chips_in_play,
+            get_bot_bankroll=self.get_bot_bankroll,
         )
         # Ensure restored archived table is unpaused (humans were already cashed out on archive)
         lt.paused = False
@@ -2028,6 +2029,95 @@ class PokerRoom:
         del self.archived_tables[table_id]
         self._log("TABLE_PURGED", table_id=table_id, by=acting_admin)
         self.save_state()
+
+    def purge_all_archived_tables(self, acting_admin: Optional[str] = None) -> int:
+        count = len(self.archived_tables)
+        if count == 0:
+            return 0
+        purged_ids = list(self.archived_tables.keys())
+        self.archived_tables.clear()
+        self._log("ALL_TABLES_PURGED", count=count, table_ids=purged_ids, by=acting_admin)
+        self.save_state()
+        return count
+
+    # --- Admin Bot Bankroll Management ---
+
+    def bot_seated_tables(self, bot_name: str) -> List[dict]:
+        seated = []
+        for lt in self.tables.values():
+            seat = lt._find_seat(bot_name)
+            if seat is not None and seat.is_bot:
+                seated.append(
+                    {
+                        "table_id": lt.id,
+                        "table_name": lt.name,
+                        "stack": seat.stack.value,
+                    }
+                )
+        return seated
+
+    def bot_chips_in_play(self, bot_name: str) -> int:
+        return sum(s["stack"] for s in self.bot_seated_tables(bot_name))
+
+    def list_bots_admin(self) -> List[dict]:
+        names = list(dict.fromkeys(list(BOT_NAMES) + list(self.bot_bankrolls.keys())))
+        out = []
+        for bname in names:
+            br = self.get_bot_bankroll(bname)
+            seated = self.bot_seated_tables(bname)
+            in_play = sum(s["stack"] for s in seated)
+            total_equity = br.balance + in_play
+            out.append(
+                {
+                    "name": bname,
+                    "balance": br.balance,
+                    "starting_balance": br.starting_balance,
+                    "chips_in_play": in_play,
+                    "total_equity": total_equity,
+                    "net": total_equity - br.starting_balance,
+                    "seated_tables": seated,
+                }
+            )
+        out.sort(key=lambda b: (-len(b["seated_tables"]), b["name"].lower()))
+        return out
+
+    def admin_set_bot_bankroll(
+        self, bot_name: str, new_balance: int, acting_admin: Optional[str] = None
+    ) -> dict:
+        if isinstance(new_balance, bool) or not isinstance(new_balance, int) or new_balance < 0:
+            raise InvalidActionError("Bankroll must be a non-negative integer")
+        br = self.get_bot_bankroll(bot_name)
+        old = br.balance
+        br.set_balance(new_balance, chips_in_play_total=self.bot_chips_in_play(bot_name))
+        self._log(
+            "ADMIN_SET_BOT_BANKROLL",
+            bot_name=bot_name,
+            old_balance=old,
+            new_balance=new_balance,
+            by=acting_admin,
+        )
+        self.save_state()
+        return {"name": bot_name, "balance": br.balance}
+
+    def admin_reset_bot_bankrolls(
+        self, balance: Optional[int] = None, acting_admin: Optional[str] = None
+    ) -> int:
+        target = DEFAULT_BOT_BANKROLL if balance is None else int(balance)
+        if isinstance(balance, bool) or target < 0:
+            raise InvalidActionError("Bankroll must be a non-negative integer")
+        names = list(dict.fromkeys(list(BOT_NAMES) + list(self.bot_bankrolls.keys())))
+        for bname in names:
+            br = self.get_bot_bankroll(bname)
+            br.starting_balance = target
+            br.set_balance(target, chips_in_play_total=self.bot_chips_in_play(bname))
+        self._log(
+            "ADMIN_RESET_BOT_BANKROLLS",
+            count=len(names),
+            balance=target,
+            by=acting_admin,
+        )
+        self.save_state()
+        return len(names)
 
     # --- Per-User Queries ---
 
@@ -2323,6 +2413,7 @@ class PokerRoom:
         }
         if acct and acct.is_admin:
             summary["admin_users"] = self.list_users_admin()
+            summary["admin_bots"] = self.list_bots_admin()
             summary["archived_tables"] = self.list_archived_tables()
         return summary
 

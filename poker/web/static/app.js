@@ -246,10 +246,14 @@ const els = {
   btnAdminFullReload: document.getElementById("btn-admin-full-reload"),
   adminAutoReloadToggle: document.getElementById("admin-auto-reload-toggle"),
   adminUsersList: document.getElementById("admin-users-list"),
+  adminBotsCount: document.getElementById("admin-bots-count"),
+  btnAdminResetBots: document.getElementById("btn-admin-reset-bots"),
+  adminBotsList: document.getElementById("admin-bots-list"),
   adminTablesCount: document.getElementById("admin-tables-count"),
   btnAdminDeleteAllTables: document.getElementById("btn-admin-delete-all-tables"),
   adminTablesList: document.getElementById("admin-tables-list"),
   adminHistoryCount: document.getElementById("admin-history-count"),
+  btnAdminPurgeAllHistory: document.getElementById("btn-admin-purge-all-history"),
   adminHistoryList: document.getElementById("admin-history-list"),
   // Create Table modal
   createModal: document.getElementById("create-table-modal"),
@@ -3385,6 +3389,70 @@ function renderAdminScreen() {
     });
   }
 
+  // Bot Bankrolls
+  const bots = state.room.admin_bots || [];
+  if (els.adminBotsCount) {
+    els.adminBotsCount.textContent = `${bots.length} bot(s)`;
+  }
+  const editingBots =
+    els.adminBotsList &&
+    document.activeElement &&
+    els.adminBotsList.contains(document.activeElement) &&
+    document.activeElement.tagName === "INPUT";
+
+  if (els.adminBotsList && !editingBots) {
+    els.adminBotsList.innerHTML = bots
+      .map((b) => {
+        const netCls = b.net > 0 ? "pos" : b.net < 0 ? "neg" : "muted";
+        const balCls = b.balance === 0 ? "neg" : "pos";
+        const seatedTxt =
+          b.seated_tables && b.seated_tables.length
+            ? b.seated_tables.map((t) => `${t.table_name} (${fmtMoney(t.stack)})`).join(", ")
+            : "Not seated";
+        return `
+          <div class="admin-user-row">
+            <div>
+              <strong>${b.name}</strong>
+              <span class="role-pill user">Bot</span>
+              <div class="muted" style="font-size:11px; margin-top:2px;">
+                Wallet: <strong class="${balCls}">${fmtMoney(b.balance)}</strong>
+                • In Play: ${fmtMoney(b.chips_in_play)}
+                • Equity: ${fmtMoney(b.total_equity)}
+                • P/L: <strong class="${netCls}">${fmtSigned(b.net)}</strong>
+              </div>
+            </div>
+            <div class="muted" style="font-size:11px;">${seatedTxt}</div>
+            <div class="admin-bankroll-edit">
+              <input type="number" min="0" step="500" value="${b.balance}" data-bot-bal-input="${b.name}" />
+              <button class="btn btn-primary btn-sm" data-save-bot-bal="${b.name}">Set</button>
+            </div>
+            <div></div>
+          </div>
+        `;
+      })
+      .join("");
+
+    els.adminBotsList.querySelectorAll("[data-save-bot-bal]").forEach((btn) => {
+      btn.onclick = async () => {
+        const bname = btn.dataset.saveBotBal;
+        const inp = els.adminBotsList.querySelector(`[data-bot-bal-input="${bname}"]`);
+        const balance = Number(inp?.value);
+        const res = await apiFetch(`/api/admin/bots/${encodeURIComponent(bname)}/bankroll`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ balance }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.detail || "Failed to update bot bankroll");
+        } else {
+          if (inp) inp.blur();
+          showToast(`${bname} bankroll set to ${fmtMoney(balance)}`, "ok");
+        }
+      };
+    });
+  }
+
   // Active Tables (Admin can rename live tables)
   const activeTables = state.room.tables || [];
   els.adminTablesCount.textContent = `${activeTables.length} active`;
@@ -3456,6 +3524,9 @@ function renderAdminScreen() {
   // Archived / Resumable Table History
   const archived = state.room.archived_tables || [];
   els.adminHistoryCount.textContent = `${archived.length} archived`;
+  if (els.btnAdminPurgeAllHistory) {
+    els.btnAdminPurgeAllHistory.disabled = archived.length === 0;
+  }
   if (!archived.length) {
     els.adminHistoryList.innerHTML = `<div class="muted" style="font-size:12px;">Deleted tables will appear here with their unique ID so you can resume them anytime.</div>`;
   } else {
@@ -3836,6 +3907,34 @@ if (els.adminAutoReloadToggle) {
 
 if (els.btnAdminDeleteAllTables) {
   els.btnAdminDeleteAllTables.addEventListener("click", handleDeleteAllTables);
+}
+if (els.btnAdminPurgeAllHistory) {
+  els.btnAdminPurgeAllHistory.addEventListener("click", async () => {
+    const count = (state.room?.archived_tables || []).length;
+    if (count === 0) return;
+    if (!confirm(`Permanently purge all ${count} archived table(s) from history? This cannot be undone.`)) {
+      return;
+    }
+    const res = await apiFetch("/api/admin/table-history", { method: "DELETE" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.detail || "Failed to purge archived tables");
+    } else {
+      showToast(`Purged ${count} archived table(s)`, "ok");
+    }
+  });
+}
+if (els.btnAdminResetBots) {
+  els.btnAdminResetBots.addEventListener("click", async () => {
+    if (!confirm("Reset all bot bankrolls back to $50,000?")) return;
+    const res = await apiFetch("/api/admin/bots/reset-bankrolls", { method: "POST" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.detail || "Failed to reset bot bankrolls");
+    } else {
+      showToast("All bot bankrolls reset to $50,000", "ok");
+    }
+  });
 }
 if (els.tableTabs) {
   els.tableTabs.addEventListener(

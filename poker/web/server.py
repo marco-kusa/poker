@@ -629,10 +629,43 @@ def create_app(
             "archived_tables": hub.room.list_archived_tables(),
         }
 
+    @app.get("/api/admin/bots")
+    async def api_admin_list_bots(request: Request):
+        _require_admin(request)
+        return {"bots": hub.room.list_bots_admin()}
+
+    @app.patch("/api/admin/bots/{bot_name}/bankroll")
+    async def api_admin_set_bot_bankroll(
+        bot_name: str, body: UpdateBankrollBody, request: Request
+    ):
+        admin = _require_admin(request)
+        try:
+            hub.room.admin_set_bot_bankroll(
+                bot_name, body.balance, acting_admin=admin.username
+            )
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        await hub.broadcast_sync_all()
+        return {"bots": hub.room.list_bots_admin()}
+
+    @app.post("/api/admin/bots/reset-bankrolls")
+    async def api_admin_reset_bot_bankrolls(request: Request):
+        admin = _require_admin(request)
+        count = hub.room.admin_reset_bot_bankrolls(acting_admin=admin.username)
+        await hub.broadcast_sync_all()
+        return {"reset_count": count, "bots": hub.room.list_bots_admin()}
+
     @app.get("/api/admin/table-history")
     async def api_admin_table_history(request: Request):
         _require_admin(request)
         return {"archived_tables": hub.room.list_archived_tables()}
+
+    @app.delete("/api/admin/table-history")
+    async def api_admin_purge_all_table_history(request: Request):
+        admin = _require_admin(request)
+        count = hub.room.purge_all_archived_tables(acting_admin=admin.username)
+        await hub.broadcast_sync_all()
+        return {"purged_count": count, "archived_tables": hub.room.list_archived_tables()}
 
     @app.get("/api/admin/table-history/{table_id}")
     async def api_admin_table_history_detail(table_id: str, request: Request):
