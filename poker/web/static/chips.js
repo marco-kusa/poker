@@ -356,12 +356,12 @@ export function computeTableStackPositions(
   const stackHalfH = 20 * pxToSvgY;
   const uniformClearance = 24 * Math.min(pxToSvgX, pxToSvgY);
 
-  // Center community board + pot + status banner exclusion box
+  // Center community board + pot + status banner exclusion box (matches raised .table-center)
   const boardHalfW = 204 * pxToSvgX;
   const boardL = FELT_CX - boardHalfW;
   const boardR = FELT_CX + boardHalfW;
-  const boardT = FELT_CY - 104 * pxToSvgY;
-  const boardB = FELT_CY + 94 * pxToSvgY;
+  const boardT = FELT_CY - 138 * pxToSvgY;
+  const boardB = FELT_CY + 68 * pxToSvgY;
 
   const raw = seatCoordsPct.map(([sxPct, syPct]) => {
     const sx = (sxPct / 100) * TABLE_W;

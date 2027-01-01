@@ -733,9 +733,9 @@ html, body {
 /* Center Board & Pots */
 .table-center {
   position: absolute;
-  top: 50%;
+  top: 43%;
   left: 50%;
-  transform: translate(-50%, -52%);
+  transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
   align-items: center;
