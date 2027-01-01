@@ -1107,12 +1107,12 @@ body.is-resizing-sidebar * {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 102px;
+  min-height: 117px;
 }
 
 .board-slot {
-  width: 72px;
-  height: 100px;
+  width: 83px;
+  height: 115px;
   border-radius: 7px;
   border: 1.5px dashed rgba(255, 255, 255, 0.14);
   background: rgba(0, 0, 0, 0.12);
@@ -1135,10 +1135,10 @@ body.is-resizing-sidebar * {
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
 }
 
-/* Playing Cards — unified 72x100 (5:7) proportion for board and hole cards */
+/* Playing Cards — unified 83x115 (5:7, +15%) proportion for board and hole cards */
 .playing-card {
-  width: 72px;
-  height: 100px;
+  width: 83px;
+  height: 115px;
   border-radius: 7px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
   flex-shrink: 0;
@@ -1157,13 +1157,13 @@ body.is-resizing-sidebar * {
 }
 
 .seat-cards .playing-card {
-  width: 72px;
-  height: 100px;
+  width: 83px;
+  height: 115px;
 }
 
 .seat-hero .seat-cards .playing-card {
-  width: 72px;
-  height: 100px;
+  width: 83px;
+  height: 115px;
 }
 
 .seat-cards .playing-card + .playing-card {
@@ -1222,7 +1222,7 @@ body.is-resizing-sidebar * {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100px;
+  min-height: 115px;
 }
 
 .seat-box {

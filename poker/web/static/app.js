@@ -1,11 +1,11 @@
-import { renderCardBack, renderCardSVG } from "/static/cards.js";
+import { renderCardBack, renderCardSVG } from "/static/cards.js?v=4";
 import {
   computeDealerButtonPosition,
   computeTableBetPositions,
   computeTableStackPositions,
   formatChipBreakdownTooltip,
   renderChipStackSVG,
-} from "/static/chips.js";
+} from "/static/chips.js?v=4";
 import {
   playCardDeal,
   playCheck,
@@ -16,7 +16,7 @@ import {
   playYourTurn,
   setSoundEnabled,
   unlockAudio,
-} from "/static/sounds.js";
+} from "/static/sounds.js?v=4";
 
 const ACTION_KEYS = {
   Fold: "F",

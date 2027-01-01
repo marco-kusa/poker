@@ -349,19 +349,19 @@ export function computeTableStackPositions(
 
   // Real CSS pixel footprints converted into 1100x620 SVG units
   // (cards sit above seat center; compact info box sits below)
-  const seatHalfW = 76 * pxToSvgX;
-  const seatTopH = 86 * pxToSvgY;
-  const seatBotH = 62 * pxToSvgY;
+  const seatHalfW = 82 * pxToSvgX;
+  const seatTopH = 98 * pxToSvgY;
+  const seatBotH = 64 * pxToSvgY;
   const stackHalfW = 46 * pxToSvgX;
   const stackHalfH = 20 * pxToSvgY;
   const uniformClearance = 24 * Math.min(pxToSvgX, pxToSvgY);
 
   // Center community board + pot + status banner exclusion box (matches raised .table-center)
-  const boardHalfW = 204 * pxToSvgX;
+  const boardHalfW = 232 * pxToSvgX;
   const boardL = FELT_CX - boardHalfW;
   const boardR = FELT_CX + boardHalfW;
-  const boardT = FELT_CY - 138 * pxToSvgY;
-  const boardB = FELT_CY + 68 * pxToSvgY;
+  const boardT = FELT_CY - 148 * pxToSvgY;
+  const boardB = FELT_CY + 76 * pxToSvgY;
 
   const raw = seatCoordsPct.map(([sxPct, syPct]) => {
     const sx = (sxPct / 100) * TABLE_W;
@@ -505,11 +505,11 @@ export function computeTableBetPositions(
   const forwardDist = 54 * Math.min(pxToSvgX, pxToSvgY);
 
   // Center community board + pot exclusion zone (matches .table-center at top: 43%)
-  const boardHalfW = 206 * pxToSvgX;
+  const boardHalfW = 234 * pxToSvgX;
   const boardL = FELT_CX - boardHalfW;
   const boardR = FELT_CX + boardHalfW;
-  const boardT = FELT_CY - 134 * pxToSvgY;
-  const boardB = FELT_CY + 64 * pxToSvgY;
+  const boardT = FELT_CY - 146 * pxToSvgY;
+  const boardB = FELT_CY + 72 * pxToSvgY;
 
   const raw = stackCoordsPct.map(([sxPct, syPct]) => {
     const sx = (sxPct / 100) * TABLE_W;
