@@ -32,12 +32,10 @@ VALID_CARD_BACK_STYLES = (
     "deco",
     "minimal",
     "tarot",
-    "tarot_navy",
-    "tarot_terracotta",
-    "tarot_emerald",
-    "tarot_crimson",
-    "tarot_astral",
-    "tarot_amethyst",
+    "tarot_moon",
+    "tarot_chalice",
+    "tarot_swords",
+    "tarot_wheel",
 )
 VALID_BG_THEMES = (
     "midnight",

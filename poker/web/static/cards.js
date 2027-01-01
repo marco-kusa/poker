@@ -1147,29 +1147,121 @@ export function renderCardBack({ style = "classic", extraClass = "" } = {}) {
   const pal = palettes[style] || palettes.classic;
   const uid = `cb_${style}`;
 
-  const tarotBackAssets = {
-    tarot: { url: "/static/assets/tarot/BACK.svg?v=2", fill: "#2253a3" },
-    tarot_navy: { url: "/static/assets/tarot/BACK_NAVY.svg", fill: "#16294b" },
-    tarot_terracotta: { url: "/static/assets/tarot/BACK_TERRACOTTA.svg", fill: "#b04125" },
-    tarot_emerald: { url: "/static/assets/tarot/BACK_EMERALD.svg", fill: "#195240" },
-    tarot_crimson: { url: "/static/assets/tarot/BACK_CRIMSON.svg", fill: "#5a121b" },
-    tarot_astral: { url: "/static/assets/tarot/BACK_ASTRAL.svg", fill: "#0e2246" },
-    tarot_amethyst: { url: "/static/assets/tarot/BACK_AMETHYST.svg", fill: "#4a1c42" },
-  };
-  if (tarotBackAssets[style]) {
-    const asset = tarotBackAssets[style];
-    const clipId = `tarot_back_clip_${style}`;
+  // Bold, high-contrast Marseille Tarot card backs (crisp pure inline SVG that scales cleanly at any size)
+  if (style === "tarot") {
+    // Le Soleil — Cobalt & Gold Marseille Sun
     return `
       <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
-        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
-          <defs>
-            <clipPath id="${clipId}">
-              <rect x="1" y="1" width="98" height="138" rx="9"/>
-            </clipPath>
-          </defs>
-          <rect x="1" y="1" width="98" height="138" rx="9" fill="${asset.fill}"/>
-          <image href="${asset.url}" x="1" y="1" width="98" height="138" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})"/>
-          <rect x="1" y="1" width="98" height="138" rx="9" fill="none" stroke="rgba(20,18,16,0.4)" stroke-width="1.2"/>
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision">
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="#f7f0e2" stroke="#181611" stroke-width="1.8"/>
+          <rect x="7" y="7" width="86" height="126" rx="4.5" fill="#1d4486" stroke="#181611" stroke-width="1.6"/>
+          <rect x="12" y="12" width="76" height="116" rx="2" fill="none" stroke="#eab308" stroke-width="1.5"/>
+          <circle cx="19" cy="19" r="2.8" fill="#eab308" stroke="#181611" stroke-width="1"/>
+          <circle cx="81" cy="19" r="2.8" fill="#eab308" stroke="#181611" stroke-width="1"/>
+          <circle cx="19" cy="121" r="2.8" fill="#eab308" stroke="#181611" stroke-width="1"/>
+          <circle cx="81" cy="121" r="2.8" fill="#eab308" stroke="#181611" stroke-width="1"/>
+          <g transform="translate(50,70)">
+            <path d="M0,-33 L6,-12 L23,-23 L12,-6 L33,0 L12,6 L23,23 L6,12 L0,33 L-6,12 L-23,23 L-12,6 L-33,0 L-12,-6 L-23,-23 L-6,-12 Z"
+                  fill="#eab308" stroke="#181611" stroke-width="1.6" stroke-linejoin="round"/>
+            <circle cx="0" cy="0" r="13.5" fill="#d93829" stroke="#181611" stroke-width="1.6"/>
+            <circle cx="0" cy="0" r="7" fill="#f7f0e2" stroke="#181611" stroke-width="1.4"/>
+            <circle cx="0" cy="0" r="2.6" fill="#1d4486"/>
+          </g>
+        </svg>
+      </div>
+    `;
+  }
+
+  if (style === "tarot_moon") {
+    // La Lune — Midnight Indigo, Crescent & Star
+    return `
+      <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision">
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="#f7f0e2" stroke="#181611" stroke-width="1.8"/>
+          <rect x="7" y="7" width="86" height="126" rx="4.5" fill="#122140" stroke="#181611" stroke-width="1.6"/>
+          <rect x="12" y="12" width="76" height="116" rx="2" fill="none" stroke="#93c5fd" stroke-width="1.4"/>
+          <path d="M50,21 L52.5,27 L59,29.5 L52.5,32 L50,38 L47.5,32 L41,29.5 L47.5,27 Z" fill="#eab308" stroke="#181611" stroke-width="1"/>
+          <path d="M50,102 L52.5,108 L59,110.5 L52.5,113 L50,119 L47.5,113 L41,110.5 L47.5,108 Z" fill="#eab308" stroke="#181611" stroke-width="1"/>
+          <g transform="translate(50,70)">
+            <circle cx="0" cy="0" r="24" fill="#1e3a6d" stroke="#eab308" stroke-width="1.6"/>
+            <path d="M6,-16 A16,16 0 1,0 6,16 A12.5,12.5 0 1,1 6,-16 Z" fill="#eab308" stroke="#181611" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M8,-9 L10.2,-2.2 L17,0 L10.2,2.2 L8,9 L5.8,2.2 L-1,0 L5.8,-2.2 Z" fill="#f7f0e2" stroke="#181611" stroke-width="1.2"/>
+          </g>
+        </svg>
+      </div>
+    `;
+  }
+
+  if (style === "tarot_chalice") {
+    // Coupes — Crimson & Gold Sacred Diamond Medallion
+    return `
+      <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision">
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="#f7f0e2" stroke="#181611" stroke-width="1.8"/>
+          <rect x="7" y="7" width="86" height="126" rx="4.5" fill="#8f1d1d" stroke="#181611" stroke-width="1.6"/>
+          <rect x="12" y="12" width="76" height="116" rx="2" fill="none" stroke="#eab308" stroke-width="1.5"/>
+          <polygon points="50,18 57,28 50,38 43,28" fill="#eab308" stroke="#181611" stroke-width="1.3"/>
+          <polygon points="50,102 57,112 50,122 43,112" fill="#eab308" stroke="#181611" stroke-width="1.3"/>
+          <g transform="translate(50,70)">
+            <polygon points="0,-29 25,0 0,29 -25,0" fill="#eab308" stroke="#181611" stroke-width="1.7" stroke-linejoin="round"/>
+            <polygon points="0,-19 16,0 0,19 -16,0" fill="#f7f0e2" stroke="#181611" stroke-width="1.5"/>
+            <polygon points="0,-10 8.5,0 0,10 -8.5,0" fill="#d93829" stroke="#181611" stroke-width="1.3"/>
+            <circle cx="0" cy="0" r="3" fill="#eab308"/>
+          </g>
+        </svg>
+      </div>
+    `;
+  }
+
+  if (style === "tarot_swords") {
+    // Épées — Forest Emerald, Crossed Blades & Rose
+    return `
+      <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision">
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="#f7f0e2" stroke="#181611" stroke-width="1.8"/>
+          <rect x="7" y="7" width="86" height="126" rx="4.5" fill="#144d3a" stroke="#181611" stroke-width="1.6"/>
+          <rect x="12" y="12" width="76" height="116" rx="2" fill="none" stroke="#eab308" stroke-width="1.5"/>
+          <g transform="translate(50,70)">
+            <g transform="rotate(36)">
+              <rect x="-2.4" y="-36" width="4.8" height="72" rx="2" fill="#93c5fd" stroke="#181611" stroke-width="1.4"/>
+              <rect x="-9" y="14" width="18" height="4" rx="1.5" fill="#eab308" stroke="#181611" stroke-width="1.2"/>
+              <rect x="-9" y="-18" width="18" height="4" rx="1.5" fill="#eab308" stroke="#181611" stroke-width="1.2"/>
+            </g>
+            <g transform="rotate(-36)">
+              <rect x="-2.4" y="-36" width="4.8" height="72" rx="2" fill="#93c5fd" stroke="#181611" stroke-width="1.4"/>
+              <rect x="-9" y="14" width="18" height="4" rx="1.5" fill="#eab308" stroke="#181611" stroke-width="1.2"/>
+              <rect x="-9" y="-18" width="18" height="4" rx="1.5" fill="#eab308" stroke="#181611" stroke-width="1.2"/>
+            </g>
+            <circle cx="0" cy="0" r="12" fill="#d93829" stroke="#181611" stroke-width="1.6"/>
+            <circle cx="0" cy="0" r="5.5" fill="#eab308" stroke="#181611" stroke-width="1.3"/>
+          </g>
+        </svg>
+      </div>
+    `;
+  }
+
+  if (style === "tarot_wheel") {
+    // La Roue de Fortune — Imperial Amethyst & Gold Wheel
+    return `
+      <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision">
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="#f7f0e2" stroke="#181611" stroke-width="1.8"/>
+          <rect x="7" y="7" width="86" height="126" rx="4.5" fill="#4c1d4b" stroke="#181611" stroke-width="1.6"/>
+          <rect x="12" y="12" width="76" height="116" rx="2" fill="none" stroke="#eab308" stroke-width="1.5"/>
+          <circle cx="19" cy="19" r="2.8" fill="#93c5fd" stroke="#181611" stroke-width="1"/>
+          <circle cx="81" cy="19" r="2.8" fill="#93c5fd" stroke="#181611" stroke-width="1"/>
+          <circle cx="19" cy="121" r="2.8" fill="#93c5fd" stroke="#181611" stroke-width="1"/>
+          <circle cx="81" cy="121" r="2.8" fill="#93c5fd" stroke="#181611" stroke-width="1"/>
+          <g transform="translate(50,70)">
+            <circle cx="0" cy="0" r="26" fill="#eab308" stroke="#181611" stroke-width="1.7"/>
+            <circle cx="0" cy="0" r="20" fill="#2d1030" stroke="#181611" stroke-width="1.4"/>
+            <line x1="0" y1="-20" x2="0" y2="20" stroke="#eab308" stroke-width="2.2"/>
+            <line x1="-20" y1="0" x2="20" y2="0" stroke="#eab308" stroke-width="2.2"/>
+            <line x1="-14" y1="-14" x2="14" y2="14" stroke="#93c5fd" stroke-width="1.8"/>
+            <line x1="14" y1="-14" x2="-14" y2="14" stroke="#93c5fd" stroke-width="1.8"/>
+            <circle cx="0" cy="0" r="8" fill="#d93829" stroke="#181611" stroke-width="1.5"/>
+            <circle cx="0" cy="0" r="3.2" fill="#f7f0e2"/>
+          </g>
         </svg>
       </div>
     `;
