@@ -2057,8 +2057,10 @@ function renderSeats(table) {
     if (isSittingOut) {
       badgeText = "SITTING OUT";
       badgeClass += " sitting-out";
-    } else if (isActive && !p.is_bot) {
+    } else if (isActive && isHero) {
       badgeText = "Your Turn";
+    } else if (isActive && !p.is_bot) {
+      badgeText = "Acting…";
     } else if (isFolded) {
       badgeText = "Folded";
       badgeClass += " folded";
@@ -2278,7 +2280,10 @@ function renderBoardAndPots(table) {
         state.lastBoardKeys[i] = "empty";
       }
     }
-    if (table.game_type === "tournament" && table.tournament?.status === "registering") {
+    if (table.paused) {
+      const label = table.admin_frozen ? "FROZEN" : "PAUSED";
+      els.statusBanner.textContent = `${label} — ${table.pause_reason || "Frozen by admin"}`;
+    } else if (table.game_type === "tournament" && table.tournament?.status === "registering") {
       const req = table.tournament.required_players || table.max_seats || 6;
       const seatedN = (table.seats || []).length;
       const need = Math.max(0, req - seatedN);
@@ -3604,8 +3609,19 @@ function renderActiveTable() {
   const otherRevealingAdmins = (table.admin_revealing || []).filter(
     (u) => u !== state.viewer
   );
+  const adminNotices = [];
+  if (table.admin_frozen) {
+    adminNotices.push(
+      `❄ Table ${table.pause_reason || "frozen by admin"}`
+    );
+  }
   if (otherRevealingAdmins.length > 0) {
-    els.adminRevealWarning.textContent = `Admin notice: ${otherRevealingAdmins.join(", ")} can currently view all hole cards at this table.`;
+    adminNotices.push(
+      `Admin notice: ${otherRevealingAdmins.join(", ")} can currently view all hole cards at this table.`
+    );
+  }
+  if (adminNotices.length > 0) {
+    els.adminRevealWarning.textContent = adminNotices.join("  •  ");
     els.adminRevealWarning.classList.remove("hidden");
   } else {
     els.adminRevealWarning.classList.add("hidden");
