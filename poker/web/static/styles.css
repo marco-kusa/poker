@@ -2976,6 +2976,43 @@ body.is-resizing-sidebar * {
   line-height: 1;
 }
 
+/* Urgent background table tab pulse */
+.table-tab.urgent {
+  border-color: var(--gold) !important;
+  animation: tabTurnPulse 1.35s ease-in-out infinite;
+}
+@keyframes tabTurnPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 65%, transparent), 0 0 10px color-mix(in srgb, var(--gold) 35%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 2px var(--gold), 0 0 18px color-mix(in srgb, var(--gold) 70%, transparent);
+  }
+}
+
+/* Floating sit-out banner on the table felt */
+.sitout-floating-banner {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  background: color-mix(in srgb, var(--bg-elevated) 92%, #000 8%);
+  border: 1.5px solid var(--gold);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+  z-index: 24;
+}
+.sitout-floating-banner strong {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Squared UI Mode (sharp corners for all UI controls/panels/buttons, preserving cards) */
 :root[data-ui-shape="square"] *:not(.playing-card):not(.board-slot):not(.table-dealer-btn):not(.seat-order-badge):not(.ws-dot):not(.tab-seated-dot):not(.seat-thinking-dot):not(.swatch-dot) {
   border-radius: 0 !important;

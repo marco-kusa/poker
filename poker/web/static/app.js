@@ -119,6 +119,8 @@ const state = {
   preActions: new Map(),
   // Keyboard shortcuts popover open state
   shortcutsOpen: false,
+  // Track background tables currently awaiting hero's action (for sound & title alerts)
+  urgentTableIds: new Set(),
 };
 
 const els = {
@@ -201,6 +203,7 @@ const els = {
   boardCards: document.getElementById("board-cards"),
   statusBanner: document.getElementById("status-banner"),
   adminRevealWarning: document.getElementById("admin-reveal-warning"),
+  sitoutFloatingBanner: document.getElementById("sitout-floating-banner"),
   stacksLayer: document.getElementById("stacks-layer"),
   betsLayer: document.getElementById("bets-layer"),
   tableDealerBtn: document.getElementById("table-dealer-btn"),
@@ -755,6 +758,9 @@ function renderTopTabs() {
     }
   }
 
+  const nextUrgent = new Set();
+  let totalHumanTurns = 0;
+
   for (const t of openedTables) {
     let node = tabNodes.get(t.id);
     if (!node) {
@@ -763,7 +769,14 @@ function renderTopTabs() {
     }
 
     const isActive = state.selectedTab === t.id;
-    const urgent = t.is_human_turn && !isActive;
+    const urgent = Boolean(t.is_human_turn && !isActive);
+    if (t.is_human_turn) totalHumanTurns += 1;
+    if (urgent) {
+      nextUrgent.add(t.id);
+      if (!state.urgentTableIds.has(t.id)) {
+        playYourTurn();
+      }
+    }
 
     node.tableName = t.name;
     node.btn.classList.toggle("active", isActive);
@@ -776,6 +789,15 @@ function renderTopTabs() {
     node.actEl.classList.toggle("hidden", !t.is_human_turn);
     node.closeEl.classList.remove("hidden");
     node.closeEl.title = `Close ${t.name} tab`;
+  }
+  state.urgentTableIds = nextUrgent;
+
+  if (totalHumanTurns > 1) {
+    document.title = `(${totalHumanTurns} Turns) Texas Hold'em`;
+  } else if (totalHumanTurns === 1) {
+    document.title = "(Your Turn) Texas Hold'em";
+  } else {
+    document.title = "Texas Hold'em — Multi-Table Poker Room";
   }
 }
 
@@ -1822,6 +1844,9 @@ function renderHistoryAndSeatPanel(table) {
   }
 
   if (table.human_seated) {
+    if (els.sitoutFloatingBanner && (!table.human_seated || !table.sitting_out)) {
+      els.sitoutFloatingBanner.classList.add("hidden");
+    }
     if (table.pending_leave) {
       els.seatPanel.innerHTML = `
         <div class="muted">Leaving after this hand — your chips will return to your wallet.</div>
@@ -1847,13 +1872,26 @@ function renderHistoryAndSeatPanel(table) {
       if (!table.pending_return && untilMs > 0) {
         state._sitOutTimerId = setInterval(() => {
           const el = document.getElementById("sitout-countdown");
-          if (!el) {
+          const bannerEl = document.getElementById("sitout-banner-cd");
+          const txt = fmtRem();
+          if (el) el.textContent = txt;
+          if (bannerEl) bannerEl.textContent = txt;
+          if (!el && !bannerEl) {
             clearInterval(state._sitOutTimerId);
             state._sitOutTimerId = null;
-            return;
           }
-          el.textContent = fmtRem();
         }, 1000);
+      }
+      if (els.sitoutFloatingBanner) {
+        els.sitoutFloatingBanner.classList.remove("hidden");
+        els.sitoutFloatingBanner.innerHTML = table.pending_return
+          ? `<span>Returning to the table on the next hand…</span>`
+          : `<span>Sitting Out &bull; Seat held for <strong id="sitout-banner-cd">${fmtRem()}</strong></span>
+             <button type="button" id="btn-banner-sit-back" class="btn btn-primary btn-xs">I'm Back</button>`;
+        const bannerBtn = document.getElementById("btn-banner-sit-back");
+        if (bannerBtn) {
+          bannerBtn.onclick = () => sendMsg({ type: "SIT_BACK_IN", table_id: table.table_id });
+        }
       }
       const btnBack = document.getElementById("btn-sit-back");
       if (btnBack) {
@@ -1921,6 +1959,7 @@ function renderHistoryAndSeatPanel(table) {
       };
     }
   } else if (table.pending_sit_in !== null) {
+    if (els.sitoutFloatingBanner) els.sitoutFloatingBanner.classList.add("hidden");
     els.seatPanel.innerHTML = `
       <div class="muted">Queued with <strong>${fmtMoney(table.pending_sit_in)}</strong> — joining next hand.</div>
       <button id="btn-cancel-sit" class="btn btn-ghost btn-sm">Cancel & Refund</button>
@@ -1929,6 +1968,7 @@ function renderHistoryAndSeatPanel(table) {
       sendMsg({ type: "LEAVE_TABLE", table_id: table.table_id });
     };
   } else {
+    if (els.sitoutFloatingBanner) els.sitoutFloatingBanner.classList.add("hidden");
     const maxAffordable = Math.min(table.max_buy_in, wallet);
     const prefBb = state.room?.settings?.default_buyin_bb ?? 100;
     const bbMatch = String(table.blinds || "").match(/\/\$(\d+)/);
