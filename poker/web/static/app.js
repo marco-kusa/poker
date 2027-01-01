@@ -6,6 +6,17 @@ import {
   formatChipBreakdownTooltip,
   renderChipStackSVG,
 } from "/static/chips.js";
+import {
+  playCardDeal,
+  playCheck,
+  playChipAction,
+  playFold,
+  playPotSweep,
+  playWin,
+  playYourTurn,
+  setSoundEnabled,
+  unlockAudio,
+} from "/static/sounds.js";
 
 const ACTION_KEYS = {
   Fold: "F",
@@ -125,6 +136,7 @@ const els = {
   optFourColor: document.getElementById("opt-four-color"),
   optAutoFocus: document.getElementById("opt-auto-focus"),
   optSquaredUi: document.getElementById("opt-squared-ui"),
+  optSoundEnabled: document.getElementById("opt-sound-enabled"),
   optApplyAll: document.getElementById("opt-apply-all"),
   actionDock: document.getElementById("action-dock"),
   sidebarTableTitle: document.getElementById("sidebar-table-title"),
@@ -134,6 +146,7 @@ const els = {
   streetBadge: document.getElementById("street-badge"),
   btnOpenStyleModal: document.getElementById("btn-open-style-modal"),
   tableFourColor: document.getElementById("table-four-color"),
+  tableSoundToggle: document.getElementById("table-sound-toggle"),
   tableRevealWrap: document.getElementById("table-reveal-wrap"),
   tableRevealCards: document.getElementById("table-reveal-cards"),
   tableFreezeWrap: document.getElementById("table-freeze-wrap"),
@@ -338,6 +351,9 @@ function connect() {
       state.viewer = msg.room.viewer;
       state.tableStates = msg.table_states || {};
       applyUiShape(state.room?.settings?.squared_ui !== false);
+      const sndOn = state.room?.settings?.sound_enabled !== false;
+      setSoundEnabled(sndOn);
+      if (els.tableSoundToggle) els.tableSoundToggle.checked = sndOn;
       if (
         state.selectedTab !== "tables" &&
         state.selectedTab !== "bankroll" &&
@@ -356,6 +372,7 @@ function connect() {
       state.tableStates[msg.table_id] = msg.state;
       renderTopTabs();
       if (state.selectedTab === msg.table_id) {
+        playSoundForEvent(msg.event);
         renderActiveTable();
       } else if (state.selectedTab === "tables") {
         renderTablesLobby();
@@ -2346,6 +2363,41 @@ function renderAdminScreen() {
   }
 }
 
+function playSoundForEvent(ev) {
+  if (!ev || !ev.type) return;
+  switch (ev.type) {
+    case "HAND_STARTED":
+      playCardDeal(2);
+      break;
+    case "STREET_DEALT":
+      playPotSweep();
+      setTimeout(() => playCardDeal(ev.new_cards?.length || 1), 160);
+      break;
+    case "PLAYER_ACTED": {
+      const a = ev.action;
+      if (a === "Fold") playFold();
+      else if (a === "Check") playCheck();
+      else if (a === "AllIn") playChipAction("allin");
+      else if (a === "Bet" || a === "Raise" || a === "MinRaise") playChipAction("raise");
+      else if (a === "Call") playChipAction("call");
+      break;
+    }
+    case "TURN_STARTED":
+      if (ev.player === state.viewer) {
+        playYourTurn();
+      }
+      break;
+    case "HAND_ENDED": {
+      const payouts = ev.payouts || [];
+      if (payouts.length > 0) {
+        const heroWon = payouts.some((p) => p.player === state.viewer && p.amount > 0);
+        setTimeout(() => playWin(heroWon), 250);
+      }
+      break;
+    }
+  }
+}
+
 function applyUiShape(squared) {
   if (squared) {
     document.documentElement.dataset.uiShape = "square";
@@ -2367,6 +2419,7 @@ function renderOptionsScreen() {
   els.optFourColor.checked = Boolean(s.default_four_color);
   els.optAutoFocus.checked = s.auto_focus_bet !== false;
   els.optSquaredUi.checked = s.squared_ui !== false;
+  if (els.optSoundEnabled) els.optSoundEnabled.checked = s.sound_enabled !== false;
   els.optApplyAll.checked = false;
 }
 
@@ -2548,6 +2601,7 @@ els.optionsForm.addEventListener("submit", async (e) => {
     default_four_color: els.optFourColor.checked,
     auto_focus_bet: els.optAutoFocus.checked,
     squared_ui: els.optSquaredUi.checked,
+    sound_enabled: els.optSoundEnabled ? els.optSoundEnabled.checked : true,
     apply_to_all_tables: els.optApplyAll.checked,
   };
   const res = await apiFetch("/api/user/settings", {
@@ -2563,6 +2617,9 @@ els.optionsForm.addEventListener("submit", async (e) => {
   state.lastHistoryKey = "";
   state.lastSeatPanelKey = "";
   applyUiShape(data.settings?.squared_ui !== false);
+  const sndOn = data.settings?.sound_enabled !== false;
+  setSoundEnabled(sndOn);
+  if (els.tableSoundToggle) els.tableSoundToggle.checked = sndOn;
   els.optApplyAll.checked = false;
   showToast("Options saved", true);
 });
@@ -2681,6 +2738,22 @@ els.tableFourColor.addEventListener("change", () => {
     four_color: els.tableFourColor.checked,
   });
 });
+
+if (els.tableSoundToggle) {
+  els.tableSoundToggle.addEventListener("change", async () => {
+    const enabled = els.tableSoundToggle.checked;
+    setSoundEnabled(enabled);
+    if (enabled) unlockAudio();
+    await apiFetch("/api/user/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sound_enabled: enabled }),
+    }).catch(() => {});
+  });
+}
+
+window.addEventListener("pointerdown", unlockAudio, { once: true });
+window.addEventListener("keydown", unlockAudio, { once: true });
 
 els.btnRenameTableInline.addEventListener("click", async () => {
   const table = state.tableStates[state.selectedTab];
