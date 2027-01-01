@@ -391,68 +391,198 @@ function renderCenterArt(rank, suit, color, style, theme) {
     .join("");
 }
 
+/**
+ * Render one half (top) of a double-headed 1920s Art Deco court portrait (K, Q, J).
+ * Sculpted geometric planes, Gatsby crowns/tiaras/caps, and strictly vertical/horizontal
+ * architectural accents — clipped to the stepped court frame and mirrored 180°.
+ */
+function renderArtDecoCourtHalf(rank, suit, suitColor, t) {
+  const isRed = suit === "♥" || suit === "♦";
+  const primary = isRed ? t.crimson : t.royalBlue;
+  const secondary = isRed ? t.royalBlue : t.crimson;
+  const suitPath = SUIT_PATHS[suit] || SUIT_PATHS["♠"];
+  const g = t.gold;
+
+  // Symmetrical vertical Art Deco fluted backdrop columns
+  const backdrop = `
+    <g stroke="${g}" stroke-opacity="0.22" stroke-width="0.75">
+      <line x1="27" y1="19" x2="27" y2="70"/>
+      <line x1="31" y1="19" x2="31" y2="70"/>
+      <line x1="69" y1="19" x2="69" y2="70"/>
+      <line x1="73" y1="19" x2="73" y2="70"/>
+    </g>
+    <path d="M35,19 L35,23 L65,23 L65,19" fill="none" stroke="${g}" stroke-opacity="0.38" stroke-width="0.8"/>
+  `;
+
+  if (rank === "K") {
+    return `
+      ${backdrop}
+      <!-- Architectural Art Deco shoulders & geometric stepped mantle -->
+      <path d="M23,70 L25,52 L35,48 L50,49 L65,48 L75,52 L77,70 Z" fill="${primary}" stroke="${t.ink}" stroke-width="0.8"/>
+      <!-- Stepped gold Art Deco geometric lapels & tuxedo V -->
+      <polygon points="36,48 50,70 64,48" fill="${secondary}" stroke="${g}" stroke-width="0.9"/>
+      <polygon points="41,49 50,65 59,49" fill="${t.bgTop}" stroke="${g}" stroke-width="0.7"/>
+      <path d="M31,50 L31,70 M34,50 L34,70 M66,50 L66,70 M69,50 L69,70" stroke="${g}" stroke-width="0.85" stroke-opacity="0.75"/>
+      <!-- Crisp gold diamond clasp & studs -->
+      <polygon points="50,53 52.5,56.5 50,60 47.5,56.5" fill="${g}" stroke="${t.ink}" stroke-width="0.5"/>
+      <circle cx="50" cy="65" r="1.3" fill="${g}"/>
+      <!-- Sleek geometric hair -->
+      <path d="M38,32 L38,44 L42,47 L58,47 L62,44 L62,32 Z" fill="${t.ink}"/>
+      <!-- Sculpted angular Art Deco face -->
+      <polygon points="41,31 59,31 58,43 50,48.5 42,43" fill="${t.skin}" stroke="${t.ink}" stroke-width="0.7"/>
+      <!-- Geometric trimmed Art Deco beard & mustache -->
+      <polygon points="42,41.5 45.5,44.5 50,45 54.5,44.5 58,41.5 56.5,46 50,49 43.5,46" fill="${t.ink}"/>
+      <path d="M44.5,41.2 L50,40 L55.5,41.2" stroke="${t.ink}" stroke-width="1.3" fill="none" stroke-linecap="square"/>
+      <!-- Sharp Art Deco eyes, straight nose bridge & brows -->
+      <rect x="45.2" y="35.3" width="2.2" height="1.5" rx="0.5" fill="${t.ink}"/>
+      <rect x="52.6" y="35.3" width="2.2" height="1.5" rx="0.5" fill="${t.ink}"/>
+      <path d="M44,33.4 L48.2,33.4 M51.8,33.4 L56,33.4" stroke="${t.ink}" stroke-width="0.85"/>
+      <line x1="50" y1="34.5" x2="50" y2="38.8" stroke="${t.ink}" stroke-opacity="0.45" stroke-width="0.65"/>
+      <!-- Chrysler-inspired stepped 5-spire Art Deco Crown -->
+      <path d="M38,30.5 L38,26 L41,26 L41,23 L45,23 L45,20.5 L48,20.5 L48,18.5 L52,18.5 L52,20.5 L55,20.5 L55,23 L59,23 L59,26 L62,26 L62,30.5 Z"
+            fill="${g}" stroke="${t.ink}" stroke-width="0.75"/>
+      <rect x="38" y="28.5" width="24" height="2.6" fill="${primary}" stroke="${t.ink}" stroke-width="0.55"/>
+      <polygon points="50,22 52,25 50,28 48,25" fill="${primary}" stroke="${t.ink}" stroke-width="0.45"/>
+      <!-- Straight vertical Art Deco gilded scepter/sword -->
+      <line x1="70.5" y1="23" x2="70.5" y2="68" stroke="${g}" stroke-width="2.1"/>
+      <polygon points="70.5,20 73,24.5 70.5,28 68,24.5" fill="${t.bgTop}" stroke="${t.ink}" stroke-width="0.65"/>
+      <rect x="66.5" y="51" width="8" height="2.2" fill="${g}" stroke="${t.ink}" stroke-width="0.5"/>
+      <!-- Inner corner suit emblem -->
+      <g transform="translate(29.5, 30.5) scale(0.52)">
+        <path d="${suitPath}" fill="${suitColor}"/>
+      </g>
+    `;
+  }
+
+  if (rank === "Q") {
+    return `
+      ${backdrop}
+      <!-- 1920s Gatsby beaded evening gown -->
+      <path d="M24,70 L27,52 L38,48 L50,49 L62,48 L73,52 L76,70 Z" fill="${primary}" stroke="${t.ink}" stroke-width="0.8"/>
+      <!-- Stepped Art Deco gold V-bodice & vertical bead lines -->
+      <polygon points="39,48.5 50,67 61,48.5" fill="${g}" fill-opacity="0.92" stroke="${t.ink}" stroke-width="0.6"/>
+      <polygon points="43.5,51.5 50,62.5 56.5,51.5" fill="${secondary}"/>
+      <path d="M32,51 L32,70 M68,51 L68,70" stroke="${g}" stroke-width="0.8" stroke-dasharray="2 1.8"/>
+      <!-- Draped 1920s pearl necklace -->
+      <path d="M40,48.5 Q50,55.5 60,48.5" stroke="#ffffff" stroke-width="1.6" stroke-dasharray="1.5 1.3" fill="none"/>
+      <!-- Iconic 1920s Gatsby bob hairstyle with sculpted waves -->
+      <path d="M37,31 Q35,41 38.5,46.5 L42,46.5 L42,35 L58,35 L58,46.5 L61.5,46.5 Q65,41 63,31 Q50,24 37,31 Z" fill="${t.ink}"/>
+      <!-- Pearl drop earrings -->
+      <circle cx="40" cy="43" r="1.4" fill="#ffffff" stroke="${g}" stroke-width="0.5"/>
+      <circle cx="60" cy="43" r="1.4" fill="#ffffff" stroke="${g}" stroke-width="0.5"/>
+      <!-- Sculpted graceful face -->
+      <path d="M41.5,32 L58.5,32 L57.5,42 Q50,47.5 42.5,42 Z" fill="${t.skin}" stroke="${t.ink}" stroke-width="0.7"/>
+      <!-- Arched 1920s brows, eyes & ruby Cupid's-bow lips -->
+      <circle cx="46.5" cy="36" r="1.05" fill="${t.ink}"/>
+      <circle cx="53.5" cy="36" r="1.05" fill="${t.ink}"/>
+      <path d="M44.5,33.6 Q46.5,32.4 48.6,33.6 M51.4,33.6 Q53.5,32.4 55.5,33.6" stroke="${t.ink}" stroke-width="0.7" fill="none"/>
+      <path d="M47.6,41.6 Q50,43.2 52.4,41.6 Q50,40.8 47.6,41.6 Z" fill="${t.crimson}"/>
+      <!-- Gilded Art Deco bandeau headband & stepped diamond tiara -->
+      <rect x="38.5" y="28.5" width="23" height="2.8" fill="${g}" stroke="${t.ink}" stroke-width="0.6"/>
+      <path d="M44,28.5 L44,24.5 L47.5,24.5 L47.5,20.5 L52.5,20.5 L52.5,24.5 L56,24.5 L56,28.5 Z"
+            fill="${g}" stroke="${t.ink}" stroke-width="0.65"/>
+      <polygon points="50,22 51.8,25 50,28 48.2,25" fill="${t.crimson}"/>
+      <!-- Vertical Art Deco stylized geometric lotus/rose stem -->
+      <line x1="70" y1="44" x2="70" y2="67" stroke="${g}" stroke-width="1.6"/>
+      <polygon points="70,35 74.5,40.5 70,45 65.5,40.5" fill="${t.crimson}" stroke="${t.ink}" stroke-width="0.6"/>
+      <polygon points="70,37.8 72,40.5 70,43 68,40.5" fill="${g}"/>
+      <!-- Inner corner suit emblem -->
+      <g transform="translate(29.5, 30.5) scale(0.52)">
+        <path d="${suitPath}" fill="${suitColor}"/>
+      </g>
+    `;
+  }
+
+  // Jack (Art Deco Valet / Gentleman-Knight)
+  return `
+    ${backdrop}
+    <!-- Split-tone architectural Art Deco doublet -->
+    <path d="M24,70 L26,52 L38,48 L50,48.5 L62,48 L74,52 L76,70 Z" fill="${primary}" stroke="${t.ink}" stroke-width="0.8"/>
+    <path d="M50,48.5 L62,48 L74,52 L76,70 L50,70 Z" fill="${secondary}" stroke="${t.ink}" stroke-width="0.7"/>
+    <!-- Vertical Art Deco gold center placket & side stripes -->
+    <rect x="47.5" y="48.5" width="5" height="21.5" fill="${g}" stroke="${t.ink}" stroke-width="0.55"/>
+    <line x1="33" y1="50" x2="33" y2="70" stroke="${g}" stroke-width="1.1"/>
+    <line x1="67" y1="50" x2="67" y2="70" stroke="${g}" stroke-width="1.1"/>
+    <!-- Crisp high white collar & diamond clasp -->
+    <rect x="42" y="46" width="16" height="3.2" fill="#ffffff" stroke="${t.ink}" stroke-width="0.6"/>
+    <polygon points="50,49.5 52.5,52.5 50,55.5 47.5,52.5" fill="${primary}" stroke="${t.ink}" stroke-width="0.5"/>
+    <!-- Sleek side-parted 1920s hair -->
+    <path d="M39,31 L39,42 L42,45 L58,45 L61,42 L61,31 Z" fill="${t.ink}"/>
+    <!-- Clean-shaven sculpted angular jawline -->
+    <polygon points="41.5,31.5 58.5,31.5 57.5,42 50,46.8 42.5,42" fill="${t.skin}" stroke="${t.ink}" stroke-width="0.7"/>
+    <rect x="45.5" y="35.6" width="2.1" height="1.4" rx="0.5" fill="${t.ink}"/>
+    <rect x="52.4" y="35.6" width="2.1" height="1.4" rx="0.5" fill="${t.ink}"/>
+    <path d="M44.3,33.6 L48.3,33.6 M51.7,33.6 L55.7,33.6" stroke="${t.ink}" stroke-width="0.8"/>
+    <path d="M47.8,41.6 L52.2,41.6" stroke="${t.ink}" stroke-width="0.95" stroke-linecap="round"/>
+    <!-- Geometric Art Deco crested cap with vertical gold plume -->
+    <path d="M38,30.5 L40,22.5 L60,22.5 L62,30.5 Z" fill="${secondary}" stroke="${t.ink}" stroke-width="0.75"/>
+    <rect x="38" y="28.2" width="24" height="2.6" fill="${g}" stroke="${t.ink}" stroke-width="0.55"/>
+    <!-- Vertical geometric gold plume -->
+    <polygon points="50,18.5 53,23 50,27.5 47,23" fill="${g}" stroke="${t.ink}" stroke-width="0.55"/>
+    <!-- Straight vertical Art Deco lance/halberd -->
+    <line x1="70.5" y1="22" x2="70.5" y2="68" stroke="${g}" stroke-width="2"/>
+    <polygon points="70.5,19.5 74,27 70.5,31 67,27" fill="#cbd5e1" stroke="${t.ink}" stroke-width="0.65"/>
+    <rect x="68" y="31.5" width="5" height="2" fill="${g}" stroke="${t.ink}" stroke-width="0.45"/>
+    <!-- Inner corner suit emblem -->
+    <g transform="translate(29.5, 30.5) scale(0.52)">
+      <path d="${suitPath}" fill="${suitColor}"/>
+    </g>
+  `;
+}
+
 function renderArtDecoCard(rank, displayRank, suit, color, theme) {
   const suitPath = SUIT_PATHS[suit] || SUIT_PATHS["♠"];
   const rankSize = displayRank === "10" ? 13.5 : 15.5;
   const g = theme.gold;
 
-  // Stepped Gatsby corner brackets
+  // Crisp symmetrical rectilinear Art Deco stepped border (zero diagonals)
   const decoFrame = `
-    <path d="M22,6 L78,6 M78,6 L78,12 L94,12 L94,128 L78,128 L78,134 L22,134 L22,128 L6,128 L6,12 L22,12 Z"
-          fill="none" stroke="${g}" stroke-width="0.9" stroke-opacity="0.72"/>
-    <path d="M26,9.5 L74,9.5 M26,130.5 L74,130.5" stroke="${g}" stroke-width="0.65" stroke-opacity="0.5"/>
+    <path d="M22,6 L78,6 L78,12 L94,12 L94,128 L78,128 L78,134 L22,134 L22,128 L6,128 L6,12 L22,12 Z"
+          fill="none" stroke="${g}" stroke-width="0.95" stroke-opacity="0.78"/>
+    <path d="M26,9.5 L74,9.5 M26,130.5 L74,130.5" stroke="${g}" stroke-width="0.7" stroke-opacity="0.55"/>
   `;
 
   let centerArt = "";
   if (rank === "J" || rank === "Q" || rank === "K") {
-    const crownMark =
-      rank === "K"
-        ? `<path d="M38,34 L41,25 L46,30 L50,23 L54,30 L59,25 L62,34 Z" fill="${g}" stroke="${color}" stroke-width="0.75"/>`
-        : rank === "Q"
-          ? `<path d="M40,34 L43,27 L47,31 L50,25 L53,31 L57,27 L60,34 Z" fill="${g}" stroke="${color}" stroke-width="0.7"/>
-             <circle cx="50" cy="24.5" r="1.4" fill="${color}"/>`
-          : `<path d="M50,24 L58,31 L50,35 L42,31 Z" fill="${g}" stroke="${color}" stroke-width="0.75"/>`;
-
+    const clipId = `deco_court_${rank}_${suit.codePointAt(0)}`;
+    const half = renderArtDecoCourtHalf(rank, suit, color, theme);
     centerArt = `
-      <!-- Stepped Art Deco court sanctuary -->
-      <path d="M26,20 L74,20 L78,24 L78,116 L74,120 L26,120 L22,116 L22,24 Z"
-            fill="${theme.courtBg}" stroke="${g}" stroke-width="1.2"/>
-      <!-- Sunburst rays -->
-      <g stroke="${g}" stroke-width="0.7" stroke-opacity="0.45">
-        <line x1="50" y1="70" x2="26" y2="26"/>
-        <line x1="50" y1="70" x2="74" y2="26"/>
-        <line x1="50" y1="70" x2="26" y2="114"/>
-        <line x1="50" y1="70" x2="74" y2="114"/>
-        <line x1="50" y1="70" x2="22" y2="70"/>
-        <line x1="50" y1="70" x2="78" y2="70"/>
+      <defs>
+        <clipPath id="${clipId}_top">
+          <rect x="22" y="18" width="56" height="52"/>
+        </clipPath>
+        <clipPath id="${clipId}_bot">
+          <rect x="22" y="70" width="56" height="52"/>
+        </clipPath>
+      </defs>
+      <!-- Symmetrical rectilinear stepped Art Deco court frame -->
+      <rect x="21.5" y="17.5" width="57" height="105" fill="${theme.courtBg}" stroke="${g}" stroke-width="1.35"/>
+      <rect x="23.5" y="19.5" width="53" height="101" fill="none" stroke="${g}" stroke-opacity="0.4" stroke-width="0.65"/>
+      <!-- Top portrait -->
+      <g clip-path="url(#${clipId}_top)">
+        ${half}
       </g>
-      <!-- Top & bottom mirrored geometric royal emblems -->
-      ${crownMark}
-      <g transform="rotate(180, 50, 70)">${crownMark}</g>
-      <!-- Central octagonal medallion with bold suit -->
-      <polygon points="50,43 69,55 69,85 50,97 31,85 31,55"
-               fill="${theme.bgTop}" stroke="${g}" stroke-width="1.4"/>
-      <polygon points="50,47 65,57 65,83 50,93 35,83 35,57"
-               fill="none" stroke="${color}" stroke-width="0.8" stroke-opacity="0.35"/>
-      <g transform="translate(50, 70) scale(1.65)">
-        <path d="${suitPath}" fill="${color}"/>
+      <!-- Bottom 180-degree mirrored portrait -->
+      <g clip-path="url(#${clipId}_bot)">
+        <g transform="rotate(180, 50, 70)">
+          ${half}
+        </g>
       </g>
-      <circle cx="50" cy="40" r="2" fill="${g}"/>
-      <circle cx="50" cy="100" r="2" fill="${g}"/>
+      <!-- Symmetrical horizontal Art Deco center divider bar -->
+      <line x1="21.5" y1="70" x2="78.5" y2="70" stroke="${g}" stroke-width="1.35"/>
+      <rect x="46" y="68.2" width="8" height="3.6" fill="${theme.bgTop}" stroke="${g}" stroke-width="0.9"/>
+      <rect x="21.5" y="17.5" width="57" height="105" fill="none" stroke="${g}" stroke-width="1.35"/>
     `;
   } else if (rank === "A") {
-    const rays =
+    const aceFrame =
       suit === "♠"
-        ? `<g stroke="${g}" stroke-width="0.95" stroke-opacity="0.65">
-             <line x1="50" y1="30" x2="50" y2="110"/>
-             <line x1="20" y1="70" x2="80" y2="70"/>
-             <line x1="28" y1="42" x2="72" y2="98"/>
-             <line x1="72" y1="42" x2="28" y2="98"/>
-           </g>
-           <polygon points="50,35 76,70 50,105 24,70" fill="none" stroke="${g}" stroke-width="1.2"/>`
-        : `<polygon points="50,40 73,70 50,100 27,70" fill="none" stroke="${g}" stroke-width="1.05" stroke-opacity="0.7"/>`;
+        ? `<rect x="23" y="22" width="54" height="96" fill="none" stroke="${g}" stroke-width="1.15" stroke-opacity="0.72"/>
+           <rect x="27" y="26" width="46" height="88" fill="none" stroke="${g}" stroke-width="0.75" stroke-opacity="0.48"/>
+           <path d="M50,26 L50,41 M50,99 L50,114 M27,70 L35,70 M65,70 L73,70" stroke="${g}" stroke-width="0.95" stroke-opacity="0.65"/>`
+        : `<rect x="25" y="26" width="50" height="88" fill="none" stroke="${g}" stroke-width="0.95" stroke-opacity="0.58"/>
+           <path d="M35,26 L35,32 L65,32 L65,26 M35,114 L35,108 L65,108 L65,114" fill="none" stroke="${g}" stroke-width="0.75" stroke-opacity="0.55"/>`;
     centerArt = `
-      ${rays}
+      ${aceFrame}
       <g transform="translate(50, 70) scale(${suit === "♠" ? 2.25 : 2.0})">
         <path d="${suitPath}" fill="${color}"/>
       </g>
@@ -461,7 +591,7 @@ function renderArtDecoCard(rank, displayRank, suit, color, theme) {
   } else {
     const pips = PIP_LAYOUTS[rank] || [];
     centerArt = `
-      <rect x="23" y="18" width="54" height="104" rx="2" fill="none" stroke="${g}" stroke-width="0.7" stroke-opacity="0.38"/>
+      <rect x="23" y="18" width="54" height="104" fill="none" stroke="${g}" stroke-width="0.75" stroke-opacity="0.42"/>
       ${pips
         .map(([x, y, flip]) => {
           const rot = flip ? " rotate(180)" : "";
