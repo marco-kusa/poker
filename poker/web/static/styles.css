@@ -4071,17 +4071,6 @@ body.is-resizing-sidebar * {
     flex-shrink: 0;
   }
 
-  .table-fit-box.is-mobile-rotated .seat,
-  .table-fit-box.is-mobile-rotated .board-area,
-  .table-fit-box.is-mobile-rotated .table-bet-pill,
-  .table-fit-box.is-mobile-rotated .table-dealer-btn,
-  .table-fit-box.is-mobile-rotated .flying-fold-badge,
-  .table-fit-box.is-mobile-rotated .flying-call-badge,
-  .table-fit-box.is-mobile-rotated .flying-award-pill,
-  .table-fit-box.is-mobile-rotated .flying-loss-pill {
-    rotate: -90deg;
-  }
-
   .table-zoom-stack,
   .ui-zoom-control {
     display: none;
