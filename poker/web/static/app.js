@@ -341,6 +341,26 @@ if (els.loginForm) {
 
 const TABLE_ZOOM_KEY = "poker_table_zoom";
 const DEFAULT_TABLE_ZOOM = 95;
+let tableZoomAuto = true;
+
+function computeAutoFitZoom() {
+  const stage = els.tableFitBox?.parentElement;
+  const target = els.tableFitBox || els.tableCanvas;
+  if (!stage || !target) return DEFAULT_TABLE_ZOOM;
+  const availW = stage.clientWidth;
+  const availH = stage.clientHeight;
+  if (availW <= 0 || availH <= 0) return DEFAULT_TABLE_ZOOM;
+  const cs = getComputedStyle(stage);
+  const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+  const innerW = Math.max(100, availW - padX - 2);
+  const innerH = Math.max(100, availH - padY - 2);
+  const natW = target.offsetWidth || 1250;
+  const natH = target.offsetHeight || 900;
+  const rawPct = Math.min(innerW / natW, innerH / natH) * 100;
+  const stepped = Math.floor(rawPct * 2) / 2;
+  return Math.max(60, Math.min(130, stepped));
+}
 
 function applyTableZoom(pct, persist = true) {
   const num = Number(pct);
@@ -357,19 +377,44 @@ function applyTableZoom(pct, persist = true) {
     els.btnZoomReset.textContent = label;
   }
   if (persist) {
+    tableZoomAuto = false;
     try {
       localStorage.setItem(TABLE_ZOOM_KEY, String(clamped));
     } catch {}
   }
 }
 
+function applyAutoFitZoom() {
+  if (!tableZoomAuto) return;
+  const stage = els.tableFitBox?.parentElement;
+  if (!stage || stage.clientWidth <= 0 || stage.clientHeight <= 0) return;
+  applyTableZoom(computeAutoFitZoom(), false);
+}
+
 {
-  let initialZoom = DEFAULT_TABLE_ZOOM;
+  let savedZoom = null;
   try {
-    const saved = Number(localStorage.getItem(TABLE_ZOOM_KEY));
-    if (Number.isFinite(saved) && saved >= 60 && saved <= 130) initialZoom = saved;
+    const raw = localStorage.getItem(TABLE_ZOOM_KEY);
+    if (raw !== null && raw !== "" && raw !== "auto") {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed >= 60 && parsed <= 130) savedZoom = parsed;
+    }
   } catch {}
-  applyTableZoom(initialZoom, false);
+  if (savedZoom !== null) {
+    tableZoomAuto = false;
+    applyTableZoom(savedZoom, false);
+  } else {
+    tableZoomAuto = true;
+    applyTableZoom(DEFAULT_TABLE_ZOOM, false);
+    requestAnimationFrame(applyAutoFitZoom);
+  }
+}
+
+if (typeof ResizeObserver !== "undefined" && els.tableFitBox?.parentElement) {
+  const zoomRo = new ResizeObserver(() => {
+    if (tableZoomAuto) applyAutoFitZoom();
+  });
+  zoomRo.observe(els.tableFitBox.parentElement);
 }
 
 if (els.tableZoomSlider) {
@@ -391,7 +436,11 @@ if (els.btnZoomIn) {
 }
 if (els.btnZoomReset) {
   els.btnZoomReset.addEventListener("click", () => {
-    applyTableZoom(DEFAULT_TABLE_ZOOM, true);
+    tableZoomAuto = true;
+    try {
+      localStorage.removeItem(TABLE_ZOOM_KEY);
+    } catch {}
+    applyAutoFitZoom();
   });
 }
 
@@ -503,7 +552,7 @@ function showLoginScreen(errorMessage = "") {
   state.tableStates = {};
   els.appShell.classList.add("hidden");
   els.loginScreen.classList.remove("hidden");
-  applyUiShape(true);
+  applyUiShape(false);
   if (errorMessage) {
     els.loginError.textContent = errorMessage;
     els.loginError.classList.remove("hidden");
@@ -568,7 +617,7 @@ function connect() {
       if (typeof msg.auto_reload_assets === "boolean") {
         state.autoReloadAssets = msg.auto_reload_assets;
       }
-      applyUiShape(state.room?.settings?.squared_ui !== false);
+      applyUiShape(Boolean(state.room?.settings?.squared_ui));
       const sndOn = state.room?.settings?.sound_enabled !== false;
       setSoundEnabled(sndOn);
       if (els.tableSoundToggle) els.tableSoundToggle.checked = sndOn;
@@ -4073,7 +4122,7 @@ function renderOptionsScreen() {
   els.optBuyinBb.value = String(s.default_buyin_bb ?? 100);
   els.optFourColor.checked = Boolean(s.default_four_color);
   els.optAutoFocus.checked = s.auto_focus_bet !== false;
-  els.optSquaredUi.checked = s.squared_ui !== false;
+  els.optSquaredUi.checked = Boolean(s.squared_ui);
   if (els.optSoundEnabled) els.optSoundEnabled.checked = s.sound_enabled !== false;
   els.optApplyAll.checked = false;
 }
@@ -4518,7 +4567,7 @@ els.optionsForm.addEventListener("submit", async (e) => {
   }
   state.lastHistoryKey = "";
   state.lastSeatPanelKey = "";
-  applyUiShape(data.settings?.squared_ui !== false);
+  applyUiShape(Boolean(data.settings?.squared_ui));
   const sndOn = data.settings?.sound_enabled !== false;
   setSoundEnabled(sndOn);
   if (els.tableSoundToggle) els.tableSoundToggle.checked = sndOn;
