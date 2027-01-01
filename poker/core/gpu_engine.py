@@ -176,8 +176,6 @@ def eval_7cards_gpu(cards):
 
     # Compute bitmask of ranks belonging to `flush_suit`
     in_flush_suit = suits == flush_suit.unsqueeze(1)  # (N, 7)
-    flush_rank_bits = (1 << ranks).to(torch.int32) * in_flush_suit.to(torch.int32)
-    # Use bitwise OR via scatter/clamp
     flush_rank_present = torch.zeros((N, 13), dtype=torch.int32, device=device)
     flush_rank_present.scatter_add_(1, ranks, in_flush_suit.to(torch.int32))
     flush_mask = ((flush_rank_present > 0).to(torch.int32) * bit_vals).sum(dim=1)
@@ -719,8 +717,8 @@ def _solve_flop_tensor_dcfr_gpu(
         return {
             "oop_combos": oop_combos,
             "ip_combos": ip_combos,
-            "oop_bet_amts": oop_bet_amts,
-            "ip_chk_amts": ip_chk_amts,
+            "oop_bet_fracs": oop_bet_fracs,
+            "ip_chk_fracs": ip_chk_fracs,
             "strat_oop": _norm(sum_oop),
             "strat_ip_chk": _norm(sum_ip_chk),
             "strat_ip_bet": _norm(sum_ip_bet),
@@ -836,14 +834,14 @@ def gpu_flop_dcfr_decide(
     if not hero_is_ip and facing_bet == 0:
         # OOP first to act
         probs = solved["strat_oop"][h_idx]
-        amts = solved["oop_bet_amts"]
+        fracs = solved["oop_bet_fracs"]
         choice = random.choices(range(len(probs)), weights=probs.tolist(), k=1)[0]
         if choice == 0 and "Check" in options:
             return "Check", None
         if choice == len(probs) - 1 and "AllIn" in options:
             return "AllIn", None
         if "Bet" in options:
-            size = _clamp(int(amts[choice]), max(1, bb))
+            size = _clamp(int(starting_pot * fracs[choice]), max(1, bb))
             if size >= stack and "AllIn" in options:
                 return "AllIn", None
             return "Bet", size
@@ -852,22 +850,23 @@ def gpu_flop_dcfr_decide(
     if hero_is_ip and facing_bet == 0:
         # IP after OOP check
         probs = solved["strat_ip_chk"][h_idx]
-        amts = solved["ip_chk_amts"]
+        fracs = solved["ip_chk_fracs"]
         choice = random.choices(range(len(probs)), weights=probs.tolist(), k=1)[0]
         if choice == 0 and "Check" in options:
             return "Check", None
         if choice == len(probs) - 1 and "AllIn" in options:
             return "AllIn", None
         if "Bet" in options:
-            size = _clamp(int(amts[choice]), max(1, bb))
+            size = _clamp(int(starting_pot * fracs[choice]), max(1, bb))
             if size >= stack and "AllIn" in options:
                 return "AllIn", None
             return "Bet", size
         return None
 
     # Facing a bet (either IP vs OOP bet, or OOP vs IP bet after check)
-    bet_amts = solved["oop_bet_amts"][1:] if hero_is_ip else solved["ip_chk_amts"][1:]
-    closest_b = min(range(len(bet_amts)), key=lambda i: abs(bet_amts[i] - facing_bet))
+    bet_fracs = solved["oop_bet_fracs"][1:] if hero_is_ip else solved["ip_chk_fracs"][1:]
+    facing_frac = facing_bet / max(1.0, float(starting_pot))
+    closest_b = min(range(len(bet_fracs)), key=lambda i: abs(bet_fracs[i] - facing_frac))
     probs = (
         solved["strat_ip_bet"][closest_b][h_idx]
         if hero_is_ip
@@ -883,7 +882,8 @@ def gpu_flop_dcfr_decide(
             return "AllIn", None
     if choice == 2:
         if "Raise" in options:
-            target_add = max(min_raise_add, int(facing_bet * 2.5) - hero_cur)
+            highest = hero_cur + facing_bet
+            target_add = max(min_raise_add, int(highest * 2.5) - hero_cur)
             size = _clamp(target_add, min_raise_add)
             if size >= stack and "AllIn" in options:
                 return "AllIn", None

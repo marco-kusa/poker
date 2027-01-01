@@ -359,9 +359,10 @@ class PokerBot(object):
 
         # --- POST-FLOP (GPU Tensor-DCFR Flop / GPU Multiway EV / Rust DCFR / Fast C Equity) ---
         gpu_on = bool(getattr(self, "use_gpu", False)) and is_gpu_available()
+        solver_on = bool(getattr(self, "use_solver", self.delay is not None))
 
         # GPU Improvement 2: Rich 5-sizing GPU Tensor-DCFR Flop Solver + VRAM Isomorphic Cache
-        if gpu_on and num_opponents == 1 and hand.street == 3:
+        if gpu_on and num_opponents == 1 and hand.street == 3 and aggressions <= 1:
             gpu_flop = self._solve_postflop_gpu_flop(
                 hand, player, options, to_call, pot, bb, chip_unit, stack
             )
@@ -369,7 +370,7 @@ class PokerBot(object):
                 return gpu_flop
 
         # Standard CPU Rust DCFR Solver for heads-up postflop (Turn & River always; Flop when CPU)
-        if num_opponents == 1 and self.use_solver and hand.street in (3, 4, 5):
+        if num_opponents == 1 and solver_on and hand.street in (3, 4, 5) and aggressions <= 1:
             solved = self._solve_postflop_hu(
                 hand, player, options, to_call, pot, bb, chip_unit, stack, narrative
             )

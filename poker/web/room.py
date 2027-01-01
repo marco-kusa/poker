@@ -1020,6 +1020,13 @@ class LiveTable:
 
         t_snap = snap["table"]
         lt.table.seats = t_snap["seats"]
+        gpu_ok = is_gpu_available()
+        for seat in lt.table.seats:
+            if seat.is_bot and seat.agent is not None:
+                if not hasattr(seat.agent, "use_solver"):
+                    seat.agent.use_solver = seat.agent.delay is not None
+                if not hasattr(seat.agent, "use_gpu") or not gpu_ok:
+                    seat.agent.use_gpu = False
         lt.table.dealer_idx = t_snap["dealer_idx"]
         lt.table.small_blind = t_snap["small_blind"]
         lt.table.hand_number = t_snap["hand_number"]

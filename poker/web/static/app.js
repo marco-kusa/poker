@@ -462,6 +462,9 @@ function connect() {
       }
     } else if (msg.type === "ERROR") {
       showToast(msg.message || "Action failed");
+      if (state.selectedTab === "tables") {
+        renderTablesLobby();
+      }
     }
   });
 }
