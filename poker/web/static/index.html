@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Texas Hold'em — Multi-Table Poker Room</title>
-  <link rel="stylesheet" href="/static/styles.css?v=21" />
+  <link rel="stylesheet" href="/static/styles.css?v=22" />
 </head>
 <body>
   <!-- Full-Screen Login Gate (shown until authenticated) -->
@@ -202,7 +202,6 @@
           <div class="sidebar-header">
             <h2 id="sidebar-table-title">Hand History</h2>
             <div class="sidebar-header-right">
-              <button id="btn-rename-table-inline" type="button" class="btn btn-ghost btn-xs hidden" title="Admin: rename this table">Rename</button>
               <span id="street-badge" class="pill pill-muted street-pill">—</span>
               <a id="btn-live-history" class="btn btn-ghost btn-xs" href="#" target="_blank" rel="noopener" title="Open live full table history in a new tab">Full ↗</a>
               <button id="btn-toggle-history" type="button" class="btn btn-ghost btn-xs" title="Hide or show hand history">Hide</button>
@@ -229,16 +228,28 @@
               <span>Sound</span>
             </label>
           </div>
-          <label id="table-reveal-wrap" class="toggle-label admin-reveal-toggle hidden" title="Admin: reveal all hole cards at this table">
-            <input type="checkbox" id="table-reveal-cards" />
-            <span>Reveal All Cards (Admin)</span>
-          </label>
-          <label id="table-freeze-wrap" class="toggle-label admin-reveal-toggle hidden" title="Admin: freeze or resume play at this table">
-            <input type="checkbox" id="table-freeze-toggle" />
-            <span>Freeze Table (Admin)</span>
-          </label>
-          <button id="btn-kick-bots" type="button" class="btn btn-danger btn-xs hidden" style="margin-top:6px; width:100%;" title="Admin: remove all bots from this table and make it human-only">Kick Bots</button>
         </div>
+
+        <details id="sidebar-admin-section" class="sidebar-section sidebar-seat-controls sidebar-admin-section hidden" open>
+          <summary class="sidebar-admin-summary">
+            <h2>Admin Controls</h2>
+            <span class="admin-caret">▾</span>
+          </summary>
+          <div class="sidebar-admin-body">
+            <label id="table-reveal-wrap" class="toggle-label admin-reveal-toggle hidden" title="Admin: reveal all hole cards at this table">
+              <input type="checkbox" id="table-reveal-cards" />
+              <span>Reveal All Cards</span>
+            </label>
+            <label id="table-freeze-wrap" class="toggle-label admin-reveal-toggle hidden" title="Admin: freeze or resume play at this table">
+              <input type="checkbox" id="table-freeze-toggle" />
+              <span>Freeze Table</span>
+            </label>
+            <div class="sidebar-admin-actions">
+              <button id="btn-rename-table-inline" type="button" class="btn btn-ghost btn-xs hidden" title="Admin: rename this table">Rename Table</button>
+              <button id="btn-kick-bots" type="button" class="btn btn-danger btn-xs hidden" title="Admin: remove all bots from this table on the next hand">Kick Bots</button>
+            </div>
+          </div>
+        </details>
 
         <div class="sidebar-section sidebar-seat-controls">
           <div class="sidebar-header">
@@ -741,6 +752,6 @@
   <!-- Error / Info Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="/static/app.js?v=29"></script>
+  <script type="module" src="/static/app.js?v=30"></script>
 </body>
 </html>

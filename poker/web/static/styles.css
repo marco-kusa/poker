@@ -3055,6 +3055,48 @@ body.is-resizing-sidebar * {
   transform: translateX(-50%) translateY(0);
 }
 
+/* Collapsible Admin Controls card in sidebar */
+.sidebar-admin-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.sidebar-admin-summary::-webkit-details-marker {
+  display: none;
+}
+.sidebar-admin-summary h2 {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--gold);
+}
+.sidebar-admin-section:not([open]) .admin-caret {
+  transform: rotate(-90deg);
+}
+.admin-caret {
+  font-size: 11px;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+.sidebar-admin-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.sidebar-admin-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+.sidebar-admin-actions .btn {
+  flex: 1;
+}
+
 /* Squared UI Mode (sharp corners for all UI controls/panels/buttons, preserving cards) */
 :root[data-ui-shape="square"] *:not(.playing-card):not(.board-slot):not(.table-dealer-btn):not(.seat-order-badge):not(.ws-dot):not(.tab-seated-dot):not(.seat-thinking-dot):not(.swatch-dot) {
   border-radius: 0 !important;

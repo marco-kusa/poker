@@ -114,6 +114,19 @@
       letter-spacing: 0.6px; margin-top: 4px;
     }
     .act-amt { text-align: right; color: #e5c16c; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .filter-bar {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+      padding: 10px 14px; border-radius: 10px; background: #121924;
+      border: 1px solid rgba(255,255,255,0.08); font-size: 12px;
+    }
+    .filter-bar input[type="text"], .filter-bar select {
+      background: #0b1017; color: #eef2f7; border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 6px; padding: 5px 9px; font-size: 12px;
+    }
+    .filter-bar label {
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: #cbd5e1;
+    }
+    .filter-count { margin-left: auto; color: #8b98ab; font-size: 12px; }
   </style>
 </head>
 <body>
@@ -132,6 +145,17 @@
         <a id="raw-json-link" class="btn" href="#" target="_blank" rel="noopener">Raw JSON ↗</a>
       </div>
     </header>
+    <div class="filter-bar">
+      <input id="filter-player" type="text" placeholder="Filter by player..." />
+      <select id="filter-min-pot" title="Minimum pot size">
+        <option value="0">All pots</option>
+        <option value="10">Pot &ge; 10 BB</option>
+        <option value="25">Pot &ge; 25 BB</option>
+        <option value="50">Pot &ge; 50 BB</option>
+      </select>
+      <label><input id="filter-showdown" type="checkbox" /> Showdowns only</label>
+      <span id="filter-count" class="filter-count"></span>
+    </div>
     <div id="hands-container" style="display:flex; flex-direction:column; gap:14px;"></div>
   </div>
 
@@ -153,6 +177,11 @@
     const elLive = document.getElementById("live-badge");
     const elJson = document.getElementById("raw-json-link");
     const elHands = document.getElementById("hands-container");
+    const elFilterPlayer = document.getElementById("filter-player");
+    const elFilterMinPot = document.getElementById("filter-min-pot");
+    const elFilterShowdown = document.getElementById("filter-showdown");
+    const elFilterCount = document.getElementById("filter-count");
+    let lastData = null;
 
     elJson.href = tabToken
       ? `/api/tables/${encodeURIComponent(tableId)}/history?token=${encodeURIComponent(tabToken)}`
@@ -192,19 +221,44 @@
     }
 
     function renderHistory(data) {
+      lastData = data;
       document.title = `History — ${data.name} (${data.id})`;
       elName.textContent = data.name;
       elId.textContent = data.id;
       elLive.style.display = data.live ? "inline-flex" : "none";
       const fourColor = Boolean(data.four_color);
-      elMeta.textContent = `Blinds ${data.blinds} • ${data.max_seats}-Max • Deck: ${data.card_style}${fourColor ? " (4-color)" : ""} • ${data.hands.length} hand(s)`;
+      const allHands = data.hands || [];
+      elMeta.textContent = `Blinds ${data.blinds} • ${data.max_seats}-Max • Deck: ${data.card_style}${fourColor ? " (4-color)" : ""} • ${allHands.length} hand(s)`;
 
-      if (!data.hands || !data.hands.length) {
+      if (!allHands.length) {
+        elFilterCount.textContent = "";
         elHands.innerHTML = `<div class="hand-card muted">No hands recorded yet. Waiting for deal...</div>`;
         return;
       }
 
-      elHands.innerHTML = [...data.hands].reverse().map((h) => {
+      const bb = Math.max(1, Number(data.small_blind || 10) * 2);
+      const qPlayer = (elFilterPlayer.value || "").trim().toLowerCase();
+      const minPotBB = Number(elFilterMinPot.value || 0);
+      const onlyShowdown = Boolean(elFilterShowdown.checked);
+
+      const filtered = [...allHands].reverse().filter((h) => {
+        if (onlyShowdown && !(h.showdown && h.showdown.length > 0)) return false;
+        if (minPotBB > 0 && Number(h.pot_total || 0) < minPotBB * bb) return false;
+        if (qPlayer) {
+          const names = (h.players || []).map((p) => String(p.name || "").toLowerCase());
+          if (!names.some((n) => n.includes(qPlayer))) return false;
+        }
+        return true;
+      });
+
+      elFilterCount.textContent = `Showing ${filtered.length} of ${allHands.length} hand(s)`;
+
+      if (!filtered.length) {
+        elHands.innerHTML = `<div class="hand-card muted">No hands match the current filter.</div>`;
+        return;
+      }
+
+      elHands.innerHTML = filtered.map((h) => {
         const boardCards = (h.board || [])
           .map((c) => renderCardChip(c, { fourColor, variant: "board" }))
           .join("");
@@ -320,6 +374,10 @@
         }
       });
     }
+
+    elFilterPlayer.addEventListener("input", () => lastData && renderHistory(lastData));
+    elFilterMinPot.addEventListener("change", () => lastData && renderHistory(lastData));
+    elFilterShowdown.addEventListener("change", () => lastData && renderHistory(lastData));
 
     refresh();
     connectWs();

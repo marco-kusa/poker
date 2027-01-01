@@ -175,6 +175,7 @@ const els = {
   optApplyAll: document.getElementById("opt-apply-all"),
   actionDock: document.getElementById("action-dock"),
   sidebarTableTitle: document.getElementById("sidebar-table-title"),
+  sidebarAdminSection: document.getElementById("sidebar-admin-section"),
   btnRenameTableInline: document.getElementById("btn-rename-table-inline"),
   btnLiveHistory: document.getElementById("btn-live-history"),
   handBadge: document.getElementById("hand-badge"),
@@ -2484,6 +2485,9 @@ function renderActiveTable() {
   applyTableThemes(table);
   els.tableFourColor.checked = Boolean(table.four_color);
   const isAdmin = Boolean(state.user?.is_admin);
+  if (els.sidebarAdminSection) {
+    els.sidebarAdminSection.classList.toggle("hidden", !isAdmin);
+  }
   els.btnRenameTableInline.classList.toggle("hidden", !isAdmin);
   els.tableRevealWrap.classList.toggle("hidden", !isAdmin);
   els.tableFreezeWrap.classList.toggle("hidden", !isAdmin);
