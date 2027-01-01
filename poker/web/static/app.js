@@ -1183,7 +1183,14 @@ function animateBetMergeToPot(leftPct, topPct, amount) {
   }
 }
 
-function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl, delayMs = 0) {
+function animatePotAwardToStack(
+  targetLeftPct,
+  targetTopPct,
+  amount,
+  stackNodeEl,
+  delayMs = 0,
+  table = null
+) {
   if (!els.betsLayer || !amount || amount <= 0) return;
   const layerRect = els.betsLayer.getBoundingClientRect();
   if (!layerRect.width || !layerRect.height) return;
@@ -1196,12 +1203,13 @@ function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl
     startTopPct = ((potRect.top + potRect.height * 0.5 - layerRect.top) / layerRect.height) * 100;
   }
 
+  const amtText = `+${fmtTableChip(amount, table)}`;
   const flyer = document.createElement("div");
   flyer.className = "flying-award-chips";
   flyer.style.left = `${startLeftPct}%`;
   flyer.style.top = `${startTopPct}%`;
   flyer.style.opacity = "0";
-  flyer.innerHTML = `<span class="table-bet-chips">${renderChipStackSVG(amount, { variant: "pot" })}</span><span class="flying-award-amt">+$${amount.toLocaleString()}</span>`;
+  flyer.innerHTML = `<span class="table-bet-chips">${renderChipStackSVG(amount, { variant: "pot" })}</span><span class="flying-award-amt">${amtText}</span>`;
   els.betsLayer.appendChild(flyer);
 
   // Target slightly above the bottom-anchored stack base
@@ -1235,7 +1243,14 @@ function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl
   }
 }
 
-function animatePlayerLoss(stackLeftPct, stackTopPct, lossAmount, seatEl, delayMs = 0) {
+function animatePlayerLoss(
+  stackLeftPct,
+  stackTopPct,
+  lossAmount,
+  seatEl,
+  delayMs = 0,
+  table = null
+) {
   if (!els.betsLayer || !lossAmount || lossAmount <= 0) return;
   const layerRect = els.betsLayer.getBoundingClientRect();
   if (!layerRect.width || !layerRect.height) return;
@@ -1246,7 +1261,7 @@ function animatePlayerLoss(stackLeftPct, stackTopPct, lossAmount, seatEl, delayM
   badge.style.left = `${stackLeftPct}%`;
   badge.style.top = `${stackTopPct - (18 / localH) * 100}%`;
   badge.style.opacity = "0";
-  badge.textContent = `-$${lossAmount.toLocaleString()}`;
+  badge.textContent = `-${fmtTableChip(lossAmount, table)}`;
   els.betsLayer.appendChild(badge);
 
   const anim = badge.animate(
@@ -1928,7 +1943,8 @@ function renderSeats(table) {
         target.topPct,
         target.amount,
         target.stackEl,
-        awardDelay
+        awardDelay,
+        table
       );
     }
     for (const target of lossTargets) {
@@ -1937,7 +1953,8 @@ function renderSeats(table) {
         target.topPct,
         target.loss,
         target.seatEl,
-        awardDelay
+        awardDelay,
+        table
       );
     }
   }
@@ -2179,7 +2196,7 @@ function renderHistoryCardBadge(c, fourColor, { small = false, folded = false } 
   return `<span class="${cls}">${esc(rank)}${esc(suit)}</span>`;
 }
 
-function renderPrevHandResultsHtml(players, fourColor = false) {
+function renderPrevHandResultsHtml(players, fourColor = false, isTournament = false) {
   const rows = [...(players || [])].sort((a, b) => {
     if (b.net !== a.net) return b.net - a.net;
     return Number(Boolean(a.folded)) - Number(Boolean(b.folded));
@@ -2188,6 +2205,13 @@ function renderPrevHandResultsHtml(players, fourColor = false) {
   if (!rows.length) {
     return "";
   }
+
+  const fmtNet = (n) => {
+    const num = Number(n || 0);
+    if (!isTournament) return fmtSigned(num);
+    const abs = Math.abs(num).toLocaleString();
+    return num > 0 ? `+${abs}` : num < 0 ? `-${abs}` : "0";
+  };
 
   return `
     <div class="prev-results-box">
@@ -2207,7 +2231,7 @@ function renderPrevHandResultsHtml(players, fourColor = false) {
             <div class="prev-result-row">
               <span class="r-name ${isYou ? "you" : ""}${p.folded ? " is-folded" : ""}">${esc(label)}</span>
               ${cardsHtml}
-              <span class="r-net ${cls}">${fmtSigned(p.net)}</span>
+              <span class="r-net ${cls}">${fmtNet(p.net)}</span>
             </div>`;
         })
         .join("")}
@@ -2275,7 +2299,7 @@ function renderHistoryAndSeatPanel(table) {
                 ${boardHtml}
               </summary>
               <div class="prev-hand-body">
-                ${renderPrevHandResultsHtml(ph.players, fourColor)}
+                ${renderPrevHandResultsHtml(ph.players, fourColor, isTournTable)}
                 ${renderHistoryEntriesHtml(ph.history, isTournTable)}
               </div>
             </details>`;
