@@ -2188,23 +2188,21 @@ els.betInput.addEventListener("input", () => {
   updateDefaultActionHighlight();
 });
 
+function isTextEntryTarget(el) {
+  if (!el || el === els.betInput) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") {
+    const type = (el.type || "text").toLowerCase();
+    return !["checkbox", "radio", "range", "button", "submit", "reset"].includes(type);
+  }
+  return false;
+}
+
 els.betInput.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const table = state.tableStates[state.selectedTab];
-  const turn = table?.hand?.turn;
-  if (e.key === "Enter") {
-    e.preventDefault();
-    if (!turn || turn.player !== state.viewer) return;
-    const defaultAct = getDefaultAction(turn);
-    if (defaultAct) submitPlayerAction(defaultAct, turn);
-  } else if (e.key === "Escape") {
+  if (e.key === "Escape") {
     els.betInput.blur();
-  } else if (turn && turn.player === state.viewer) {
-    const act = findShortcutAction(e.key, turn.options);
-    if (act) {
-      e.preventDefault();
-      submitPlayerAction(act, turn);
-    }
   }
 });
 
@@ -2236,44 +2234,50 @@ document.querySelectorAll(".btn-preset").forEach((btn) => {
   });
 });
 
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !els.styleModal.classList.contains("hidden")) {
-    closeStyleModal();
-    return;
-  }
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (
-    !els.createModal.classList.contains("hidden") ||
-    !els.styleModal.classList.contains("hidden")
-  ) {
-    return;
-  }
-  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) {
-    return;
-  }
-  if (
-    state.selectedTab === "bankroll" ||
-    state.selectedTab === "options" ||
-    state.selectedTab === "admin"
-  ) {
-    return;
-  }
-  const table = state.tableStates[state.selectedTab];
-  const turn = table?.hand?.turn;
-  if (!turn || turn.player !== state.viewer) return;
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key === "Escape" && !els.styleModal.classList.contains("hidden")) {
+      closeStyleModal();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!els.loginScreen.classList.contains("hidden")) return;
+    if (
+      !els.createModal.classList.contains("hidden") ||
+      !els.styleModal.classList.contains("hidden")
+    ) {
+      return;
+    }
+    if (isTextEntryTarget(e.target)) return;
+    if (
+      state.selectedTab === "bankroll" ||
+      state.selectedTab === "options" ||
+      state.selectedTab === "admin"
+    ) {
+      return;
+    }
+    const table = state.tableStates[state.selectedTab];
+    const turn = table?.hand?.turn;
+    if (!turn || turn.player !== state.viewer) return;
 
-  if (e.key === "Enter") {
-    const defaultAct = getDefaultAction(turn);
-    if (defaultAct) submitPlayerAction(defaultAct, turn);
-    return;
-  }
+    if (e.key === "Enter") {
+      const tag = e.target?.tagName;
+      if (tag === "BUTTON" || tag === "A" || tag === "SUMMARY") return;
+      e.preventDefault();
+      const defaultAct = getDefaultAction(turn);
+      if (defaultAct) submitPlayerAction(defaultAct, turn);
+      return;
+    }
 
-  const act = findShortcutAction(e.key, turn.options);
-  if (act) {
-    e.preventDefault();
-    submitPlayerAction(act, turn);
-  }
-});
+    const act = findShortcutAction(e.key, turn.options);
+    if (act) {
+      e.preventDefault();
+      submitPlayerAction(act, turn);
+    }
+  },
+  true
+);
 
 /* ==================== CREATE TABLE MODAL ==================== */
 
