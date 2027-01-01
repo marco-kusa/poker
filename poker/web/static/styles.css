@@ -1478,6 +1478,22 @@ body.is-resizing-sidebar * {
   box-shadow: none;
 }
 
+/* Freeze already-played deal/flip animations so unhiding #table-view never replays them */
+.playing-card.deal-settled,
+.playing-card.deal-settled .card-deal-inner,
+.playing-card.deal-settled .card-flip-inner {
+  animation: none !important;
+}
+
+.playing-card.deal-settled .card-deal-inner,
+.playing-card.card-flip-reveal.deal-settled .card-flip-inner {
+  transform: rotateY(180deg) !important;
+}
+
+.playing-card.card-flip-hide.deal-settled .card-flip-inner {
+  transform: rotateY(0deg) !important;
+}
+
 /* 2-second 3D flip reveal animation (1s linear flip + 1s pause face-up) */
 .playing-card.card-flip-reveal,
 .playing-card.card-flip-hide {

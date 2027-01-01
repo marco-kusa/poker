@@ -107,6 +107,7 @@ const state = {
   lastHandId: null,
   lastStreet: null,
   awardedHandId: null,
+  seenDeals: new Map(), // table_id -> { handId, boardIndices: Set, holePlayers: Set }
   _potPulseTimer: null,
   // Active turn timer state synced from server
   activeTimer: null,
@@ -1626,6 +1627,7 @@ function renderSeats(table) {
       }
     }
 
+    const seen = getSeenDeals(table.table_id, handId);
     if (node.cardsKey !== cardsKey) {
       const isRevealFlip =
         node.cardsKey.startsWith(`${handId}:back:`) && cardsKey.includes(":face:");
@@ -1634,7 +1636,9 @@ function renderSeats(table) {
         cardsKey.startsWith(`${handId}:back:`) &&
         Array.isArray(node.lastFaceCards) &&
         node.lastFaceCards.length > 0;
+      const alreadyDealtHole = seen.holePlayers.has(p.name);
       const animateDeal =
+        !alreadyDealtHole &&
         !isRevealFlip &&
         !isHideFlip &&
         cardsKey !== "empty" &&
@@ -1642,6 +1646,9 @@ function renderSeats(table) {
           node.cardsKey === "empty" ||
           !node.cardsKey.startsWith(`${handId}:`));
       const baseExtra = animateDeal ? "card-enter" : "";
+      if (cardsKey !== "empty") {
+        seen.holePlayers.add(p.name);
+      }
 
       if (cardsKey === "empty") {
         node.cardsEl.innerHTML = "";
@@ -2103,6 +2110,7 @@ function renderBoardAndPots(table) {
   const board = hand.board || [];
   const winningCardsSet = getShowdownWinningCards(hand);
   const winHlActive = winningCardsSet.size > 0;
+  const seenBoard = getSeenDeals(table.table_id, handId);
   let boardBackSvg = null;
   for (let i = 0; i < 5; i++) {
     const card = board[i];
@@ -2111,8 +2119,10 @@ function renderBoardAndPots(table) {
     if (state.lastBoardKeys[i] !== key) {
       if (card) {
         const isNewDeal =
-          state.lastBoardKeys[i] === "empty" ||
-          !state.lastBoardKeys[i].startsWith(`${handId}:${card}:`);
+          !seenBoard.boardIndices.has(i) &&
+          (state.lastBoardKeys[i] === "empty" ||
+            !state.lastBoardKeys[i].startsWith(`${handId}:${card}:`));
+        seenBoard.boardIndices.add(i);
         const hlCls = winHlActive
           ? winningCardsSet.has(card)
             ? "card-win-highlight"
@@ -4197,6 +4207,15 @@ function renderTablesLobby() {
   }
 }
 
+function getSeenDeals(tableId, handId) {
+  let entry = state.seenDeals.get(tableId);
+  if (!entry || entry.handId !== handId) {
+    entry = { handId, boardIndices: new Set(), holePlayers: new Set() };
+    state.seenDeals.set(tableId, entry);
+  }
+  return entry;
+}
+
 function renderAll() {
   renderTopTabs();
   const isTables = state.selectedTab === "tables";
@@ -4208,6 +4227,14 @@ function renderAll() {
     state.selectedTab !== "game" &&
     Boolean(state.tableStates[state.selectedTab]);
   const isEmpty = isGameViewTab(state.selectedTab) && !hasTable;
+
+  if (!hasTable && els.tableView) {
+    els.tableView
+      .querySelectorAll(
+        ".playing-card.card-enter, .playing-card.card-board-deal, .playing-card.card-hole-deal, .playing-card.card-flip-reveal, .playing-card.card-flip-hide"
+      )
+      .forEach((el) => el.classList.add("deal-settled"));
+  }
 
   els.tableView.classList.toggle("hidden", !hasTable);
   els.emptyRoomView.classList.toggle("hidden", !isEmpty);
