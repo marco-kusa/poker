@@ -477,7 +477,7 @@ function syncOpenedTables() {
 
   for (const t of tables) {
     if (
-      (t.human_seated || t.pending_sit_in !== null) &&
+      (t.human_seated || Boolean(t.pending_sit_in)) &&
       !next.includes(t.id) &&
       !state.closedTableIds.has(t.id)
     ) {
@@ -2392,7 +2392,7 @@ function renderAdminScreen() {
             </div>
             <div>
               ${
-                t.human_seated || t.pending_sit_in !== null
+                t.human_seated || Boolean(t.pending_sit_in)
                   ? `<button class="btn btn-ghost btn-sm" data-open-table="${t.id}">Open</button>`
                   : `<a class="btn btn-ghost btn-sm" href="${withTokenUrl(`/${encodeURIComponent(t.id)}`)}" target="_blank" rel="noopener">Spectate ↗</a>`
               }
@@ -2579,12 +2579,13 @@ function renderTablesLobby() {
   els.tablesLobbyList.innerHTML = tables
     .map((t) => {
       const isOpened = state.openedTableIds.includes(t.id);
+      const isJoining = !t.human_seated && Boolean(t.pending_sit_in);
       const openedBadge = isOpened
         ? `<span class="role-pill opened-pill">Opened</span>`
         : "";
       const statusBadge = t.human_seated
-        ? `<span class="role-pill user" style="background:rgba(46,204,113,0.18);color:#6ee7b7;">Seated</span>`
-        : t.pending_sit_in !== null
+        ? `<span class="role-pill user" style="background:rgba(46,204,113,0.18);color:#6ee7b7;">Joined</span>`
+        : isJoining
         ? `<span class="role-pill user">Joining</span>`
         : t.paused
         ? `<span class="role-pill" style="background:rgba(245,158,11,0.18);color:#fcd34d;">Paused</span>`
@@ -2592,23 +2593,23 @@ function renderTablesLobby() {
       const humanOnlyBadge = t.human_only
         ? `<span class="role-pill" style="background:rgba(56,189,248,0.18);color:#7dd3fc;">Human-Only</span>`
         : "";
-      const spectateUrl = withTokenUrl(`/${encodeURIComponent(t.id)}`);
       return `
-        <div class="admin-user-row">
-          <div>
-            <strong>${t.name}</strong>
-            <span class="table-id-code">${t.id}</span>
-            ${openedBadge}
-            ${humanOnlyBadge}
-            ${statusBadge}
-            <div class="muted" style="font-size:11px; margin-top:2px;">
+        <div class="lobby-table-row">
+          <div style="min-width:0;">
+            <div>
+              <strong>${t.name}</strong>
+              <span class="table-id-code">${t.id}</span>
+              ${openedBadge}
+              ${humanOnlyBadge}
+              ${statusBadge}
+            </div>
+            <div class="muted lobby-table-meta">
               Blinds ${t.blinds} • ${t.max_seats}-Max • ${t.seat_count ?? 0}/${t.max_seats} seated • Buy-in ${fmtMoney(t.min_buy_in)} – ${fmtMoney(t.max_buy_in)} • Hand #${t.hand_number}
             </div>
           </div>
-          <div class="muted" style="font-size:12px;">
+          <div class="muted" style="font-size:12px; white-space:nowrap;">
             ${t.human_seated && t.human_stack !== null ? `Stack: <strong class="pos">${fmtMoney(t.human_stack)}</strong>` : `${t.street || "Live"}`}
           </div>
-          <div></div>
           <div style="display:flex; gap:6px; justify-content:flex-end;">
             ${
               isOpened
