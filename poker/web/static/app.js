@@ -450,7 +450,7 @@ if (els.btnZoomReset) {
 
 // Independent zoom control for non-game GUI elements (topbar, sidebar, action dock, views, modals)
 const UI_ZOOM_KEY = "poker_ui_zoom";
-const DEFAULT_UI_ZOOM = 100;
+const DEFAULT_UI_ZOOM = 135;
 
 function applyUiZoom(pct, persist = true) {
   const num = Number(pct);

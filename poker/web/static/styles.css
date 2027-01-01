@@ -509,17 +509,21 @@ html, body {
 
 .app-shell {
   display: grid;
-  grid-template-rows: 56px 1fr 51px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100vh;
+  width: 100vw;
+  overflow: hidden;
 }
 
 /* Topbar & Multi-Table Tabs */
 .topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 18px;
+  gap: 8px 12px;
+  min-height: 56px;
+  padding: 4px 18px;
   background: var(--bg-bar);
   border-bottom: 1px solid var(--border-subtle);
   backdrop-filter: blur(8px);
@@ -3267,7 +3271,7 @@ body.is-resizing-sidebar * {
 .pos { color: var(--green); }
 .neg { color: var(--red); }
 
-/* Action Dock — wraps cleanly at high UI zoom so controls never overflow off-screen */
+/* Action Dock — auto-sized grid row + wraps cleanly so nothing is cut off at any UI zoom */
 .action-dock {
   display: flex;
   flex-wrap: wrap;
@@ -3276,8 +3280,10 @@ body.is-resizing-sidebar * {
   gap: 6px 10px;
   min-height: 51px;
   height: auto;
+  width: 100%;
   max-width: 100%;
-  padding: 5px 14px;
+  box-sizing: border-box;
+  padding: 6px 14px;
   background: var(--bg-bar);
   border-top: 1px solid var(--border-subtle);
   position: relative;
