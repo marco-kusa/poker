@@ -402,16 +402,22 @@
           <div id="admin-users-list" class="admin-users-list"></div>
         </section>
 
-        <section class="card-panel">
-          <div class="panel-header">
-            <h3>Bot Bankrolls</h3>
+        <details id="admin-bots-section" class="card-panel admin-collapsible">
+          <summary class="panel-header admin-collapsible-summary">
             <div style="display:flex; gap:8px; align-items:center;">
-              <span id="admin-bots-count" class="pill pill-muted">0 bots</span>
+              <span class="admin-collapse-chevron">▸</span>
+              <h3>Bot Bankrolls</h3>
+            </div>
+            <span id="admin-bots-count" class="pill pill-muted">0 bots</span>
+          </summary>
+          <div class="admin-collapsible-body">
+            <div class="admin-bots-toolbar">
+              <span class="muted" style="font-size:11.5px;">Each bot shares one bankroll across all tables. Wallet excludes chips currently in play.</span>
               <button id="btn-admin-reset-bots" type="button" class="btn btn-ghost btn-xs">Reset All ($50k)</button>
             </div>
+            <div id="admin-bots-list" class="admin-users-list"></div>
           </div>
-          <div id="admin-bots-list" class="admin-users-list"></div>
-        </section>
+        </details>
 
         <section class="card-panel">
           <div class="panel-header">

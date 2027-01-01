@@ -3274,8 +3274,7 @@ function renderAdminScreen() {
 
   const editingUsers =
     document.activeElement &&
-    els.adminUsersList.contains(document.activeElement) &&
-    document.activeElement.tagName === "INPUT";
+    els.adminUsersList.contains(document.activeElement);
 
   if (!editingUsers) {
     els.adminUsersList.innerHTML = users
@@ -3397,8 +3396,7 @@ function renderAdminScreen() {
   const editingBots =
     els.adminBotsList &&
     document.activeElement &&
-    els.adminBotsList.contains(document.activeElement) &&
-    document.activeElement.tagName === "INPUT";
+    els.adminBotsList.contains(document.activeElement);
 
   if (els.adminBotsList && !editingBots) {
     els.adminBotsList.innerHTML = bots
@@ -3424,33 +3422,13 @@ function renderAdminScreen() {
             <div class="muted" style="font-size:11px;">${seatedTxt}</div>
             <div class="admin-bankroll-edit">
               <input type="number" min="0" step="500" value="${b.balance}" data-bot-bal-input="${b.name}" />
-              <button class="btn btn-primary btn-sm" data-save-bot-bal="${b.name}">Set</button>
+              <button type="button" class="btn btn-primary btn-sm" data-save-bot-bal="${b.name}">Set</button>
             </div>
             <div></div>
           </div>
         `;
       })
       .join("");
-
-    els.adminBotsList.querySelectorAll("[data-save-bot-bal]").forEach((btn) => {
-      btn.onclick = async () => {
-        const bname = btn.dataset.saveBotBal;
-        const inp = els.adminBotsList.querySelector(`[data-bot-bal-input="${bname}"]`);
-        const balance = Number(inp?.value);
-        const res = await apiFetch(`/api/admin/bots/${encodeURIComponent(bname)}/bankroll`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ balance }),
-        });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          showToast(err.detail || "Failed to update bot bankroll");
-        } else {
-          if (inp) inp.blur();
-          showToast(`${bname} bankroll set to ${fmtMoney(balance)}`, "ok");
-        }
-      };
-    });
   }
 
   // Active Tables (Admin can rename live tables)
@@ -3934,6 +3912,41 @@ if (els.btnAdminResetBots) {
     } else {
       showToast("All bot bankrolls reset to $50,000", "ok");
     }
+  });
+}
+if (els.adminBotsList) {
+  const saveBotBankroll = async (bname, inp) => {
+    const balance = Math.trunc(Number(inp?.value));
+    if (!Number.isFinite(balance) || balance < 0) {
+      showToast("Bankroll must be a non-negative integer");
+      return;
+    }
+    const res = await apiFetch(`/api/admin/bots/${encodeURIComponent(bname)}/bankroll`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ balance }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.detail || "Failed to update bot bankroll");
+    } else {
+      if (inp) inp.blur();
+      showToast(`${bname} bankroll set to ${fmtMoney(balance)}`, "ok");
+    }
+  };
+  els.adminBotsList.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-save-bot-bal]");
+    if (!btn) return;
+    const bname = btn.dataset.saveBotBal;
+    const inp = els.adminBotsList.querySelector(`[data-bot-bal-input="${bname}"]`);
+    saveBotBankroll(bname, inp);
+  });
+  els.adminBotsList.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const inp = e.target.closest("[data-bot-bal-input]");
+    if (!inp) return;
+    e.preventDefault();
+    saveBotBankroll(inp.dataset.botBalInput, inp);
   });
 }
 if (els.tableTabs) {

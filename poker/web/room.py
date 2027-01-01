@@ -1379,6 +1379,7 @@ class PokerRoom:
         if restored is not None and restored.get("version", 1) >= 2:
             self.auth = AuthManager(users=restored.get("users"))
             self.bankrolls = restored.get("bankrolls", {})
+            had_saved_bot_bankrolls = "bot_bankrolls" in restored and bool(restored.get("bot_bankrolls"))
             self.bot_bankrolls = restored.get("bot_bankrolls", {})
             self._table_counter = restored.get("table_counter", 0)
             self.archived_tables = dict(restored.get("archived_tables", {}))
@@ -1399,6 +1400,15 @@ class PokerRoom:
                     get_bot_bankroll=self.get_bot_bankroll,
                 )
                 self.tables[lt.id] = lt
+            # Migrate legacy snapshots that predate bot_bankrolls: deduct bots' in-play table stacks
+            if not had_saved_bot_bankrolls:
+                for lt in self.tables.values():
+                    for p in lt.table.seats:
+                        if p.is_bot and p.stack.value > 0:
+                            br = self.get_bot_bankroll(p.name)
+                            deduct = min(br.balance, p.stack.value)
+                            if deduct > 0:
+                                br.withdraw_buy_in(deduct, lt.id, lt.name)
             self._log(
                 "ROOM_RESTORED",
                 tables=[
@@ -2108,8 +2118,10 @@ class PokerRoom:
         names = list(dict.fromkeys(list(BOT_NAMES) + list(self.bot_bankrolls.keys())))
         for bname in names:
             br = self.get_bot_bankroll(bname)
+            in_play = self.bot_chips_in_play(bname)
             br.starting_balance = target
-            br.set_balance(target, chips_in_play_total=self.bot_chips_in_play(bname))
+            wallet_target = max(0, target - in_play)
+            br.set_balance(wallet_target, chips_in_play_total=in_play)
         self._log(
             "ADMIN_RESET_BOT_BANKROLLS",
             count=len(names),

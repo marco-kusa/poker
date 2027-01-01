@@ -779,6 +779,39 @@ html, body {
   flex: 1;
 }
 
+.admin-collapsible-summary {
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.admin-collapsible-summary::-webkit-details-marker {
+  display: none;
+}
+.admin-collapse-chevron {
+  display: inline-block;
+  font-size: 13px;
+  color: var(--gold);
+  transition: transform 0.16s ease;
+}
+.admin-collapsible[open] .admin-collapse-chevron {
+  transform: rotate(90deg);
+}
+.admin-collapsible-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+.admin-bots-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .admin-users-list {
   display: flex;
   flex-direction: column;
