@@ -16,11 +16,15 @@ class AsyncTableController(object):
       auto-checking if possible or auto-folding when time expires.
     """
 
-    def __init__(self, table, turn_timeout=60.0):
+    def __init__(self, table, turn_timeout=60.0, runout_delay=1.7):
         self.table = table
         self.turn_timeout = turn_timeout
+        self.runout_delay = float(runout_delay or 0.0)
+        if self.runout_delay > 0:
+            self.table.paced_runout = True
         self.lock = asyncio.Lock()
         self._bot_task = None
+        self._runout_task = None
         self._timeout_task = None
         self._turn_token = 0
         self._turn_deadline = None
@@ -104,6 +108,7 @@ class AsyncTableController(object):
         if events:
             await self._broadcast_async_only(events)
             self._ensure_bot_driver()
+            self._ensure_runout_driver()
 
     async def start_next_hand(self):
         async with self.lock:
@@ -111,6 +116,7 @@ class AsyncTableController(object):
             self._sync_turn_timer()
         await self._broadcast_async_only(events)
         self._ensure_bot_driver()
+        self._ensure_runout_driver()
         return events
 
     async def submit_action(self, player_name, action, amount=None):
@@ -119,6 +125,7 @@ class AsyncTableController(object):
             self._sync_turn_timer()
         await self._broadcast_async_only(events)
         self._ensure_bot_driver()
+        self._ensure_runout_driver()
         return events
 
     def get_state(self, viewer=None, reveal_all=False):
@@ -156,8 +163,45 @@ class AsyncTableController(object):
         if self._bot_task is None or self._bot_task.done():
             self._bot_task = asyncio.create_task(self._drive_bots())
 
+    def _ensure_runout_driver(self):
+        if self._paused:
+            return
+        hand = self.table.current_hand
+        if hand is None or hand.phase != "RUNOUT":
+            return
+        if self._runout_task is None or self._runout_task.done():
+            self._runout_task = asyncio.create_task(self._drive_runout())
+
+    async def _drive_runout(self):
+        while True:
+            async with self.lock:
+                if self._paused:
+                    return
+                hand = self.table.current_hand
+                if hand is None or hand.phase != "RUNOUT":
+                    return
+                hand_id = hand.id
+
+            if self.runout_delay > 0:
+                await asyncio.sleep(self.runout_delay)
+
+            async with self.lock:
+                cur_hand = self.table.current_hand
+                if (
+                    self._paused
+                    or cur_hand is None
+                    or cur_hand.id != hand_id
+                    or cur_hand.phase != "RUNOUT"
+                ):
+                    return
+                events = self.table.step_runout()
+                self._sync_turn_timer()
+
+            if events:
+                await self._broadcast_async_only(events)
+
     async def pause(self):
-        """Suspend bot execution and turn timers while preserving exact hand state."""
+        """Suspend bot execution, all-in runout, and turn timers while preserving exact hand state."""
         async with self.lock:
             self._paused = True
             self._cancel_turn_timer()
@@ -168,13 +212,21 @@ class AsyncTableController(object):
                 except asyncio.CancelledError:
                     pass
                 self._bot_task = None
+            if self._runout_task is not None and not self._runout_task.done():
+                self._runout_task.cancel()
+                try:
+                    await self._runout_task
+                except asyncio.CancelledError:
+                    pass
+                self._runout_task = None
 
     async def resume(self):
-        """Resume turn timer and bot driver from the exact saved hand state."""
+        """Resume turn timer, bot driver, and all-in runout from the exact saved hand state."""
         async with self.lock:
             self._paused = False
             self._sync_turn_timer()
         self._ensure_bot_driver()
+        self._ensure_runout_driver()
 
     async def _drive_bots(self):
         while True:
@@ -227,11 +279,14 @@ class AsyncTableController(object):
                 self._sync_turn_timer()
 
             await self._broadcast_async_only(events)
+            self._ensure_runout_driver()
 
     async def wait_for_bots(self):
-        """Await any currently running bot task (useful in tests and graceful shutdown)."""
+        """Await any currently running bot or runout task (useful in tests and graceful shutdown)."""
         if self._bot_task is not None:
             await self._bot_task
+        if self._runout_task is not None:
+            await self._runout_task
 
     async def close(self):
         self._cancel_turn_timer()
@@ -239,5 +294,11 @@ class AsyncTableController(object):
             self._bot_task.cancel()
             try:
                 await self._bot_task
+            except asyncio.CancelledError:
+                pass
+        if self._runout_task is not None and not self._runout_task.done():
+            self._runout_task.cancel()
+            try:
+                await self._runout_task
             except asyncio.CancelledError:
                 pass

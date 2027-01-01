@@ -328,11 +328,13 @@ class Hand(object):
         persist=True,
         event_bus=None,
         hand_number=None,
+        paced_runout=False,
     ):
         self.init = False
         self.persist = persist
         self.event_bus = event_bus
         self.hand_number = hand_number
+        self.paced_runout = bool(paced_runout)
         self.session_results = session_results or []
         self.id = str(uuid1().hex)
         self.started_at = round(time.time(), 3)
@@ -360,7 +362,7 @@ class Hand(object):
         self.voluntary_show_players = set()
 
         # State machine tracking
-        self.phase = "INIT"  # "INIT" | "WAITING_FOR_ACTION" | "HAND_OVER"
+        self.phase = "INIT"  # "INIT" | "WAITING_FOR_ACTION" | "RUNOUT" | "HAND_OVER"
         self.current_player_idx = None
 
         if players is not None:
@@ -549,7 +551,13 @@ class Hand(object):
 
     def _close_street(self, events):
         if self.HandBettingOver():
-            cards_to_deal = 5 - len(self.comcards) if not self.over else 0
+            if self.over:
+                cards_to_deal = 0
+            elif self.paced_runout:
+                # Defer remaining board cards to step_runout() so each street deals with visible pacing
+                cards_to_deal = 0
+            else:
+                cards_to_deal = 5 - len(self.comcards)
         elif self.street < 5:
             cards_to_deal = 3 if self.street == 2 else 1
         else:
@@ -704,12 +712,50 @@ class Hand(object):
         if self.over:
             self._finish_hand(events, reason="fold_out")
             return
-        if not self.betting or self.street > 5:
+        if not self.betting:
+            if self.paced_runout and len(self.comcards) < 5:
+                self.phase = "RUNOUT"
+                self.current_player_idx = None
+                self._persist()
+                return
+            self._run_showdown(events)
+            self._finish_hand(events, reason="showdown")
+            return
+        if self.street > 5:
             self._run_showdown(events)
             self._finish_hand(events, reason="showdown")
             return
         self.NewStreet()
         self._advance_to_next_actor(events, start_idx=0)
+
+    def step_runout(self):
+        """Deal the next single street during a paced all-in runout, or resolve showdown once 5 board cards are dealt."""
+        if self.phase != "RUNOUT":
+            return []
+        events = []
+        if len(self.comcards) < 5:
+            cards_to_deal = 3 if len(self.comcards) == 0 else 1
+            self.street_complete = True
+            self.NewStreet()
+            new_cards = self.DealOntable(cards_to_deal)
+            self.street += 1
+            self._persist()
+            street_label = {3: "Flop", 4: "Turn", 5: "River"}.get(
+                len(self.comcards), "River"
+            )
+            self._emit(
+                events,
+                "STREET_DEALT",
+                street=street_label,
+                new_cards=[_card_to_str(c) for c in new_cards],
+                board=[_card_to_str(c) for c in self.comcards],
+                pots=[pot.to_dict() for pot in self.pots],
+            )
+            return events
+
+        self._run_showdown(events)
+        self._finish_hand(events, reason="showdown")
+        return events
 
     def _advance_to_next_actor(self, events, start_idx):
         n = len(self.players)
@@ -927,7 +973,7 @@ class Hand(object):
         Masks opponents' hole cards unless `viewer` matches the player,
         `show_cards` / `reveal_all` is enabled, or the hand ended at showdown.
         """
-        is_showdown = self.phase == "HAND_OVER" and not self.over
+        is_showdown = self.phase in ("HAND_OVER", "RUNOUT") and not self.over
         current = self.current_actor
         all_players = list(self.players) + list(self.folded_players)
 
@@ -987,6 +1033,7 @@ class Table(object):
         debug=False,
         show_cards=False,
         clear_screen=True,
+        paced_runout=False,
     ):
         self.seats = (
             list(seats)
@@ -1000,6 +1047,7 @@ class Table(object):
         self.debug = debug
         self.show_cards = show_cards
         self.clear_screen = clear_screen
+        self.paced_runout = bool(paced_runout)
 
         self.hand_number = 0
         self.session_results = []
@@ -1035,6 +1083,7 @@ class Table(object):
             persist=self.persist,
             event_bus=self.event_bus,
             hand_number=self.hand_number,
+            paced_runout=self.paced_runout,
         )
         events = self.current_hand.start()
         if self.current_hand.phase == "HAND_OVER":
@@ -1045,6 +1094,14 @@ class Table(object):
         if self.current_hand is None:
             raise InvalidActionError("No active hand")
         events = self.current_hand.apply_action(player_name, action, amount=amount)
+        if self.current_hand.phase == "HAND_OVER":
+            events.extend(self._finalize_hand())
+        return events
+
+    def step_runout(self):
+        if self.current_hand is None or self.current_hand.phase != "RUNOUT":
+            return []
+        events = self.current_hand.step_runout()
         if self.current_hand.phase == "HAND_OVER":
             events.extend(self._finalize_hand())
         return events

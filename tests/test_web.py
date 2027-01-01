@@ -446,7 +446,7 @@ class TestMultiUserWebRoom(unittest.TestCase):
             self.assertEqual(ok_rename.status_code, 200)
             self.assertEqual(ok_rename.json()["table"]["name"], "VIP Main")
 
-            # Non-admin cannot delete all tables, create tables, or delete a table
+            # Non-admin cannot delete all tables or delete a table, and can create at most 2 tables
             forbid_del_all = admin_client.delete(
                 "/api/admin/tables",
                 headers={"Authorization": f"Bearer {p1_token}"},
@@ -454,11 +454,21 @@ class TestMultiUserWebRoom(unittest.TestCase):
             self.assertEqual(forbid_del_all.status_code, 403)
             with admin_client.websocket_connect(f"/ws?token={p1_token}") as p1_ws:
                 p1_ws.receive_json()  # ROOM_SYNC
-                p1_ws.send_json({"type": "CREATE_TABLE", "name": "Rogue", "small_blind": 10})
+                created_p1 = []
+                for idx in range(2):
+                    p1_ws.send_json({"type": "CREATE_TABLE", "name": f"P1 T{idx+1}", "small_blind": 10})
+                    for _ in range(40):
+                        m = p1_ws.receive_json()
+                        if m["type"] == "TABLE_CREATED":
+                            created_p1.append(m["table_id"])
+                            break
+                self.assertEqual(len(created_p1), 2)
+                # 3rd table by standard user must be rejected
+                p1_ws.send_json({"type": "CREATE_TABLE", "name": "Rogue 3", "small_blind": 10})
                 got_create_err = False
                 for _ in range(40):
                     m = p1_ws.receive_json()
-                    if m["type"] == "ERROR" and "admin" in m["message"].lower():
+                    if m["type"] == "ERROR" and "at most 2" in m["message"].lower():
                         got_create_err = True
                         break
                 self.assertTrue(got_create_err)
@@ -470,6 +480,19 @@ class TestMultiUserWebRoom(unittest.TestCase):
                         got_del_err = True
                         break
                 self.assertTrue(got_del_err)
+            # Clean up the 2 tables created by player1 so initial count stays 3
+            with admin_client.websocket_connect(f"/ws?token={admin_token}") as a_ws:
+                a_ws.receive_json()
+                for tid in created_p1:
+                    a_ws.send_json({"type": "DELETE_TABLE", "table_id": tid})
+                    for _ in range(40):
+                        if a_ws.receive_json()["type"] == "TABLE_DELETED":
+                            break
+                for tid in created_p1:
+                    admin_client.delete(
+                        f"/api/admin/table-history/{tid}",
+                        headers={"Authorization": f"Bearer {admin_token}"},
+                    )
 
             # Admin can edit a player's table display name; non-admin is forbidden
             forbid_dname = admin_client.patch(

@@ -404,7 +404,11 @@ class LiveTable:
         )
         if self.game_type == "tournament" and self.tournament_status == "registering":
             self.table.status = "waiting_for_players"
-        self.controller = AsyncTableController(self.table, turn_timeout=turn_timeout)
+        self.controller = AsyncTableController(
+            self.table,
+            turn_timeout=turn_timeout,
+            runout_delay=1.7 if bot_delay else 0.0,
+        )
         self.controller.subscribe(self._on_engine_event)
 
     def _default_get_bot_bankroll(self, bot_name: str) -> PlayerBankroll:
@@ -899,15 +903,15 @@ class LiveTable:
                             chips_in_play_total=self.get_user_chips_in_play(p.name),
                         )
                         info = self.human_seats.get(p.name)
-                        if (info and info["pending_leave"]) or p.stack.value <= 0:
+                        if (info and info["pending_leave"]) or (
+                            self.game_type != "tournament" and p.stack.value <= 0
+                        ):
                             needs_cleanup = True
                 if needs_cleanup:
                     async with self.controller.lock:
                         self._prepare_seats_for_next_hand()
 
         await self.on_broadcast(self.id, event)
-        if etype == "HAND_OVER":
-            await self._maybe_emit_tournament_finished()
 
     async def _maybe_emit_tournament_finished(self) -> bool:
         if (
@@ -956,7 +960,7 @@ class LiveTable:
         try:
             if not self.paused:
                 hand = self.table.current_hand
-                if hand is not None and hand.phase == "WAITING_FOR_ACTION":
+                if hand is not None and hand.phase in ("WAITING_FOR_ACTION", "RUNOUT"):
                     await self.controller.resume()
 
             while self._running:

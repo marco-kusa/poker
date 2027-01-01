@@ -2076,7 +2076,13 @@ function renderBoardAndPots(table) {
             ? "card-win-highlight"
             : "card-win-dim"
           : "";
-        const extraClass = [isNewDeal ? "card-enter" : "", hlCls].filter(Boolean).join(" ");
+        const dealDelayCls =
+          isNewDeal && i === 1
+            ? "deal-delay-1"
+            : isNewDeal && i === 2
+            ? "deal-delay-2"
+            : "";
+        const extraClass = [isNewDeal ? "card-enter" : "", dealDelayCls, hlCls].filter(Boolean).join(" ");
         boardSlotWrappers[i].innerHTML = renderCardSVG(card, {
           style: cardStyle,
           fourColor,

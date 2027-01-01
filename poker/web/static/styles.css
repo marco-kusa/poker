@@ -1393,7 +1393,23 @@ body.is-resizing-sidebar * {
 }
 
 .playing-card.card-enter {
-  animation: cardDeal 0.66s ease-out;
+  animation: cardDeal 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.board-cards .playing-card.card-enter {
+  animation: boardCardDeal 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.board-cards .playing-card.card-enter.deal-delay-1 {
+  animation-delay: 120ms;
+}
+
+.board-cards .playing-card.card-enter.deal-delay-2 {
+  animation-delay: 240ms;
+}
+
+.seat-cards .playing-card.card-enter:nth-child(2) {
+  animation-delay: 110ms;
 }
 
 /* 2-second 3D flip reveal animation (1s linear flip + 1s pause face-up) */
@@ -1499,11 +1515,30 @@ body.is-resizing-sidebar * {
 }
 
 @keyframes cardDeal {
-  from {
+  0% {
     opacity: 0;
-    transform: translateY(-10px) scale(0.92);
+    transform: translate3d(0, -34px, 0) scale(0.76);
   }
-  to {
+  70% {
+    opacity: 1;
+    transform: translate3d(0, 2px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes boardCardDeal {
+  0% {
+    opacity: 0;
+    transform: translate3d(-44px, -54px, 0) rotate(-9deg) scale(0.74);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0, 2px, 0) rotate(0.6deg) scale(1.03);
+  }
+  100% {
     opacity: 1;
     transform: none;
   }
