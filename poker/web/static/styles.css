@@ -1281,8 +1281,9 @@ body.is-resizing-sidebar * {
   animation: cardDeal 0.66s ease-out;
 }
 
-/* 2-second 3D flip reveal animation (showdown & voluntary card shows) */
-.playing-card.card-flip-reveal {
+/* 2-second 3D flip reveal animation (1s linear flip + 1s pause face-up) */
+.playing-card.card-flip-reveal,
+.playing-card.card-flip-hide {
   perspective: 800px;
   background: transparent;
   box-shadow: none;
@@ -1297,9 +1298,9 @@ body.is-resizing-sidebar * {
   animation: cardFlipReveal 2s linear forwards;
 }
 
-.seat-cards .playing-card.card-flip-reveal:nth-child(2) .card-flip-inner {
-  animation-delay: 0.14s;
-  animation-duration: 1.86s;
+.playing-card.card-flip-hide .card-flip-inner {
+  transform: rotateY(180deg);
+  animation: cardFlipHide 2s linear forwards;
 }
 
 .card-flip-face {
@@ -1324,11 +1325,29 @@ body.is-resizing-sidebar * {
   0% {
     transform: rotateY(0deg) scale(1);
   }
-  50% {
+  25% {
     transform: rotateY(90deg) translateY(-5px) scale(1.05);
+  }
+  50% {
+    transform: rotateY(180deg) translateY(0) scale(1);
   }
   100% {
     transform: rotateY(180deg) translateY(0) scale(1);
+  }
+}
+
+@keyframes cardFlipHide {
+  0% {
+    transform: rotateY(180deg) scale(1);
+  }
+  25% {
+    transform: rotateY(90deg) translateY(-5px) scale(1.05);
+  }
+  50% {
+    transform: rotateY(0deg) translateY(0) scale(1);
+  }
+  100% {
+    transform: rotateY(0deg) translateY(0) scale(1);
   }
 }
 

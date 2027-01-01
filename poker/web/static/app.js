@@ -1563,8 +1563,14 @@ function renderSeats(table) {
     if (node.cardsKey !== cardsKey) {
       const isRevealFlip =
         node.cardsKey.startsWith(`${handId}:back:`) && cardsKey.includes(":face:");
+      const isHideFlip =
+        node.cardsKey.startsWith(`${handId}:face:`) &&
+        cardsKey.startsWith(`${handId}:back:`) &&
+        Array.isArray(node.lastFaceCards) &&
+        node.lastFaceCards.length > 0;
       const animateDeal =
         !isRevealFlip &&
+        !isHideFlip &&
         cardsKey !== "empty" &&
         (node.cardsKey === "" ||
           node.cardsKey === "empty" ||
@@ -1573,10 +1579,32 @@ function renderSeats(table) {
 
       if (cardsKey === "empty") {
         node.cardsEl.innerHTML = "";
+        node.lastFaceCards = null;
+      } else if (isHideFlip) {
+        const backMarkup = renderCardBack({ style: cardBackStyle });
+        const backSvgMatch = backMarkup.match(/<svg[\s\S]*<\/svg>/i);
+        const backSvg = backSvgMatch ? backSvgMatch[0] : backMarkup;
+        node.cardsEl.innerHTML = node.lastFaceCards
+          .map((c) => {
+            const faceMarkup = renderCardSVG(c, { style: cardStyle, fourColor });
+            const faceSvgMatch = faceMarkup.match(/<svg[\s\S]*<\/svg>/i);
+            const faceSvg = faceSvgMatch ? faceSvgMatch[0] : faceMarkup;
+            return `
+              <div class="playing-card card-flip-hide" aria-label="Hidden card">
+                <div class="card-flip-inner">
+                  <div class="card-flip-face card-flip-back">${backSvg}</div>
+                  <div class="card-flip-face card-flip-front">${faceSvg}</div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+        node.lastFaceCards = null;
       } else if (cardsKey.startsWith(`${handId}:back:`)) {
         node.cardsEl.innerHTML =
           renderCardBack({ style: cardBackStyle, extraClass: baseExtra }) +
           renderCardBack({ style: cardBackStyle, extraClass: baseExtra });
+        node.lastFaceCards = null;
       } else if (isRevealFlip) {
         const backMarkup = renderCardBack({ style: cardBackStyle });
         const backSvgMatch = backMarkup.match(/<svg[\s\S]*<\/svg>/i);
@@ -1602,6 +1630,7 @@ function renderSeats(table) {
             `;
           })
           .join("");
+        node.lastFaceCards = [...p.cards];
       } else {
         node.cardsEl.innerHTML = p.cards
           .map((c) => {
@@ -1614,6 +1643,7 @@ function renderSeats(table) {
             return renderCardSVG(c, { style: cardStyle, fourColor, extraClass });
           })
           .join("");
+        node.lastFaceCards = [...p.cards];
       }
       node.cardsKey = cardsKey;
     }
