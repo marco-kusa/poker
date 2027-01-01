@@ -3134,22 +3134,7 @@ function renderTournamentHud(table) {
   }
   if (!table || table.game_type !== "tournament" || !table.tournament) {
     els.tournamentHud.classList.add("hidden");
-    if (t.status === "registering") {
     els.tournamentHud.classList.remove("is-finished");
-    const req = t.required_players || table.max_seats || 6;
-    els.tournamentHud.innerHTML = `
-      <span class="t-lvl">🏆 REGISTERING</span>
-      <span><strong>${t.players_remaining}/${req}</strong> Players</span>
-      <span class="t-sep">|</span>
-      <span>Entry <strong>${fmtMoney(t.buy_in)}</strong></span>
-      <span class="t-sep">|</span>
-      <span>Prize <strong>${fmtMoney(t.prize_pool)}</strong></span>
-      <span class="t-sep">|</span>
-      <span>Blinds ${esc(table.blinds)} (${t.blind_level_minutes}m)</span>
-    `;
-    return;
-  }
-  els.tournamentHud.classList.remove("is-finished");
     return;
   }
   const t = table.tournament;
