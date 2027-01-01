@@ -1408,6 +1408,13 @@ class PokerRoom:
         self._log("TABLE_ARCHIVED", table_id=table_id, name=lt.name, by=deleted_by)
         self.save_state()
 
+    async def delete_all_tables(self, deleted_by: Optional[str] = None) -> List[str]:
+        """Archive and delete all currently active tables, refunding all seated humans."""
+        deleted_ids = list(self.tables.keys())
+        for tid in deleted_ids:
+            await self.delete_table(tid, deleted_by=deleted_by)
+        return deleted_ids
+
     def list_archived_tables(self) -> List[dict]:
         items = []
         for entry in self.archived_tables.values():

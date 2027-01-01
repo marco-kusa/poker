@@ -107,6 +107,7 @@ const els = {
   btnEmptyHistory: document.getElementById("btn-empty-history"),
   tablesView: document.getElementById("tables-view"),
   btnTablesNewTable: document.getElementById("btn-tables-new-table"),
+  btnTablesDeleteAll: document.getElementById("btn-tables-delete-all"),
   tablesLobbyCount: document.getElementById("tables-lobby-count"),
   tablesLobbyList: document.getElementById("tables-lobby-list"),
   bankrollView: document.getElementById("bankroll-view"),
@@ -177,6 +178,7 @@ const els = {
   adminUsersCount: document.getElementById("admin-users-count"),
   adminUsersList: document.getElementById("admin-users-list"),
   adminTablesCount: document.getElementById("admin-tables-count"),
+  btnAdminDeleteAllTables: document.getElementById("btn-admin-delete-all-tables"),
   adminTablesList: document.getElementById("admin-tables-list"),
   adminHistoryCount: document.getElementById("admin-history-count"),
   adminHistoryList: document.getElementById("admin-history-list"),
@@ -375,6 +377,17 @@ function connect() {
         resetTableCaches();
         renderAll();
       }
+    } else if (msg.type === "ALL_TABLES_DELETED") {
+      if (
+        state.selectedTab !== "tables" &&
+        state.selectedTab !== "bankroll" &&
+        state.selectedTab !== "options" &&
+        state.selectedTab !== "admin"
+      ) {
+        state.selectedTab = "tables";
+        resetTableCaches();
+      }
+      renderAll();
     } else if (msg.type === "ERROR") {
       showToast(msg.message || "Action failed");
     }
@@ -554,7 +567,7 @@ function renderTopTabs() {
     node.subEl.textContent =
       t.human_seated && t.human_stack !== null ? fmtMoney(t.human_stack) : t.blinds;
     node.actEl.classList.toggle("hidden", !t.is_human_turn);
-    node.closeEl.classList.remove("hidden");
+    node.closeEl.classList.toggle("hidden", !state.user?.is_admin);
     node.closeEl.title = `Archive & close ${t.name}`;
   }
 }
@@ -2103,6 +2116,9 @@ function renderAdminScreen() {
   // Active Tables (Admin can rename live tables)
   const activeTables = state.room.tables || [];
   els.adminTablesCount.textContent = `${activeTables.length} active`;
+  if (els.btnAdminDeleteAllTables) {
+    els.btnAdminDeleteAllTables.disabled = activeTables.length === 0;
+  }
   const editingTables =
     document.activeElement &&
     els.adminTablesList.contains(document.activeElement) &&
@@ -2261,9 +2277,20 @@ function renderTablesLobby() {
   const tables = state.room.tables || [];
   const isAdmin = Boolean(state.user?.is_admin);
   els.tablesLobbyCount.textContent = `${tables.length} active`;
+  if (els.btnTablesNewTable) {
+    els.btnTablesNewTable.classList.toggle("hidden", !isAdmin);
+  }
+  if (els.btnTablesDeleteAll) {
+    els.btnTablesDeleteAll.classList.toggle("hidden", !isAdmin);
+    els.btnTablesDeleteAll.disabled = tables.length === 0;
+  }
 
   if (!tables.length) {
-    els.tablesLobbyList.innerHTML = `<div class="muted" style="font-size:12px;">No active tables right now. Click "+ New Table" to start one.</div>`;
+    els.tablesLobbyList.innerHTML = `<div class="muted" style="font-size:12px;">${
+      isAdmin
+        ? 'No active tables right now. Click "+ New Table" to start one.'
+        : "No active tables right now."
+    }</div>`;
     return;
   }
 
@@ -2344,6 +2371,7 @@ function renderAll() {
   els.adminView.classList.toggle("hidden", !isAdmin);
 
   if (isEmpty) {
+    els.btnEmptyNewTable.classList.toggle("hidden", !state.user?.is_admin);
     els.btnEmptyHistory.classList.toggle("hidden", !state.user?.is_admin);
   } else if (isTables) {
     renderTablesLobby();
@@ -2360,12 +2388,38 @@ function renderAll() {
 
 /* ==================== GLOBAL UI LISTENERS ==================== */
 
+async function handleDeleteAllTables() {
+  if (!state.user?.is_admin) return;
+  const count = (state.room?.tables || []).length;
+  if (!count) return;
+  if (
+    !confirm(
+      `Delete ALL ${count} active table(s)? Any seated players will have their chips returned to their wallets, and all tables will be archived in Table History.`
+    )
+  ) {
+    return;
+  }
+  const res = await apiFetch("/api/admin/tables", { method: "DELETE" });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    showToast(err.detail || "Failed to delete all tables");
+  } else {
+    showToast(`Deleted all ${count} table(s)`, true);
+  }
+}
+
 els.btnNavTables.addEventListener("click", () => selectTab("tables"));
 els.btnNavBankroll.addEventListener("click", () => selectTab("bankroll"));
 els.btnNavOptions.addEventListener("click", () => selectTab("options"));
 els.btnNavAdmin.addEventListener("click", () => selectTab("admin"));
 if (els.btnTablesNewTable) {
   els.btnTablesNewTable.addEventListener("click", openCreateTableModal);
+}
+if (els.btnTablesDeleteAll) {
+  els.btnTablesDeleteAll.addEventListener("click", handleDeleteAllTables);
+}
+if (els.btnAdminDeleteAllTables) {
+  els.btnAdminDeleteAllTables.addEventListener("click", handleDeleteAllTables);
 }
 if (els.tableTabs) {
   els.tableTabs.addEventListener(
@@ -2696,6 +2750,7 @@ function syncModalBlindDerived(sbValue) {
 }
 
 function openCreateTableModal() {
+  if (!state.user?.is_admin) return;
   const nextNum = (state.room?.tables?.length || 0) + 1;
   els.newTableName.value = `Table ${nextNum}`;
   els.newTableSb.value = "10";

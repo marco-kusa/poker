@@ -247,7 +247,7 @@
         <h2>No Active Tables</h2>
         <p class="muted">Create a new poker table or resume an archived table from Admin History.</p>
         <div style="display:flex; gap:10px; justify-content:center; margin-top:8px;">
-          <button id="btn-empty-new-table" class="btn btn-primary">+ Create New Table</button>
+          <button id="btn-empty-new-table" class="btn btn-primary hidden">+ Create New Table</button>
           <button id="btn-empty-history" class="btn btn-ghost hidden">Open Table History</button>
         </div>
       </div>
@@ -261,7 +261,10 @@
             <h2>Active Tables</h2>
             <p class="muted">All live tables currently running. Open any table as a spectator in a new browser tab.</p>
           </div>
-          <button id="btn-tables-new-table" type="button" class="btn btn-primary btn-sm">+ New Table</button>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button id="btn-tables-new-table" type="button" class="btn btn-primary btn-sm hidden">+ New Table</button>
+            <button id="btn-tables-delete-all" type="button" class="btn btn-danger btn-sm hidden">Delete All</button>
+          </div>
         </div>
 
         <section class="card-panel">
@@ -350,7 +353,10 @@
         <section class="card-panel">
           <div class="panel-header">
             <h3>Active Tables</h3>
-            <span id="admin-tables-count" class="pill pill-muted">0 active</span>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <span id="admin-tables-count" class="pill pill-muted">0 active</span>
+              <button id="btn-admin-delete-all-tables" type="button" class="btn btn-danger btn-xs">Delete All</button>
+            </div>
           </div>
           <div id="admin-tables-list" class="admin-users-list"></div>
         </section>

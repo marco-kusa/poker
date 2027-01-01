@@ -446,6 +446,31 @@ class TestMultiUserWebRoom(unittest.TestCase):
             self.assertEqual(ok_rename.status_code, 200)
             self.assertEqual(ok_rename.json()["table"]["name"], "VIP Main")
 
+            # Non-admin cannot delete all tables, create tables, or delete a table
+            forbid_del_all = admin_client.delete(
+                "/api/admin/tables",
+                headers={"Authorization": f"Bearer {p1_token}"},
+            )
+            self.assertEqual(forbid_del_all.status_code, 403)
+            with admin_client.websocket_connect(f"/ws?token={p1_token}") as p1_ws:
+                p1_ws.receive_json()  # ROOM_SYNC
+                p1_ws.send_json({"type": "CREATE_TABLE", "name": "Rogue", "small_blind": 10})
+                got_create_err = False
+                for _ in range(40):
+                    m = p1_ws.receive_json()
+                    if m["type"] == "ERROR" and "admin" in m["message"].lower():
+                        got_create_err = True
+                        break
+                self.assertTrue(got_create_err)
+                p1_ws.send_json({"type": "DELETE_TABLE", "table_id": "main"})
+                got_del_err = False
+                for _ in range(40):
+                    m = p1_ws.receive_json()
+                    if m["type"] == "ERROR" and "admin" in m["message"].lower():
+                        got_del_err = True
+                        break
+                self.assertTrue(got_del_err)
+
             # Admin can edit a player's table display name; non-admin is forbidden
             forbid_dname = admin_client.patch(
                 "/api/admin/users/player1/display-name",
@@ -597,10 +622,16 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 self.assertEqual(resumed["table_theme"], "royal_blue")
                 self.assertTrue(resumed["four_color"])
 
+                # Delete ALL remaining active tables in one admin call
+                del_all = admin_client.delete("/api/admin/tables")
+                self.assertEqual(del_all.status_code, 200)
+                self.assertEqual(len(del_all.json()["deleted_ids"]), 1)
+                self.assertEqual(len(admin_client.get("/api/room").json()["room"]["tables"]), 0)
+
                 # Purge another archived table permanently
                 purge = admin_client.delete("/api/admin/table-history/turbo")
                 self.assertEqual(purge.status_code, 200)
-                self.assertEqual(len(purge.json()["archived_tables"]), 1)
+                self.assertEqual(len(purge.json()["archived_tables"]), 2)
 
     def test_disconnected_human_warns_and_auto_acts_on_timeout(self):
         async def run():

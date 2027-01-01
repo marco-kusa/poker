@@ -400,6 +400,21 @@ def create_app(
         await hub.broadcast_sync_all()
         return {"table": result}
 
+    @app.delete("/api/admin/tables")
+    async def api_admin_delete_all_tables(request: Request):
+        admin = _require_admin(request)
+        deleted_ids = await hub.room.delete_all_tables(deleted_by=admin.username)
+        await hub.broadcast_sync_all(
+            extra_message={
+                "type": "ALL_TABLES_DELETED",
+                "deleted_ids": deleted_ids,
+            }
+        )
+        return {
+            "deleted_ids": deleted_ids,
+            "archived_tables": hub.room.list_archived_tables(),
+        }
+
     @app.get("/api/admin/table-history")
     async def api_admin_table_history(request: Request):
         _require_admin(request)
@@ -633,6 +648,8 @@ def create_app(
                                 raise InvalidActionError("Bet amount must be an integer")
                         await lt.submit_action(username, action, amount=amount)
                     elif mtype == "CREATE_TABLE":
+                        if not user.is_admin:
+                            raise InvalidActionError("Only admins can create tables")
                         name = msg.get("name", "")
                         sb = msg.get("small_blind", 10)
                         max_seats = msg.get("max_seats", 6)
@@ -709,11 +726,25 @@ def create_app(
                             connected_users=hub.connected_usernames(),
                         )
                     elif mtype == "DELETE_TABLE":
+                        if not user.is_admin:
+                            raise InvalidActionError("Only admins can delete tables")
                         await hub.room.delete_table(table_id, deleted_by=username)
                         await hub.broadcast_sync_all(
                             extra_message={
                                 "type": "TABLE_DELETED",
                                 "table_id": table_id,
+                            }
+                        )
+                    elif mtype == "DELETE_ALL_TABLES":
+                        if not user.is_admin:
+                            raise InvalidActionError("Only admins can delete all tables")
+                        deleted_ids = await hub.room.delete_all_tables(
+                            deleted_by=username
+                        )
+                        await hub.broadcast_sync_all(
+                            extra_message={
+                                "type": "ALL_TABLES_DELETED",
+                                "deleted_ids": deleted_ids,
                             }
                         )
                     elif mtype == "PING":
