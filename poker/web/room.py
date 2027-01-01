@@ -866,6 +866,7 @@ class PokerRoom:
         self.user_table_prefs: Dict[str, Dict[str, dict]] = {}
         # Per-user profile & default options (decoupled table display_name + defaults)
         self.user_settings: Dict[str, dict] = {}
+        self.connected_users: Set[str] = set()
 
         restored = self.state_store.load() if self.state_store is not None else None
         if restored is not None and restored.get("version", 1) >= 2:
@@ -974,16 +975,29 @@ class PokerRoom:
         self._log("ROOM_STOPPED", users=list(self.auth.users.keys()))
 
     async def on_user_connected(self, username: str, connected_users: Set[str]):
-        """Resume any paused tables where this user is seated (unless admin-frozen)."""
+        """Mark user connected, resume restart-paused tables (unless admin-frozen), and notify tables."""
+        self.connected_users = set(connected_users)
         resumed = []
+        affected = []
         for lt in self.tables.values():
-            if lt.paused and not lt.admin_frozen and username in lt.all_human_usernames():
-                if lt.all_human_usernames().issubset(connected_users):
-                    await lt.resume()
-                    resumed.append(lt.id)
+            if username in lt.all_human_usernames():
+                affected.append(lt.id)
+                if lt.paused and not lt.admin_frozen:
+                    if lt.all_human_usernames().issubset(self.connected_users):
+                        await lt.resume()
+                        resumed.append(lt.id)
         self._log("USER_CONNECTED", username=username, resumed_tables=resumed)
         if resumed:
             self.save_state()
+        for tid in affected:
+            await self._external_broadcast(
+                tid,
+                {
+                    "type": "PLAYER_RECONNECTED",
+                    "table_id": tid,
+                    "player": username,
+                },
+            )
 
     async def set_table_frozen(
         self,
@@ -1000,13 +1014,7 @@ class PokerRoom:
         if lt.admin_frozen:
             await lt.pause(f"Frozen by admin ({acting_user})")
         else:
-            connected = connected_users if connected_users is not None else set()
-            missing = lt.all_human_usernames() - connected
-            if missing:
-                missing_name = sorted(missing)[0]
-                await lt.pause(f"Waiting for {missing_name} to return")
-            else:
-                await lt.resume()
+            await lt.resume()
         self._log(
             "TABLE_FREEZE_UPDATED",
             table_id=table_id,
@@ -1017,17 +1025,28 @@ class PokerRoom:
         return lt
 
     async def on_user_disconnected(self, username: str, connected_users: Set[str]):
-        """Pause any tables where this user is seated if they have no remaining connections."""
-        if username in connected_users:
+        """
+        Mark user disconnected without pausing live tables.
+        The game continues with their allocated turn timer (auto-check/auto-fold on expiry).
+        """
+        self.connected_users = set(connected_users)
+        if username in self.connected_users:
             return
-        paused = []
-        for lt in self.tables.values():
-            if not lt.paused and username in lt.all_human_usernames():
-                await lt.pause(f"Waiting for {username} to return")
-                paused.append(lt.id)
-        self._log("USER_DISCONNECTED", username=username, paused_tables=paused)
-        if paused:
-            self.save_state()
+        affected = [
+            lt.id
+            for lt in self.tables.values()
+            if username in lt.all_human_usernames()
+        ]
+        self._log("USER_DISCONNECTED", username=username, affected_tables=affected)
+        for tid in affected:
+            await self._external_broadcast(
+                tid,
+                {
+                    "type": "PLAYER_DISCONNECTED",
+                    "table_id": tid,
+                    "player": username,
+                },
+            )
 
     # --- Admin User Management ---
 
@@ -1695,6 +1714,9 @@ class PokerRoom:
         state["table_theme"] = pref["table_theme"]
         state["reveal_cards"] = pref["reveal_cards"]
         state["admin_revealing"] = self.admins_revealing_table(table_id)
+        state["disconnected_players"] = sorted(
+            lt.all_human_usernames() - self.connected_users
+        )
         return state
 
     def get_room_summary(self, viewer: str) -> dict:

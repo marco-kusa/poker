@@ -578,6 +578,87 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 self.assertEqual(purge.status_code, 200)
                 self.assertEqual(len(purge.json()["archived_tables"]), 1)
 
+    def test_disconnected_human_warns_and_auto_acts_on_timeout(self):
+        async def run():
+            events = []
+
+            async def on_broadcast(table_id, event):
+                events.append((table_id, event))
+
+            room = PokerRoom(
+                table_configs=[
+                    {
+                        "id": "main",
+                        "name": "Main Table",
+                        "small_blind": 10,
+                        "default_buy_in": 2000,
+                        "min_buy_in": 400,
+                        "max_buy_in": 6000,
+                        "max_seats": 2,
+                    }
+                ],
+                on_broadcast=on_broadcast,
+                bot_delay=None,
+                turn_timeout=0.15,
+                between_hand_delay=0.05,
+                starting_balance=15000,
+                state_store=None,
+            )
+            room.create_user("alice", "alicepw", balance=10000)
+            room.start()
+            try:
+                await room.on_user_connected("alice", {"alice"})
+                main = room.get_table("main")
+                await main.sit_in("alice", buy_in=2000)
+
+                # Wait until it is alice's turn
+                for _ in range(100):
+                    hand = main.table.current_hand
+                    if (
+                        hand is not None
+                        and hand.phase == "WAITING_FOR_ACTION"
+                        and hand.current_actor is not None
+                        and hand.current_actor.name == "alice"
+                    ):
+                        break
+                    await asyncio.sleep(0.02)
+
+                hand = main.table.current_hand
+                self.assertIsNotNone(hand)
+                self.assertEqual(hand.current_actor.name, "alice")
+                expected_action = (
+                    "Check" if "Check" in hand.get_turn_context()["options"] else "Fold"
+                )
+
+                # Alice disconnects -> table must NOT pause, and disconnected warning is shown
+                await room.on_user_disconnected("alice", set())
+                self.assertFalse(main.paused)
+                st = room.get_table_state_for_user("main", viewer=DEFAULT_ADMIN_USERNAME)
+                self.assertEqual(st["disconnected_players"], ["alice"])
+
+                # Wait for allocated turn timeout to auto-check or auto-fold alice
+                await asyncio.sleep(0.35)
+                alice_acts = [
+                    ev
+                    for tid, ev in events
+                    if tid == "main"
+                    and ev.get("type") == "PLAYER_ACTED"
+                    and ev.get("player") == "alice"
+                ]
+                self.assertTrue(
+                    any(ev["action"] == expected_action for ev in alice_acts),
+                    f"Expected auto-{expected_action} on disconnect timeout, got {alice_acts}",
+                )
+
+                # Alice reconnects -> disconnected warning clears
+                await room.on_user_connected("alice", {"alice"})
+                st_after = room.get_table_state_for_user("main", viewer=DEFAULT_ADMIN_USERNAME)
+                self.assertEqual(st_after["disconnected_players"], [])
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -605,7 +605,11 @@ function createSeatNode(name) {
   const botTagEl = document.createElement("span");
   botTagEl.className = "bot-tag hidden";
   botTagEl.textContent = "BOT";
-  headerEl.append(nameEl, botTagEl);
+  const discTagEl = document.createElement("span");
+  discTagEl.className = "disconnected-tag hidden";
+  discTagEl.textContent = "⚠ DC";
+  discTagEl.title = "Player disconnected — turn timer is still running";
+  headerEl.append(nameEl, botTagEl, discTagEl);
 
   const metaRowEl = document.createElement("div");
   metaRowEl.className = "seat-meta-row";
@@ -650,6 +654,7 @@ function createSeatNode(name) {
     thinkingDotEl,
     nameEl,
     botTagEl,
+    discTagEl,
     posEl,
     stackEl,
     badgeEl,
@@ -695,6 +700,7 @@ function renderSeats(table) {
   }
 
   let dealerStackCoord = null;
+  const disconnectedSet = new Set(table.disconnected_players || []);
 
   seats.forEach((p, i) => {
     let node = state.seatNodes.get(p.name);
@@ -715,6 +721,7 @@ function renderSeats(table) {
     const isActive = Boolean(p.is_current && hand && hand.phase === "WAITING_FOR_ACTION");
     const isWinner = Boolean(hand && hand.phase === "HAND_OVER" && p.hand_winnings > 0);
     const isFolded = Boolean(p.folded);
+    const isDisconnected = !p.is_bot && disconnectedSet.has(p.name);
 
     if (isDealer) {
       dealerStackCoord = [stackLeftPct, stackTopPct];
@@ -729,6 +736,7 @@ function renderSeats(table) {
       isActive ? "is-active" : "",
       isWinner ? "is-winner" : "",
       isFolded ? "is-folded" : "",
+      isDisconnected ? "is-disconnected" : "",
     ]
       .filter(Boolean)
       .join(" ");
@@ -773,6 +781,7 @@ function renderSeats(table) {
 
     node.nameEl.textContent = `${displayNameOf(p.name)}${isHero ? " (YOU)" : ""}`;
     node.botTagEl.classList.toggle("hidden", !p.is_bot);
+    node.discTagEl.classList.toggle("hidden", !isDisconnected);
     node.posEl.textContent = p.position || "";
     node.stackEl.textContent = fmtMoney(p.stack);
     node.stackEl.className = `seat-stack${p.stack === 0 ? " zero" : ""}`;

@@ -1015,6 +1015,23 @@ body.is-resizing-sidebar * {
   text-transform: uppercase;
 }
 
+.disconnected-tag {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.seat.is-disconnected:not(.is-active):not(.is-winner) .seat-box {
+  border-color: rgba(248, 113, 113, 0.55);
+}
+
 .seat-meta-row {
   display: flex;
   align-items: baseline;
