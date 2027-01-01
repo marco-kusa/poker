@@ -706,6 +706,15 @@ function renderSwissMinimalCard(rank, displayRank, suit, color, theme) {
 
 // Full-card vectorized Tarot de Marseille SVGs rendered verbatim (no extra frame/indices overlaid).
 const TAROT_FULL_CARDS = {
+  "2♠": "/static/assets/tarot/2S.svg",
+  "3♠": "/static/assets/tarot/3S.svg",
+  "4♠": "/static/assets/tarot/4S.svg",
+  "5♠": "/static/assets/tarot/5S.svg",
+  "6♠": "/static/assets/tarot/6S.svg",
+  "7♠": "/static/assets/tarot/7S.svg",
+  "8♠": "/static/assets/tarot/8S.svg",
+  "9♠": "/static/assets/tarot/9S.svg",
+  "T♠": "/static/assets/tarot/TS.svg",
   "A♠": "/static/assets/tarot/AS.svg?v=2",
   "J♦": "/static/assets/tarot/JD.svg?v=2",
 };
