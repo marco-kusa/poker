@@ -345,7 +345,12 @@ if (els.loginForm) {
 
 const TABLE_ZOOM_KEY = "poker_table_zoom";
 const DEFAULT_TABLE_ZOOM = 130;
-let tableZoomAuto = false;
+const isMobileViewport = () => window.matchMedia("(max-width: 900px)").matches;
+let tableZoomAuto = isMobileViewport();
+
+function getMinTableZoom() {
+  return isMobileViewport() ? 25 : 60;
+}
 
 function computeAutoFitZoom() {
   const stage = els.tableFitBox?.parentElement;
@@ -363,12 +368,16 @@ function computeAutoFitZoom() {
   const natH = target.offsetHeight || 900;
   const rawPct = Math.min(innerW / natW, innerH / natH) * 100;
   const stepped = Math.floor(rawPct * 2) / 2;
-  return Math.max(60, Math.min(200, stepped));
+  return Math.max(getMinTableZoom(), Math.min(200, stepped));
 }
 
 function applyTableZoom(pct, persist = true) {
+  const minZ = getMinTableZoom();
+  if (els.tableZoomSlider) {
+    els.tableZoomSlider.min = String(minZ);
+  }
   const num = Number(pct);
-  const clamped = Math.max(60, Math.min(200, Math.round((Number.isFinite(num) ? num : DEFAULT_TABLE_ZOOM) * 2) / 2));
+  const clamped = Math.max(minZ, Math.min(200, Math.round((Number.isFinite(num) ? num : DEFAULT_TABLE_ZOOM) * 2) / 2));
   const zoomTarget = els.tableFitBox || els.tableCanvas;
   if (zoomTarget) {
     zoomTarget.style.zoom = String(clamped / 100);
@@ -397,16 +406,22 @@ function applyAutoFitZoom() {
 
 {
   let savedZoom = null;
-  try {
-    const raw = localStorage.getItem(TABLE_ZOOM_KEY);
-    if (raw !== null && raw !== "" && raw !== "auto") {
-      const parsed = Number(raw);
-      if (Number.isFinite(parsed) && parsed >= 60 && parsed <= 200) savedZoom = parsed;
-    }
-  } catch {}
+  if (!isMobileViewport()) {
+    try {
+      const raw = localStorage.getItem(TABLE_ZOOM_KEY);
+      if (raw !== null && raw !== "" && raw !== "auto") {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed) && parsed >= 60 && parsed <= 200) savedZoom = parsed;
+      }
+    } catch {}
+  }
   if (savedZoom !== null) {
     tableZoomAuto = false;
     applyTableZoom(savedZoom, false);
+  } else if (isMobileViewport()) {
+    tableZoomAuto = true;
+    applyTableZoom(50, false);
+    requestAnimationFrame(applyAutoFitZoom);
   } else {
     tableZoomAuto = false;
     applyTableZoom(DEFAULT_TABLE_ZOOM, false);
@@ -439,8 +454,13 @@ if (els.btnZoomIn) {
 }
 if (els.btnZoomReset) {
   els.btnZoomReset.addEventListener("click", () => {
-    tableZoomAuto = false;
-    applyTableZoom(DEFAULT_TABLE_ZOOM, true);
+    if (isMobileViewport()) {
+      tableZoomAuto = true;
+      applyAutoFitZoom();
+    } else {
+      tableZoomAuto = false;
+      applyTableZoom(DEFAULT_TABLE_ZOOM, true);
+    }
   });
 }
 
@@ -469,11 +489,13 @@ function applyUiZoom(pct, persist = true) {
 }
 
 {
-  let savedUiZoom = DEFAULT_UI_ZOOM;
-  try {
-    const raw = Number(localStorage.getItem(UI_ZOOM_KEY));
-    if (Number.isFinite(raw) && raw >= 75 && raw <= 200) savedUiZoom = raw;
-  } catch {}
+  let savedUiZoom = isMobileViewport() ? 100 : DEFAULT_UI_ZOOM;
+  if (!isMobileViewport()) {
+    try {
+      const raw = Number(localStorage.getItem(UI_ZOOM_KEY));
+      if (Number.isFinite(raw) && raw >= 75 && raw <= 200) savedUiZoom = raw;
+    } catch {}
+  }
   applyUiZoom(savedUiZoom, false);
 }
 
@@ -5394,17 +5416,22 @@ function setupSidebarResizer() {
   };
 
   if (collapseBtn) {
-    collapseBtn.addEventListener("click", () => setCollapsed(true, true));
+    collapseBtn.addEventListener("click", () => setCollapsed(true, !isMobileViewport()));
   }
   if (expandBtn) {
-    expandBtn.addEventListener("click", () => setCollapsed(false, true));
+    expandBtn.addEventListener("click", () => setCollapsed(false, !isMobileViewport()));
   }
 
-  try {
-    if (localStorage.getItem(COLLAPSE_KEY) === "1") {
-      setCollapsed(true, false);
-    }
-  } catch (_) {}
+  if (isMobileViewport()) {
+    // On mobile, start with the sidebar drawer closed so the poker table gets 100% width
+    setCollapsed(true, false);
+  } else {
+    try {
+      if (localStorage.getItem(COLLAPSE_KEY) === "1") {
+        setCollapsed(true, false);
+      }
+    } catch (_) {}
+  }
 
   const applyWidth = (w, persist = false) => {
     const clamped = clampWidth(w);
