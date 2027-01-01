@@ -1,5 +1,6 @@
 from collections import defaultdict, deque
 import random
+import time
 from uuid import uuid1
 
 from poker.core.events import EventBus, make_event
@@ -165,6 +166,8 @@ class Player(object):
                 self.position,
             ]
         )
+        if hasattr(hand, "history_timestamps"):
+            hand.history_timestamps.append(round(time.time(), 3))
         return self.curbet, actual_bet
 
     def Raise(self, hand, betsize):
@@ -195,6 +198,8 @@ class Player(object):
         hand.history.append(
             [StreetIdxToStreet(hand.street), self.name, "Fold", self.position]
         )
+        if hasattr(hand, "history_timestamps"):
+            hand.history_timestamps.append(round(time.time(), 3))
         self.curbet = "Fold"
         return "Fold", 0
 
@@ -330,7 +335,9 @@ class Hand(object):
         self.hand_number = hand_number
         self.session_results = session_results or []
         self.id = str(uuid1().hex)
+        self.started_at = round(time.time(), 3)
         self.history = [["Hand Id:", self.id]]
+        self.history_timestamps = [self.started_at]
         self.over = False
         self.complete = False
         self.street_complete = True
@@ -464,6 +471,8 @@ class Hand(object):
             return False
         self.street_complete = False
         self.history.append(["New Street:", StreetIdxToStreet(self.street)])
+        if hasattr(self, "history_timestamps"):
+            self.history_timestamps.append(round(time.time(), 3))
         self.folded_players = self.folded_players + [
             p for p in self.players if p.curbet == "Fold"
         ]

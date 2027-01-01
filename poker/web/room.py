@@ -600,7 +600,8 @@ class LiveTable:
                     {
                         "hand_number": self.table.hand_number,
                         "hand_id": hand.id,
-                        "timestamp": round(time.time(), 2),
+                        "started_at": getattr(hand, "started_at", None),
+                        "timestamp": round(time.time(), 3),
                         "board": hand_dict["board"],
                         "pot_total": sum(p.hand_winnings for p in all_p) or hand_dict["pot_total"],
                         "showdown": hand_dict["showdown"],
@@ -623,6 +624,7 @@ class LiveTable:
                             for p in all_p
                         ],
                         "history": [list(entry) for entry in hand.history],
+                        "history_timestamps": list(getattr(hand, "history_timestamps", [])),
                     }
                 )
                 self.hand_archive = self.hand_archive[-500:]
@@ -1104,12 +1106,14 @@ class LiveTable:
         return {
             "hand_number": h["hand_number"],
             "hand_id": h["hand_id"],
+            "started_at": h.get("started_at"),
             "timestamp": h["timestamp"],
             "board": h["board"],
             "pot_total": h["pot_total"],
             "showdown": h.get("showdown", []),
             "players": players,
             "history": h["history"],
+            "history_timestamps": list(h.get("history_timestamps") or []),
         }
 
     def get_recent_hands_for_viewer(
@@ -1130,7 +1134,8 @@ class LiveTable:
                 {
                     "hand_number": self.table.hand_number,
                     "hand_id": cur.id,
-                    "timestamp": round(time.time(), 2),
+                    "started_at": getattr(cur, "started_at", None),
+                    "timestamp": round(time.time(), 3),
                     "in_progress": cur.phase != "HAND_OVER",
                     "board": hand_dict["board"],
                     "pot_total": hand_dict["pot_total"],
@@ -1154,6 +1159,7 @@ class LiveTable:
                         for p in all_p
                     ],
                     "history": [list(row) for row in cur.history],
+                    "history_timestamps": list(getattr(cur, "history_timestamps", [])),
                 }
             )
         return {

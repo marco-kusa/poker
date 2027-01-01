@@ -3733,6 +3733,7 @@ function renderTablesLobby() {
                   </label>`
                 : ""
             }
+            <a class="btn btn-ghost btn-sm" href="${withTokenUrl(`/table-history/${encodeURIComponent(t.id)}`)}" target="_blank" rel="noopener" title="Open full hand history for this table with timestamps">History ↗</a>
             ${
               isOpened
                 ? `<button class="btn btn-ghost btn-sm" disabled>Open</button>

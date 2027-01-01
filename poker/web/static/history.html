@@ -104,14 +104,23 @@
       font-size: 12px; display: flex; flex-direction: column; gap: 4px;
     }
     .act-row {
-      display: grid; grid-template-columns: 74px 120px 1fr 78px;
+      display: grid; grid-template-columns: 92px 74px 120px 1fr 78px;
       align-items: center; gap: 8px; padding: 3px 6px; border-radius: 5px;
       background: rgba(255,255,255,0.02);
     }
     .act-row.street {
-      display: block; text-align: center; background: rgba(59,130,246,0.14);
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      background: rgba(59,130,246,0.14);
       color: #93c5fd; font-weight: 700; text-transform: uppercase; font-size: 11px;
       letter-spacing: 0.6px; margin-top: 4px;
+    }
+    .act-ts {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10.5px; color: #8b98ab; white-space: nowrap;
+    }
+    .hand-ts {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px; color: #9fb0c7; margin-top: 4px;
     }
     .act-amt { text-align: right; color: #e5c16c; font-weight: 700; font-variant-numeric: tabular-nums; }
     .filter-bar {
@@ -286,14 +295,30 @@
             </tr>`;
         }).join("");
 
-        const actionRows = (h.history || []).map((row) => {
+        const fmtFullTs = (ts) => {
+          if (!ts || !Number.isFinite(Number(ts))) return "";
+          const d = new Date(Number(ts) * 1000);
+          const pad = (n, w = 2) => String(n).padStart(w, "0");
+          return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+        };
+        const fmtTimeOnly = (ts) => {
+          if (!ts || !Number.isFinite(Number(ts))) return "";
+          const d = new Date(Number(ts) * 1000);
+          const pad = (n, w = 2) => String(n).padStart(w, "0");
+          return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+        };
+
+        const rowTsList = Array.isArray(h.history_timestamps) ? h.history_timestamps : [];
+        const actionRows = (h.history || []).map((row, idx) => {
           if (!row || row[0] === "Hand Id:") return "";
+          const tsStr = fmtTimeOnly(rowTsList[idx]);
           if (row[0] === "New Street:") {
-            return `<div class="act-row street">${esc(row[1])}</div>`;
+            return `<div class="act-row street">${tsStr ? `<span class="act-ts">${tsStr}</span>` : ""}<span>${esc(row[1])}</span></div>`;
           }
           if (row.length === 4) {
             return `
               <div class="act-row">
+                <span class="act-ts">${tsStr || "—"}</span>
                 <span class="muted">${esc(row[0])}</span>
                 <strong>${esc(row[1])}</strong>
                 <span class="muted">${esc(row[2])}</span>
@@ -303,6 +328,7 @@
           if (row.length >= 5) {
             return `
               <div class="act-row">
+                <span class="act-ts">${tsStr || "—"}</span>
                 <span class="muted">${esc(row[0])}</span>
                 <strong>${esc(row[1])}</strong>
                 <span class="muted">${esc(row[2])}</span>
@@ -312,11 +338,18 @@
           return "";
         }).join("");
 
+        const startStr = fmtFullTs(h.started_at);
+        const endStr = fmtFullTs(h.timestamp);
+        const handTsLine = h.in_progress
+          ? (startStr ? `Started: ${startStr}` : (endStr ? `Updated: ${endStr}` : ""))
+          : (startStr && endStr ? `${startStr} → ${fmtTimeOnly(h.timestamp)}` : (endStr || startStr));
+
         return `
           <section class="hand-card ${h.in_progress ? "live-hand" : ""}">
             <div class="hand-head">
               <div>
                 <h3>Hand #${h.hand_number} <span class="code">${esc(h.hand_id.slice(0, 12))}</span> ${statusPill}</h3>
+                ${handTsLine ? `<div class="hand-ts">${esc(handTsLine)}</div>` : ""}
                 ${boardHtml}
               </div>
               <div class="muted">Pot: <strong>$${Number(h.pot_total || 0).toLocaleString()}</strong></div>
