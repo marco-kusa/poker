@@ -4311,7 +4311,11 @@ function renderAll() {
     if (els.btnEmptyBrowseTables) {
       els.btnEmptyBrowseTables.classList.toggle("hidden", activeCount === 0);
     }
-    els.btnEmptyNewTable.classList.toggle("hidden", !state.user?.is_admin);
+    const myCreatedEmpty = (state.room?.tables || []).filter(
+      (t) => t.created_by === state.viewer
+    ).length;
+    els.btnEmptyNewTable.classList.remove("hidden");
+    els.btnEmptyNewTable.disabled = !state.user?.is_admin && myCreatedEmpty >= 2;
     els.btnEmptyHistory.classList.toggle("hidden", !state.user?.is_admin);
   } else if (isTables) {
     renderTablesLobby();
@@ -5019,7 +5023,16 @@ function setModalGameType(type) {
 }
 
 function openCreateTableModal() {
-  if (!state.user?.is_admin) return;
+  if (!state.user) return;
+  if (!state.user.is_admin) {
+    const myCreated = (state.room?.tables || []).filter(
+      (t) => t.created_by === state.viewer
+    ).length;
+    if (myCreated >= 2) {
+      showToast("Standard users can have at most 2 active tables at a time");
+      return;
+    }
+  }
   setModalGameType("cash");
   els.newTableName.value = generateDefaultTableName();
   els.newTableSb.value = "10";
