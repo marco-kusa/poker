@@ -7,13 +7,26 @@ import {
 } from "/static/chips.js";
 
 const ACTION_KEYS = {
-  Fold: "1",
-  Check: "2",
-  Call: "3",
-  Bet: "4",
-  Raise: "5",
-  AllIn: "6",
+  Fold: "F",
+  Check: "C",
+  Call: "C",
+  Bet: "B",
+  Raise: "R",
+  AllIn: "A",
 };
+
+function findShortcutAction(key, options) {
+  if (!key || !Array.isArray(options)) return null;
+  const k = key.toLowerCase();
+  if (k === "x" && options.includes("Check")) return "Check";
+  for (const opt of options) {
+    const mapped = ACTION_KEYS[opt];
+    if (mapped && mapped.toLowerCase() === k) {
+      return opt;
+    }
+  }
+  return null;
+}
 
 const TOKEN_STORAGE_KEY = "poker_session_token";
 
@@ -2161,15 +2174,22 @@ els.betInput.addEventListener("input", () => {
 });
 
 els.betInput.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const table = state.tableStates[state.selectedTab];
+  const turn = table?.hand?.turn;
   if (e.key === "Enter") {
     e.preventDefault();
-    const table = state.tableStates[state.selectedTab];
-    const turn = table?.hand?.turn;
     if (!turn || turn.player !== state.viewer) return;
     const defaultAct = getDefaultAction(turn);
     if (defaultAct) submitPlayerAction(defaultAct, turn);
   } else if (e.key === "Escape") {
     els.betInput.blur();
+  } else if (turn && turn.player === state.viewer) {
+    const act = findShortcutAction(e.key, turn.options);
+    if (act) {
+      e.preventDefault();
+      submitPlayerAction(act, turn);
+    }
   }
 });
 
@@ -2206,10 +2226,23 @@ document.addEventListener("keydown", (e) => {
     closeStyleModal();
     return;
   }
-  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (
+    !els.createModal.classList.contains("hidden") ||
+    !els.styleModal.classList.contains("hidden")
+  ) {
     return;
   }
-  if (state.selectedTab === "bankroll") return;
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) {
+    return;
+  }
+  if (
+    state.selectedTab === "bankroll" ||
+    state.selectedTab === "options" ||
+    state.selectedTab === "admin"
+  ) {
+    return;
+  }
   const table = state.tableStates[state.selectedTab];
   const turn = table?.hand?.turn;
   if (!turn || turn.player !== state.viewer) return;
@@ -2220,9 +2253,10 @@ document.addEventListener("keydown", (e) => {
     return;
   }
 
-  const matched = Object.entries(ACTION_KEYS).find(([, key]) => key === e.key);
-  if (matched && turn.options.includes(matched[0])) {
-    submitPlayerAction(matched[0], turn);
+  const act = findShortcutAction(e.key, turn.options);
+  if (act) {
+    e.preventDefault();
+    submitPlayerAction(act, turn);
   }
 });
 
