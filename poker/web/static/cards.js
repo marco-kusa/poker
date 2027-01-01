@@ -1156,8 +1156,8 @@ export function renderCardBack({ style = "classic", extraClass = "" } = {}) {
               <rect x="1" y="1" width="98" height="138" rx="9"/>
             </clipPath>
           </defs>
-          <rect x="1" y="1" width="98" height="138" rx="9" fill="#16294b"/>
-          <image href="/static/assets/tarot/BACK.svg" x="1" y="1" width="98" height="138" preserveAspectRatio="xMidYMid slice" clip-path="url(#tarot_back_clip)"/>
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="#2253a3"/>
+          <image href="/static/assets/tarot/BACK.svg?v=2" x="1" y="1" width="98" height="138" preserveAspectRatio="xMidYMid slice" clip-path="url(#tarot_back_clip)"/>
           <rect x="1" y="1" width="98" height="138" rx="9" fill="none" stroke="rgba(20,18,16,0.4)" stroke-width="1.2"/>
         </svg>
       </div>
