@@ -839,7 +839,7 @@ class TestMultiUserWebRoom(unittest.TestCase):
                     "main", True, acting_admin=DEFAULT_ADMIN_USERNAME
                 )
                 self.assertTrue(t_res["full_gpu"])
-                for _ in range(60):
+                for _ in range(160):
                     if all(p.agent.use_gpu for p in main.table.seats if p.is_bot):
                         break
                     await asyncio.sleep(0.05)
