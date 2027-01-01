@@ -437,15 +437,20 @@ def create_app(
         return {"authenticated": True, "user": user.to_public_dict()}
 
     @app.post("/api/login")
-    async def api_login(body: LoginBody, response: Response):
+    async def api_login(body: LoginBody, request: Request, response: Response):
         user = hub.room.auth.authenticate(body.username, body.password)
         if user is None:
             raise HTTPException(status_code=401, detail="Invalid username or password")
         token = hub.room.auth.create_session(user.username)
+        is_https = (
+            request.url.scheme == "https"
+            or request.headers.get("x-forwarded-proto", "").lower() == "https"
+        )
         response.set_cookie(
             key=SESSION_COOKIE_NAME,
             value=token,
             httponly=True,
+            secure=is_https,
             samesite="lax",
             path="/",
         )
