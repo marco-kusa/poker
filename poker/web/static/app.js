@@ -2602,15 +2602,24 @@ function renderHistoryAndSeatPanel(table) {
 
     let html = "";
 
-    // Current live hand always expanded at the top (newest events moving upwards)
+    // Current live hand always expanded in its own highlighted card at the top
     const isTournTable = table.game_type === "tournament";
     if (history.length > 0) {
-      html += `<div class="live-hand-divider">Current Hand #${table.hand_number || 0} (Live)</div>`;
-      html += renderHistoryEntriesHtml(history, isTournTable);
+      html += `
+        <div class="live-hand-card">
+          <div class="live-hand-head">
+            <span class="live-hand-pill"><span class="live-hand-dot"></span>LIVE</span>
+            <span class="live-hand-title">Hand #${table.hand_number || 0}</span>
+          </div>
+          <div class="live-hand-body">
+            ${renderHistoryEntriesHtml(history, isTournTable)}
+          </div>
+        </div>`;
     }
 
-    // Up to 20 previous completed hands newest-first below the live hand
+    // Up to 20 previous completed hands newest-first below a clear divider
     if (prevHands.length > 0) {
+      html += `<div class="prev-hands-section-divider"><span>Previous Hands</span></div>`;
       html += [...prevHands]
         .reverse()
         .map((ph) => {
