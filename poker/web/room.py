@@ -1060,14 +1060,7 @@ class LiveTable:
                             "net": p.stack.value - p.starting_stack,
                             "cards": (
                                 [f"{c.rank}{c.suit}" for c in p.cards]
-                                if (
-                                    p.cards
-                                    and (
-                                        cur.phase == "HAND_OVER"
-                                        or is_admin
-                                        or p.name == viewer
-                                    )
-                                )
+                                if (p.cards and cur.phase == "HAND_OVER")
                                 else []
                             ),
                             "folded": p.curbet == "Fold",
@@ -1864,7 +1857,7 @@ class PokerRoom:
                             "net": p.stack.value - p.starting_stack,
                             "cards": (
                                 [f"{c.rank}{c.suit}" for c in p.cards]
-                                if p.cards
+                                if (p.cards and cur_hand.phase == "HAND_OVER")
                                 else []
                             ),
                             "folded": p.curbet == "Fold",
