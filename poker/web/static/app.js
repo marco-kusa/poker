@@ -240,6 +240,7 @@ const els = {
   adminNewPassword: document.getElementById("admin-new-password"),
   adminNewBalance: document.getElementById("admin-new-balance"),
   adminNewIsAdmin: document.getElementById("admin-new-isadmin"),
+  adminUsersTotalCount: document.getElementById("admin-users-total-count"),
   adminUsersCount: document.getElementById("admin-users-count"),
   adminAssetVersion: document.getElementById("admin-asset-version"),
   btnAdminSoftReload: document.getElementById("btn-admin-soft-reload"),
@@ -3270,6 +3271,10 @@ function renderAdminScreen() {
     els.adminAutoReloadToggle.checked = Boolean(state.autoReloadAssets);
   }
   const users = state.room.admin_users || [];
+  const bots = state.room.admin_bots || [];
+  if (els.adminUsersTotalCount) {
+    els.adminUsersTotalCount.textContent = `${users.length} user(s) • ${bots.length} bot(s)`;
+  }
   els.adminUsersCount.textContent = `${users.length} user(s)`;
 
   const editingUsers =
@@ -3389,7 +3394,6 @@ function renderAdminScreen() {
   }
 
   // Bot Bankrolls
-  const bots = state.room.admin_bots || [];
   if (els.adminBotsCount) {
     els.adminBotsCount.textContent = `${bots.length} bot(s)`;
   }

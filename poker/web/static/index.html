@@ -378,44 +378,50 @@
           </div>
         </section>
 
-        <section class="card-panel">
-          <div class="panel-header">
-            <h3>Create New User</h3>
-          </div>
-          <form id="admin-create-user-form" class="admin-create-form">
-            <input id="admin-new-username" type="text" maxlength="24" placeholder="Username" required />
-            <input id="admin-new-password" type="password" minlength="3" placeholder="Password" required />
-            <input id="admin-new-balance" type="number" min="0" step="100" value="15000" placeholder="Bankroll ($)" required />
-            <label class="toggle-label">
-              <input id="admin-new-isadmin" type="checkbox" />
-              <span>Admin</span>
-            </label>
-            <button type="submit" class="btn btn-primary btn-sm">Create User</button>
-          </form>
-        </section>
-
-        <section class="card-panel">
-          <div class="panel-header">
-            <h3>Registered Users</h3>
-            <span id="admin-users-count" class="pill pill-muted">0 users</span>
-          </div>
-          <div id="admin-users-list" class="admin-users-list"></div>
-        </section>
-
-        <details id="admin-bots-section" class="card-panel admin-collapsible">
+        <details id="admin-users-section" class="card-panel admin-collapsible">
           <summary class="panel-header admin-collapsible-summary">
             <div style="display:flex; gap:8px; align-items:center;">
               <span class="admin-collapse-chevron">▸</span>
-              <h3>Bot Bankrolls</h3>
+              <h3>Users</h3>
             </div>
-            <span id="admin-bots-count" class="pill pill-muted">0 bots</span>
+            <span id="admin-users-total-count" class="pill pill-muted">0 users &bull; 0 bots</span>
           </summary>
           <div class="admin-collapsible-body">
-            <div class="admin-bots-toolbar">
-              <span class="muted" style="font-size:11.5px;">Each bot shares one bankroll across all tables. Wallet excludes chips currently in play.</span>
-              <button id="btn-admin-reset-bots" type="button" class="btn btn-ghost btn-xs">Reset All ($50k)</button>
+            <div class="admin-subsection">
+              <div class="panel-header">
+                <h4>Create New User</h4>
+              </div>
+              <form id="admin-create-user-form" class="admin-create-form">
+                <input id="admin-new-username" type="text" maxlength="24" placeholder="Username" required />
+                <input id="admin-new-password" type="password" minlength="3" placeholder="Password" required />
+                <input id="admin-new-balance" type="number" min="0" step="100" value="15000" placeholder="Bankroll ($)" required />
+                <label class="toggle-label">
+                  <input id="admin-new-isadmin" type="checkbox" />
+                  <span>Admin</span>
+                </label>
+                <button type="submit" class="btn btn-primary btn-sm">Create User</button>
+              </form>
             </div>
-            <div id="admin-bots-list" class="admin-users-list"></div>
+
+            <div class="admin-subsection">
+              <div class="panel-header">
+                <h4>Registered Users</h4>
+                <span id="admin-users-count" class="pill pill-muted">0 users</span>
+              </div>
+              <div id="admin-users-list" class="admin-users-list"></div>
+            </div>
+
+            <div class="admin-subsection">
+              <div class="panel-header">
+                <h4>Bots</h4>
+                <div style="display:flex; gap:8px; align-items:center;">
+                  <span id="admin-bots-count" class="pill pill-muted">0 bots</span>
+                  <button id="btn-admin-reset-bots" type="button" class="btn btn-ghost btn-xs">Reset All ($50k)</button>
+                </div>
+              </div>
+              <span class="muted" style="font-size:11.5px;">Each bot shares one bankroll across all tables. Wallet excludes chips currently in play.</span>
+              <div id="admin-bots-list" class="admin-users-list"></div>
+            </div>
           </div>
         </details>
 

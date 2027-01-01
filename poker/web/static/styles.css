@@ -799,17 +799,25 @@ html, body {
 .admin-collapsible-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
   margin-top: 12px;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--border-subtle);
 }
-.admin-bots-toolbar {
+.admin-subsection {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 8px;
+}
+.admin-subsection + .admin-subsection {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+.admin-subsection h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
 }
 
 .admin-users-list {
