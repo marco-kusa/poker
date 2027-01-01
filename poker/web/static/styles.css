@@ -403,7 +403,11 @@
 :root[data-bg-theme="ivory"] .role-pill.cash-pill,
 :root[data-bg-theme="alabaster"] .role-pill.cash-pill,
 :root[data-bg-theme="sage_light"] .role-pill.cash-pill,
-:root[data-bg-theme="sand"] .role-pill.cash-pill {
+:root[data-bg-theme="sand"] .role-pill.cash-pill,
+:root[data-bg-theme="ivory"] .role-pill.gpu-table-pill,
+:root[data-bg-theme="alabaster"] .role-pill.gpu-table-pill,
+:root[data-bg-theme="sage_light"] .role-pill.gpu-table-pill,
+:root[data-bg-theme="sand"] .role-pill.gpu-table-pill {
   background: rgba(16, 185, 129, 0.18);
   color: #065f46;
   border: 1px solid rgba(6, 95, 70, 0.28);
@@ -1683,9 +1687,9 @@ body.is-resizing-sidebar * {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid rgba(148, 163, 184, 0.5);
-  background: color-mix(in srgb, var(--bg-elevated) 92%, #0f172a 8%);
-  color: #94a3b8;
+  border: 1.5px solid rgba(148, 163, 184, 0.55);
+  background: #162030;
+  color: #cbd5e1;
   font-size: 8px;
   font-weight: 800;
   letter-spacing: 0.2px;
@@ -1708,14 +1712,14 @@ body.is-resizing-sidebar * {
 }
 
 .gpu-toggle-btn.is-on {
-  background: color-mix(in srgb, var(--bg-elevated) 72%, #10b981 28%);
+  background: #0b3a2c;
   border-color: rgba(52, 211, 153, 0.9);
   color: #6ee7b7;
   box-shadow: 0 0 10px rgba(16, 185, 129, 0.5), 0 3px 10px rgba(0, 0, 0, 0.5);
 }
 
 .gpu-toggle-btn.is-pending {
-  background: color-mix(in srgb, var(--bg-elevated) 74%, #f59e0b 26%);
+  background: #3d2808;
   border-color: rgba(251, 191, 36, 0.85);
   color: #fde68a;
 }

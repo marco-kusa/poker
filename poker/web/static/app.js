@@ -250,9 +250,6 @@ const els = {
   adminBotsCount: document.getElementById("admin-bots-count"),
   btnAdminResetBots: document.getElementById("btn-admin-reset-bots"),
   adminBotsList: document.getElementById("admin-bots-list"),
-  adminTablesCount: document.getElementById("admin-tables-count"),
-  btnAdminDeleteAllTables: document.getElementById("btn-admin-delete-all-tables"),
-  adminTablesList: document.getElementById("admin-tables-list"),
   adminHistoryCount: document.getElementById("admin-history-count"),
   btnAdminPurgeAllHistory: document.getElementById("btn-admin-purge-all-history"),
   adminHistoryList: document.getElementById("admin-history-list"),
@@ -3690,74 +3687,6 @@ function renderAdminScreen() {
       .join("");
   }
 
-  // Active Tables (Admin can rename live tables)
-  const activeTables = state.room.tables || [];
-  els.adminTablesCount.textContent = `${activeTables.length} active`;
-  if (els.btnAdminDeleteAllTables) {
-    els.btnAdminDeleteAllTables.disabled = activeTables.length === 0;
-  }
-  const editingTables =
-    document.activeElement &&
-    els.adminTablesList.contains(document.activeElement) &&
-    document.activeElement.tagName === "INPUT";
-
-  if (!editingTables) {
-    if (!activeTables.length) {
-      els.adminTablesList.innerHTML = `<div class="muted" style="font-size:12px;">No active tables right now.</div>`;
-    } else {
-      els.adminTablesList.innerHTML = activeTables
-        .map(
-          (t) => `
-          <div class="admin-user-row">
-            <div>
-              <strong>${t.name}</strong>
-              <span class="table-id-code">${t.id}</span>
-              <div class="muted" style="font-size:11px; margin-top:2px;">
-                Blinds ${t.blinds} • ${t.max_seats}-Max • Hand #${t.hand_number}
-              </div>
-            </div>
-            <div></div>
-            <div class="admin-bankroll-edit">
-              <input type="text" maxlength="32" value="${t.name.replaceAll('"', "&quot;")}" data-table-name-input="${t.id}" style="width:155px;" />
-              <button class="btn btn-primary btn-sm" data-save-table-name="${t.id}">Rename</button>
-            </div>
-            <div>
-              ${
-                t.human_seated || Boolean(t.pending_sit_in)
-                  ? `<button class="btn btn-ghost btn-sm" data-open-table="${t.id}">Open</button>`
-                  : `<a class="btn btn-ghost btn-sm" href="${withTokenUrl(`/${encodeURIComponent(t.id)}`)}" target="_blank" rel="noopener">Spectate ↗</a>`
-              }
-            </div>
-          </div>`
-        )
-        .join("");
-
-      els.adminTablesList.querySelectorAll("[data-save-table-name]").forEach((btn) => {
-        btn.onclick = async () => {
-          const tid = btn.dataset.saveTableName;
-          const inp = els.adminTablesList.querySelector(`[data-table-name-input="${tid}"]`);
-          const name = inp.value.trim();
-          const res = await apiFetch(`/api/admin/tables/${encodeURIComponent(tid)}/name`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name }),
-          });
-          if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            showToast(err.detail || "Failed to rename table");
-          } else {
-            if (inp) inp.blur();
-            showToast("Table renamed", true);
-          }
-        };
-      });
-
-      els.adminTablesList.querySelectorAll("[data-open-table]").forEach((btn) => {
-        btn.onclick = () => selectTab(btn.dataset.openTable);
-      });
-    }
-  }
-
   // Archived / Resumable Table History
   const archived = state.room.archived_tables || [];
   els.adminHistoryCount.textContent = `${archived.length} archived`;
@@ -4151,9 +4080,6 @@ if (els.adminAutoReloadToggle) {
   });
 }
 
-if (els.btnAdminDeleteAllTables) {
-  els.btnAdminDeleteAllTables.addEventListener("click", handleDeleteAllTables);
-}
 if (els.btnAdminPurgeAllHistory) {
   els.btnAdminPurgeAllHistory.addEventListener("click", async () => {
     const count = (state.room?.archived_tables || []).length;
