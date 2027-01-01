@@ -15,6 +15,7 @@ export const CARD_STYLES = [
   { id: "noir", label: "Noir Gold" },
   { id: "deco", label: "Art Deco" },
   { id: "minimal", label: "Swiss Minimal" },
+  { id: "tarot", label: "Jodorowsky's Tarot" },
 ];
 
 const SUIT_PATHS = {
@@ -55,6 +56,16 @@ function getSuitColor(suit, fourColor, style) {
       return "#111827";
     }
     return suit === "♥" || suit === "♦" ? "#d61f33" : "#111827";
+  }
+
+  if (style === "tarot") {
+    if (fourColor) {
+      if (suit === "♥") return "#c82b24";
+      if (suit === "♦") return "#1f4d99";
+      if (suit === "♣") return "#1d7843";
+      return "#141210";
+    }
+    return suit === "♥" || suit === "♦" ? "#c82b24" : "#141210";
   }
 
   if (style === "deco") {
@@ -112,6 +123,23 @@ function getCardTheme(style) {
       skin: "#dfc4a2",
       hair: "#c9a86a",
       ink: "#0f1219",
+    };
+  }
+  if (style === "tarot") {
+    return {
+      bgTop: "#f7edd5",
+      bgBottom: "#e8d5ab",
+      stroke: "#141210",
+      innerBorder: "",
+      font: "Georgia, 'Times New Roman', serif",
+      courtFrame: "#141210",
+      courtBg: "#f2e4c2",
+      gold: "#e0a81e",
+      crimson: "#c82b24",
+      royalBlue: "#1f4d99",
+      emerald: "#1d7843",
+      ink: "#141210",
+      skin: "#f2cfab",
     };
   }
   if (style === "deco") {
@@ -676,6 +704,199 @@ function renderSwissMinimalCard(rank, displayRank, suit, color, theme) {
   `;
 }
 
+/**
+ * Jodorowsky's Tarot (Tarot de Marseille / Jodorowsky–Camoin woodcut aesthetic):
+ * Warm parchment stock, bold black woodcut ink outlines, primary vermilion/cobalt/
+ * ochre/emerald pigments, radiant Marseille Ace medallion, and woodcut court figures
+ * (designed so custom vectorized face cards can drop straight into `renderTarotCourtHalf`).
+ */
+function renderTarotCourtHalf(rank, suit, color, theme) {
+  const suitPath = SUIT_PATHS[suit] || SUIT_PATHS["♠"];
+  const ink = theme.ink || "#141210";
+  const red = theme.crimson || "#c82b24";
+  const blue = theme.royalBlue || "#1f4d99";
+  const gold = theme.gold || "#e0a81e";
+  const green = theme.emerald || "#1d7843";
+  const skin = theme.skin || "#f2cfab";
+
+  const rays = `
+    <g stroke="${gold}" stroke-width="1.2" opacity="0.85">
+      <line x1="50" y1="30" x2="50" y2="21"/>
+      <line x1="50" y1="30" x2="38" y2="23"/>
+      <line x1="50" y1="30" x2="62" y2="23"/>
+      <line x1="50" y1="30" x2="32" y2="30"/>
+      <line x1="50" y1="30" x2="68" y2="30"/>
+    </g>
+    <circle cx="50" cy="36" r="13.5" fill="${gold}" fill-opacity="0.22" stroke="${ink}" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+  `;
+
+  if (rank === "K") {
+    return `
+      ${rays}
+      <path d="M27,70 L31,51 Q50,45 69,51 L73,70 Z" fill="${red}" stroke="${ink}" stroke-width="1.35"/>
+      <path d="M35,70 L38,53 L50,59 L62,53 L65,70 Z" fill="${blue}" stroke="${ink}" stroke-width="1.2"/>
+      <path d="M45,56 L50,69 L55,56 Z" fill="${gold}" stroke="${ink}" stroke-width="1"/>
+      <path d="M41,50 L50,55 L59,50 L56,47 L44,47 Z" fill="${gold}" stroke="${ink}" stroke-width="1"/>
+      <ellipse cx="50" cy="39" rx="7.6" ry="8.4" fill="${skin}" stroke="${ink}" stroke-width="1.25"/>
+      <path d="M42.5,38 C40,42 41,47 44,48 L45,42 Z M57.5,38 C60,42 59,47 56,48 L55,42 Z" fill="${blue}" stroke="${ink}" stroke-width="1"/>
+      <path d="M44,43 Q50,50 56,43 Q50,47 44,43 Z" fill="${blue}" stroke="${ink}" stroke-width="1"/>
+      <circle cx="47.3" cy="38" r="1.05" fill="${ink}"/>
+      <circle cx="52.7" cy="38" r="1.05" fill="${ink}"/>
+      <path d="M49.5,39.5 L49.5,41.6 L50.8,41.6" fill="none" stroke="${ink}" stroke-width="0.9"/>
+      <path d="M41.5,33 L40,25 L45.5,29 L50,23 L54.5,29 L60,25 L58.5,33 Z" fill="${gold}" stroke="${ink}" stroke-width="1.2"/>
+      <circle cx="50" cy="23" r="1.4" fill="${red}" stroke="${ink}" stroke-width="0.8"/>
+      <line x1="65" y1="68" x2="65" y2="33" stroke="${ink}" stroke-width="2.2"/>
+      <line x1="65" y1="66" x2="65" y2="34" stroke="${gold}" stroke-width="1"/>
+      <line x1="60.5" y1="49" x2="69.5" y2="49" stroke="${ink}" stroke-width="2"/>
+      <g transform="translate(34, 42) scale(0.55)">
+        <path d="${suitPath}" fill="${color}" stroke="${ink}" stroke-width="1.3"/>
+      </g>
+    `;
+  }
+
+  if (rank === "Q") {
+    return `
+      ${rays}
+      <path d="M28,70 L33,51 Q50,46 67,51 L72,70 Z" fill="${blue}" stroke="${ink}" stroke-width="1.35"/>
+      <path d="M36,70 L40,52 L50,60 L60,52 L64,70 Z" fill="${red}" stroke="${ink}" stroke-width="1.2"/>
+      <path d="M44,54 L50,67 L56,54 Z" fill="${gold}" stroke="${ink}" stroke-width="1"/>
+      <path d="M42,35 C37,40 36,49 38,53 L43,49 Z M58,35 C63,40 64,49 62,53 L57,49 Z" fill="${green}" stroke="${ink}" stroke-width="1.15"/>
+      <ellipse cx="50" cy="39.5" rx="7.2" ry="8" fill="${skin}" stroke="${ink}" stroke-width="1.25"/>
+      <circle cx="47.4" cy="38.5" r="1.05" fill="${ink}"/>
+      <circle cx="52.6" cy="38.5" r="1.05" fill="${ink}"/>
+      <path d="M48,43 Q50,44.6 52,43" fill="none" stroke="${red}" stroke-width="1"/>
+      <path d="M42,33.5 L42.5,26.5 L46.5,30 L50,24.5 L53.5,30 L57.5,26.5 L58,33.5 Z" fill="${gold}" stroke="${ink}" stroke-width="1.2"/>
+      <circle cx="50" cy="24.5" r="1.3" fill="${blue}" stroke="${ink}" stroke-width="0.8"/>
+      <path d="M62,54 L68,54 L66.5,60 L63.5,60 Z" fill="${gold}" stroke="${ink}" stroke-width="1.1"/>
+      <line x1="65" y1="60" x2="65" y2="66" stroke="${ink}" stroke-width="1.6"/>
+      <line x1="62" y1="66" x2="68" y2="66" stroke="${ink}" stroke-width="1.6"/>
+      <g transform="translate(35, 42) scale(0.55)">
+        <path d="${suitPath}" fill="${color}" stroke="${ink}" stroke-width="1.3"/>
+      </g>
+    `;
+  }
+
+  return `
+    ${rays}
+    <path d="M29,70 L34,51 Q50,46 66,51 L71,70 Z" fill="${green}" stroke="${ink}" stroke-width="1.35"/>
+    <path d="M38,70 L41,53 L50,62 L59,53 L62,70 Z" fill="${gold}" stroke="${ink}" stroke-width="1.15"/>
+    <line x1="50" y1="53" x2="50" y2="70" stroke="${ink}" stroke-width="1.2"/>
+    <path d="M42,49 L50,55 L58,49 Z" fill="${red}" stroke="${ink}" stroke-width="1.05"/>
+    <ellipse cx="50" cy="39.5" rx="7.2" ry="8" fill="${skin}" stroke="${ink}" stroke-width="1.25"/>
+    <path d="M42.5,37 C40.5,41 41.5,46 44,47 Z M57.5,37 C59.5,41 58.5,46 56,47 Z" fill="${gold}" stroke="${ink}" stroke-width="1"/>
+    <circle cx="47.4" cy="38.5" r="1.05" fill="${ink}"/>
+    <circle cx="52.6" cy="38.5" r="1.05" fill="${ink}"/>
+    <path d="M48.2,43.2 Q50,44.4 51.8,43.2" fill="none" stroke="${ink}" stroke-width="0.95"/>
+    <path d="M40.5,34 Q50,25.5 59.5,34 L57.5,35.5 L42.5,35.5 Z" fill="${red}" stroke="${ink}" stroke-width="1.2"/>
+    <path d="M55,29 C61,24 65,25 63,31" fill="none" stroke="${gold}" stroke-width="2" stroke-linecap="round"/>
+    <path d="M55,29 C61,24 65,25 63,31" fill="none" stroke="${ink}" stroke-width="0.8" stroke-linecap="round"/>
+    <line x1="65" y1="68" x2="62" y2="38" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>
+    <line x1="65" y1="67" x2="62" y2="39" stroke="${gold}" stroke-width="1.1" stroke-linecap="round"/>
+    <g transform="translate(35, 42) scale(0.55)">
+      <path d="${suitPath}" fill="${color}" stroke="${ink}" stroke-width="1.3"/>
+    </g>
+  `;
+}
+
+function renderTarotCard(rank, displayRank, suit, color, theme) {
+  const suitPath = SUIT_PATHS[suit] || SUIT_PATHS["♠"];
+  const ink = theme.ink || "#141210";
+  const gold = theme.gold || "#e0a81e";
+  const red = theme.crimson || "#c82b24";
+  const blue = theme.royalBlue || "#1f4d99";
+  const green = theme.emerald || "#1d7843";
+  const rankFontSize = displayRank === "10" ? 13 : 15;
+
+  const tarotFrame = `
+    <rect x="4.2" y="4.2" width="91.6" height="131.6" rx="5.5" fill="none" stroke="${ink}" stroke-width="1.35"/>
+    <rect x="6.6" y="6.6" width="86.8" height="126.8" rx="3.5" fill="none" stroke="${ink}" stroke-width="0.7"/>
+    <line x1="25" y1="10.2" x2="75" y2="10.2" stroke="${gold}" stroke-width="1.4"/>
+    <line x1="25" y1="129.8" x2="75" y2="129.8" stroke="${gold}" stroke-width="1.4"/>
+    <circle cx="50" cy="10.2" r="2.1" fill="${red}" stroke="${ink}" stroke-width="0.8"/>
+    <circle cx="50" cy="129.8" r="2.1" fill="${red}" stroke="${ink}" stroke-width="0.8"/>
+  `;
+
+  const indices = `
+    <text x="12.5" y="21.5" text-anchor="middle" font-family="${theme.font}"
+          font-size="${rankFontSize}" font-weight="800" fill="${color}" letter-spacing="-0.6">${displayRank}</text>
+    <g transform="translate(12.5, 31.5) scale(0.5)">
+      <path d="${suitPath}" fill="${color}" stroke="${ink}" stroke-width="1.1"/>
+    </g>
+    <g transform="rotate(180, 50, 70)">
+      <text x="12.5" y="21.5" text-anchor="middle" font-family="${theme.font}"
+            font-size="${rankFontSize}" font-weight="800" fill="${color}" letter-spacing="-0.6">${displayRank}</text>
+      <g transform="translate(12.5, 31.5) scale(0.5)">
+        <path d="${suitPath}" fill="${color}" stroke="${ink}" stroke-width="1.1"/>
+      </g>
+    </g>
+  `;
+
+  if (rank === "A") {
+    return `
+      ${tarotFrame}
+      ${indices}
+      <g transform="translate(50, 70)">
+        <circle cx="0" cy="0" r="27" fill="${gold}" fill-opacity="0.16" stroke="${ink}" stroke-width="1.2"/>
+        <circle cx="0" cy="0" r="23" fill="none" stroke="${blue}" stroke-width="1" stroke-dasharray="3 2"/>
+        <g stroke="${gold}" stroke-width="1.4">
+          <line x1="0" y1="-26" x2="0" y2="-19"/>
+          <line x1="0" y1="26" x2="0" y2="19"/>
+          <line x1="-26" y1="0" x2="-19" y2="0"/>
+          <line x1="26" y1="0" x2="19" y2="0"/>
+          <line x1="-18.5" y1="-18.5" x2="-13.5" y2="-13.5"/>
+          <line x1="18.5" y1="-18.5" x2="13.5" y2="-13.5"/>
+          <line x1="-18.5" y1="18.5" x2="-13.5" y2="13.5"/>
+          <line x1="18.5" y1="18.5" x2="13.5" y2="13.5"/>
+        </g>
+        <path d="M-16,-11 Q-22,0 -16,11" fill="none" stroke="${green}" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M16,-11 Q22,0 16,11" fill="none" stroke="${green}" stroke-width="1.8" stroke-linecap="round"/>
+        <g transform="scale(1.85)">
+          <path d="${suitPath}" fill="${color}" stroke="${ink}" stroke-width="0.95"/>
+        </g>
+      </g>
+    `;
+  }
+
+  if (rank === "J" || rank === "Q" || rank === "K") {
+    const clipId = `tarot_court_${rank}_${suit.codePointAt(0)}`;
+    const half = renderTarotCourtHalf(rank, suit, color, theme);
+    return `
+      ${tarotFrame}
+      ${indices}
+      <defs>
+        <clipPath id="${clipId}_top"><rect x="23" y="18" width="54" height="52"/></clipPath>
+        <clipPath id="${clipId}_bot"><rect x="23" y="70" width="54" height="52"/></clipPath>
+      </defs>
+      <rect x="23" y="18" width="54" height="104" rx="2" fill="${theme.courtBg}" stroke="${ink}" stroke-width="1.35"/>
+      <g clip-path="url(#${clipId}_top)">${half}</g>
+      <g clip-path="url(#${clipId}_bot)">
+        <g transform="rotate(180, 50, 70)">${half}</g>
+      </g>
+      <line x1="23" y1="70" x2="77" y2="70" stroke="${ink}" stroke-width="1.2"/>
+      <rect x="23" y="18" width="54" height="104" rx="2" fill="none" stroke="${ink}" stroke-width="1.35"/>
+    `;
+  }
+
+  const layout = PIP_LAYOUTS[rank] || [];
+  const pipScale = rank === "T" || rank === "9" ? 0.72 : 0.82;
+  const pips = layout
+    .map(([x, y, flip]) => {
+      const rot = flip ? " rotate(180)" : "";
+      return `<g transform="translate(${x}, ${y})${rot} scale(${pipScale})"><path d="${suitPath}" fill="${color}" stroke="${ink}" stroke-width="1.05"/></g>`;
+    })
+    .join("");
+
+  return `
+    ${tarotFrame}
+    ${indices}
+    <g transform="translate(50, 70)" opacity="0.22">
+      <circle cx="0" cy="0" r="16" fill="none" stroke="${blue}" stroke-width="1"/>
+      <path d="M0,-16 L4,-4 L16,0 L4,4 L0,16 L-4,4 L-16,0 L-4,-4 Z" fill="${gold}" stroke="${ink}" stroke-width="0.7"/>
+    </g>
+    ${pips}
+  `;
+}
+
 export function renderCardSVG(
   cardStr,
   { fourColor = false, style = "classic", extraClass = "" } = {}
@@ -690,6 +911,23 @@ export function renderCardSVG(
   const theme = getCardTheme(style);
   const suitPath = SUIT_PATHS[suit] || SUIT_PATHS["♠"];
   const gradId = `cf_${style}`;
+
+  if (style === "tarot") {
+    return `
+      <div class="playing-card ${extraClass}" data-card="${cardStr}" aria-label="${displayRank}${suit}">
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${theme.bgTop}"/>
+              <stop offset="100%" stop-color="${theme.bgBottom}"/>
+            </linearGradient>
+          </defs>
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="url(#${gradId})" stroke="${theme.stroke}" stroke-width="1.6"/>
+          ${renderTarotCard(rank, displayRank, suit, color, theme)}
+        </svg>
+      </div>
+    `;
+  }
 
   if (style === "deco") {
     return `
@@ -788,9 +1026,39 @@ export function renderCardBack({ style = "classic", extraClass = "" } = {}) {
     noir: { rim: "#1c202a", bg1: "#12151d", bg2: "#090b10", accent: "#e5c16c" },
     deco: { rim: "#faf5e8", bg1: "#114234", bg2: "#072119", accent: "#d4af57" },
     minimal: { rim: "#ffffff", bg1: "#c82333", bg2: "#991624", accent: "#ffffff" },
+    tarot: { rim: "#f6ecd4", bg1: "#18356b", bg2: "#0d1f42", accent: "#e0a81e" },
   };
   const pal = palettes[style] || palettes.classic;
   const uid = `cb_${style}`;
+
+  if (style === "tarot") {
+    return `
+      <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+          <defs>
+            <linearGradient id="${uid}_bg" x1="0" y1="0" x2="100" y2="140" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="${pal.bg1}"/>
+              <stop offset="100%" stop-color="${pal.bg2}"/>
+            </linearGradient>
+            <pattern id="${uid}_grid" width="14" height="14" patternUnits="userSpaceOnUse">
+              <path d="M7,0 L14,7 L7,14 L0,7 Z" fill="none" stroke="${pal.accent}" stroke-opacity="0.34" stroke-width="0.9"/>
+              <circle cx="7" cy="7" r="1.4" fill="#c82b24" fill-opacity="0.55"/>
+            </pattern>
+          </defs>
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="${pal.rim}" stroke="#141210" stroke-width="1.6"/>
+          <rect x="6.5" y="6.5" width="87" height="127" rx="4" fill="url(#${uid}_bg)" stroke="#141210" stroke-width="1.3"/>
+          <rect x="10.5" y="10.5" width="79" height="119" rx="2" fill="url(#${uid}_grid)" stroke="${pal.accent}" stroke-width="1"/>
+          <g transform="translate(50, 70)">
+            <circle cx="0" cy="0" r="21" fill="${pal.bg2}" stroke="${pal.accent}" stroke-width="1.4"/>
+            <path d="M0,-19 L4.5,-5.5 L19,0 L4.5,5.5 L0,19 L-4.5,5.5 L-19,0 L-4.5,-5.5 Z" fill="${pal.accent}" stroke="#141210" stroke-width="0.8"/>
+            <path d="M-13,-13 L-3,-3 M13,-13 L3,-3 M-13,13 L-3,3 M13,13 L3,3" stroke="#c82b24" stroke-width="1.8" stroke-linecap="round"/>
+            <circle cx="0" cy="0" r="6" fill="#c82b24" stroke="${pal.accent}" stroke-width="1.2"/>
+            <circle cx="0" cy="0" r="2.2" fill="${pal.rim}"/>
+          </g>
+        </svg>
+      </div>
+    `;
+  }
 
   if (style === "deco") {
     return `

@@ -18,8 +18,8 @@ from poker.web.auth import AuthManager, UserAccount
 from poker.web.persistence import StateStore
 
 
-VALID_CARD_STYLES = ("classic", "vintage", "modern", "noir", "deco", "minimal")
-VALID_CARD_BACK_STYLES = ("classic", "vintage", "modern", "noir", "deco", "minimal")
+VALID_CARD_STYLES = ("classic", "vintage", "modern", "noir", "deco", "minimal", "tarot")
+VALID_CARD_BACK_STYLES = ("classic", "vintage", "modern", "noir", "deco", "minimal", "tarot")
 VALID_BG_THEMES = (
     "midnight",
     "obsidian",
