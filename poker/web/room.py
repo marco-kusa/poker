@@ -215,6 +215,7 @@ class LiveTable:
         if self.card_style not in VALID_CARD_STYLES:
             self.card_style = "classic"
         self.four_color = bool(config.get("four_color", False))
+        self.human_only = bool(config.get("human_only", False))
 
         self.get_bankroll = get_bankroll
         self.on_broadcast = on_broadcast
@@ -239,7 +240,7 @@ class LiveTable:
         self.admin_frozen = False
         self.stats_tracker = OpponentStatsTracker()
 
-        seats = [self._make_bot() for _ in range(self.max_seats)]
+        seats = [] if self.human_only else [self._make_bot() for _ in range(self.max_seats)]
         self.table = Table(
             seats=seats,
             dealer_idx=0,
@@ -352,13 +353,16 @@ class LiveTable:
                 )
                 del self.human_seats[uname]
 
-        # 2. Replenish busted or missing bots
-        for p in self.table.seats:
-            if p.is_bot and p.stack.value < self.big_blind * 5:
-                p.stack.value = self.default_buy_in
+        # 2. Manage bots (remove all bots if human-only; otherwise keep full with bots)
+        if self.human_only:
+            self.table.seats = [p for p in self.table.seats if not p.is_bot]
+        else:
+            for p in self.table.seats:
+                if p.is_bot and p.stack.value < self.big_blind * 5:
+                    p.stack.value = self.default_buy_in
 
-        while len(self.table.seats) < self.max_seats:
-            self.table.seats.append(self._make_bot())
+            while len(self.table.seats) < self.max_seats:
+                self.table.seats.append(self._make_bot())
 
         # 3. Seat queued human players (each replacing a bot seat)
         for uname in list(self.pending_sit_ins.keys()):
@@ -382,9 +386,14 @@ class LiveTable:
                 self.table.seats.append(human_player)
             self.human_seats[uname] = {"buy_in": buy_in, "pending_leave": False}
 
-        # 4. Keep table playable forever
-        self.table.dealer_idx = self.table.dealer_idx % len(self.table.seats)
-        if self.table.status == "session_over":
+        # 4. Keep table playable forever (or wait for 2+ players on human-only tables)
+        if self.table.seats:
+            self.table.dealer_idx = self.table.dealer_idx % len(self.table.seats)
+        else:
+            self.table.dealer_idx = 0
+        if len(self.table.seats) < 2:
+            self.table.status = "waiting_for_players"
+        elif self.table.status in ("session_over", "waiting_for_players"):
             self.table.status = "between_hands"
             self.table.session_over_reason = None
 
@@ -508,15 +517,29 @@ class LiveTable:
                     continue
 
                 should_deal = False
+                cleared_to_wait = False
                 async with self.controller.lock:
                     if not self.paused:
                         hand = self.table.current_hand
                         if hand is None or hand.phase == "HAND_OVER":
                             self._prepare_seats_for_next_hand()
-                            should_deal = True
+                            if len(self.table.seats) >= 2:
+                                should_deal = True
+                            elif hand is not None and hand.phase == "HAND_OVER":
+                                self.table.current_hand = None
+                                cleared_to_wait = True
 
-                if should_deal:
-                    await self.controller.start_next_hand()
+                if cleared_to_wait:
+                    await self.on_broadcast(
+                        self.id,
+                        {"type": "SEAT_UPDATED", "table_id": self.id},
+                    )
+
+                if not should_deal:
+                    await asyncio.sleep(0.2)
+                    continue
+
+                await self.controller.start_next_hand()
 
                 while self._running:
                     if self.paused:
@@ -630,6 +653,25 @@ class LiveTable:
             self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
         )
 
+    async def kick_bots(self) -> dict:
+        """Convert this table to human-only so all bots are kicked out on the next hand (or immediately if between hands)."""
+        async with self.controller.lock:
+            self.human_only = True
+            hand = self.table.current_hand
+            in_active_hand = hand is not None and hand.phase != "HAND_OVER"
+            if in_active_hand:
+                pending_bots = sum(1 for p in self.table.seats if p.is_bot)
+                result = {"removed_now": 0, "pending": pending_bots, "human_only": True}
+            else:
+                removed = sum(1 for p in self.table.seats if p.is_bot)
+                self._prepare_seats_for_next_hand()
+                result = {"removed_now": removed, "pending": 0, "human_only": True}
+
+        await self.on_broadcast(
+            self.id, {"type": "BOTS_KICKED", "table_id": self.id, **result}
+        )
+        return result
+
     async def submit_action(self, username: str, action: str, amount=None):
         if self.paused:
             raise InvalidActionError("Table is currently paused")
@@ -655,6 +697,8 @@ class LiveTable:
         state["admin_frozen"] = self.admin_frozen
         state["card_style"] = self.card_style
         state["four_color"] = self.four_color
+        state["human_only"] = self.human_only
+        state["bot_count"] = sum(1 for p in self.table.seats if p.is_bot)
         state["recent_hands"] = self.get_recent_hands_for_viewer(viewer, limit=20)
         return state
 
@@ -779,6 +823,9 @@ class LiveTable:
             "admin_frozen": self.admin_frozen,
             "card_style": self.card_style,
             "four_color": self.four_color,
+            "human_only": self.human_only,
+            "bot_count": sum(1 for p in self.table.seats if p.is_bot),
+            "seat_count": len(self.table.seats),
             "default_buy_in": self.default_buy_in,
             "min_buy_in": self.min_buy_in,
             "max_buy_in": self.max_buy_in,
@@ -796,6 +843,7 @@ class LiveTable:
                 "max_seats": self.max_seats,
                 "card_style": self.card_style,
                 "four_color": self.four_color,
+                "human_only": self.human_only,
             },
             "bot_counter": self._bot_counter,
             "name_pool": list(self._name_pool),
@@ -1227,6 +1275,7 @@ class PokerRoom:
         max_buy_in: Optional[int] = None,
         card_style: str = "classic",
         four_color: bool = False,
+        human_only: bool = False,
     ) -> LiveTable:
         clean_name = (name or "").strip()
         if not clean_name:
@@ -1275,6 +1324,7 @@ class PokerRoom:
             "max_seats": max_seats,
             "card_style": card_style,
             "four_color": bool(four_color),
+            "human_only": bool(human_only),
         }
         lt = LiveTable(
             config=cfg,
@@ -1414,6 +1464,15 @@ class PokerRoom:
         for tid in deleted_ids:
             await self.delete_table(tid, deleted_by=deleted_by)
         return deleted_ids
+
+    async def kick_table_bots(
+        self, table_id: str, acting_admin: Optional[str] = None
+    ) -> dict:
+        lt = self.get_table(table_id)
+        result = await lt.kick_bots()
+        self._log("TABLE_BOTS_KICKED", table_id=table_id, by=acting_admin, **result)
+        self.save_state()
+        return result
 
     def list_archived_tables(self) -> List[dict]:
         items = []

@@ -732,6 +732,76 @@ class TestMultiUserWebRoom(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_human_only_table_waits_for_players_and_kick_bots(self):
+        async def run():
+            room = PokerRoom(
+                table_configs=[
+                    {
+                        "id": "main",
+                        "name": "Regular Table",
+                        "small_blind": 10,
+                        "default_buy_in": 2000,
+                        "min_buy_in": 400,
+                        "max_buy_in": 6000,
+                        "max_seats": 4,
+                    }
+                ],
+                bot_delay=None,
+                turn_timeout=60.0,
+                between_hand_delay=0.05,
+                starting_balance=15000,
+                state_store=None,
+            )
+            room.create_user("alice", "alicepw", balance=10000)
+            room.create_user("bob", "bobpw", balance=10000)
+            room.start()
+            try:
+                # 1. Human-only table starts empty and waits for 2+ humans
+                ht = room.create_table(
+                    name="Friends Only",
+                    small_blind=10,
+                    max_seats=6,
+                    human_only=True,
+                )
+                self.assertTrue(ht.human_only)
+                self.assertEqual(len(ht.table.seats), 0)
+                await asyncio.sleep(0.15)
+                self.assertIsNone(ht.table.current_hand)
+
+                # First human sits in -> still waiting (1/2)
+                await ht.sit_in("alice", buy_in=2000)
+                self.assertEqual(len(ht.table.seats), 1)
+                await asyncio.sleep(0.15)
+                self.assertIsNone(ht.table.current_hand)
+
+                # Second human sits in -> hand automatically deals!
+                await ht.sit_in("bob", buy_in=2000)
+                for _ in range(40):
+                    if ht.table.current_hand is not None:
+                        break
+                    await asyncio.sleep(0.05)
+                self.assertIsNotNone(ht.table.current_hand)
+                self.assertEqual(len(ht.table.seats), 2)
+                self.assertTrue(all(not p.is_bot for p in ht.table.seats))
+
+                # 2. Kick bots from regular table -> sets human_only & removes bots on next hand
+                main = room.get_table("main")
+                self.assertFalse(main.human_only)
+                self.assertGreater(sum(1 for p in main.table.seats if p.is_bot), 0)
+                await room.kick_table_bots("main", acting_admin=DEFAULT_ADMIN_USERNAME)
+                self.assertTrue(main.human_only)
+                # Wait for current hand to finish and bots to be cleared on next hand
+                for _ in range(60):
+                    if len(main.table.seats) == 0 and main.table.current_hand is None:
+                        break
+                    await asyncio.sleep(0.05)
+                self.assertEqual(len(main.table.seats), 0)
+                self.assertIsNone(main.table.current_hand)
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -679,6 +679,7 @@ def create_app(
                             max_seats=max_seats,
                             default_buy_in=default_buy_in,
                             max_buy_in=max_buy_in,
+                            human_only=bool(msg.get("human_only", False)),
                         )
                         await hub.broadcast_sync_all()
                         await hub._send_safe(
@@ -724,6 +725,21 @@ def create_app(
                             frozen=bool(msg.get("frozen", True)),
                             acting_user=username,
                             connected_users=hub.connected_usernames(),
+                        )
+                    elif mtype == "KICK_BOTS":
+                        if not user.is_admin:
+                            raise InvalidActionError("Only admins can kick bots")
+                        result = await hub.room.kick_table_bots(
+                            table_id, acting_admin=username
+                        )
+                        await hub.broadcast_sync_all()
+                        await hub._send_safe(
+                            ws,
+                            {
+                                "type": "BOTS_KICKED",
+                                "table_id": table_id,
+                                **result,
+                            },
                         )
                     elif mtype == "DELETE_TABLE":
                         if not user.is_admin:

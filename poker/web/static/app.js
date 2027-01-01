@@ -138,6 +138,7 @@ const els = {
   tableRevealCards: document.getElementById("table-reveal-cards"),
   tableFreezeWrap: document.getElementById("table-freeze-wrap"),
   tableFreezeToggle: document.getElementById("table-freeze-toggle"),
+  btnKickBots: document.getElementById("btn-kick-bots"),
   // Style Options modal
   styleModal: document.getElementById("table-style-modal"),
   btnCloseStyleModal: document.getElementById("btn-close-style-modal"),
@@ -193,6 +194,7 @@ const els = {
   newTableBuyin: document.getElementById("new-table-buyin"),
   newTableMaxBuyin: document.getElementById("new-table-max-buyin"),
   newTableBuyinRange: document.getElementById("new-table-buyin-range"),
+  newTableHumanOnly: document.getElementById("new-table-human-only"),
   blindPresets: document.getElementById("blind-presets"),
   seatCountPills: document.getElementById("seat-count-pills"),
   toast: document.getElementById("toast"),
@@ -388,6 +390,14 @@ function connect() {
         resetTableCaches();
       }
       renderAll();
+    } else if (msg.type === "BOTS_KICKED") {
+      if (msg.removed_now > 0) {
+        showToast(`Removed ${msg.removed_now} bot(s) — table is now human-only`, true);
+      } else if (msg.pending > 0) {
+        showToast("Table set to human-only — bots will be removed on the next hand", true);
+      } else {
+        showToast("Table is now human-only", true);
+      }
     } else if (msg.type === "ERROR") {
       showToast(msg.message || "Action failed");
     }
@@ -1178,7 +1188,11 @@ function renderBoardAndPots(table) {
         state.lastBoardKeys[i] = "empty";
       }
     }
-    els.statusBanner.textContent = "Dealing next hand...";
+    if (table.human_only && (table.seats || []).length < 2) {
+      els.statusBanner.textContent = `Human-Only Table — Waiting for players (${(table.seats || []).length}/2 to start)`;
+    } else {
+      els.statusBanner.textContent = "Dealing next hand...";
+    }
     els.statusBanner.classList.remove("hidden");
     return;
   }
@@ -1844,6 +1858,18 @@ function renderActiveTable() {
     els.tableRevealCards.checked = Boolean(table.reveal_cards);
     els.tableFreezeToggle.checked = Boolean(table.admin_frozen);
   }
+  if (els.btnKickBots) {
+    const botCount = Number(table.bot_count || 0);
+    const showKick = isAdmin && (botCount > 0 || !table.human_only);
+    els.btnKickBots.classList.toggle("hidden", !showKick);
+    els.btnKickBots.disabled = Boolean(table.human_only && botCount > 0);
+    els.btnKickBots.textContent =
+      table.human_only && botCount > 0
+        ? `Kicking ${botCount} Bot(s) Next Hand...`
+        : botCount > 0
+        ? `Kick Bots Next Hand (${botCount})`
+        : "Set Human-Only";
+  }
   const otherRevealingAdmins = (table.admin_revealing || []).filter(
     (u) => u !== state.viewer
   );
@@ -2367,15 +2393,19 @@ function renderTablesLobby() {
         : t.paused
         ? `<span class="role-pill" style="background:rgba(245,158,11,0.18);color:#fcd34d;">Paused</span>`
         : "";
+      const humanOnlyBadge = t.human_only
+        ? `<span class="role-pill" style="background:rgba(56,189,248,0.18);color:#7dd3fc;">Human-Only</span>`
+        : "";
       const spectateUrl = withTokenUrl(`/${encodeURIComponent(t.id)}`);
       return `
         <div class="admin-user-row">
           <div>
             <strong>${t.name}</strong>
             <span class="table-id-code">${t.id}</span>
+            ${humanOnlyBadge}
             ${statusBadge}
             <div class="muted" style="font-size:11px; margin-top:2px;">
-              Blinds ${t.blinds} • ${t.max_seats}-Max • Buy-in ${fmtMoney(t.min_buy_in)} – ${fmtMoney(t.max_buy_in)} • Hand #${t.hand_number}
+              Blinds ${t.blinds} • ${t.max_seats}-Max • ${t.seat_count ?? 0}/${t.max_seats} seated • Buy-in ${fmtMoney(t.min_buy_in)} – ${fmtMoney(t.max_buy_in)} • Hand #${t.hand_number}
             </div>
           </div>
           <div class="muted" style="font-size:12px;">
@@ -2681,6 +2711,16 @@ els.tableFreezeToggle.addEventListener("change", () => {
   });
 });
 
+if (els.btnKickBots) {
+  els.btnKickBots.addEventListener("click", () => {
+    const tid = state.selectedTab;
+    if (!tid || !state.tableStates[tid] || !state.user?.is_admin) return;
+    if (confirm("Kick all bots from this table on the next hand and make it human-only?")) {
+      sendMsg({ type: "KICK_BOTS", table_id: tid });
+    }
+  });
+}
+
 els.betSlider.addEventListener("input", () => {
   const minAmt = Number(els.betSlider.dataset.minAmt || 0);
   const maxAmt = Number(els.betSlider.dataset.maxAmt || 0);
@@ -2817,6 +2857,7 @@ function openCreateTableModal() {
   const nextNum = (state.room?.tables?.length || 0) + 1;
   els.newTableName.value = `Table ${nextNum}`;
   els.newTableSb.value = "10";
+  if (els.newTableHumanOnly) els.newTableHumanOnly.checked = false;
   selectedSeatCount = 6;
   els.blindPresets.querySelectorAll(".choice-pill").forEach((b) => {
     b.classList.toggle("active", b.dataset.sb === "10");
@@ -2893,6 +2934,7 @@ els.createForm.addEventListener("submit", (e) => {
     max_seats: selectedSeatCount,
     default_buy_in: buyIn,
     max_buy_in: maxBuyIn,
+    human_only: Boolean(els.newTableHumanOnly?.checked),
   });
 });
 

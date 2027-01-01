@@ -228,6 +228,7 @@
             <input type="checkbox" id="table-freeze-toggle" />
             <span>Freeze Table (Admin)</span>
           </label>
+          <button id="btn-kick-bots" type="button" class="btn btn-danger btn-xs hidden" style="margin-top:6px; width:100%;" title="Admin: remove all bots from this table and make it human-only">Kick Bots</button>
         </div>
 
         <div class="sidebar-section sidebar-seat-controls">
@@ -551,6 +552,13 @@
             </div>
           </div>
           <span id="new-table-buyin-range" class="muted" style="font-size:11px;">Min $400 (20 BB)</span>
+        </div>
+
+        <div class="form-field">
+          <label class="toggle-label" style="text-transform:none; letter-spacing:0; font-size:12px;">
+            <input id="new-table-human-only" type="checkbox" />
+            <span>Human-only table (no bots — waits for 2+ players)</span>
+          </label>
         </div>
 
         <div class="modal-actions">
