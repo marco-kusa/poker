@@ -1616,9 +1616,22 @@ function renderSeats(table) {
     node.thinkingDotEl.classList.toggle("hidden", !(isActive && p.is_bot));
 
     const pStat = table.player_stats && table.player_stats[p.name];
+    const botBr = p.is_bot && table.bot_bankrolls ? table.bot_bankrolls[p.name] : null;
+    const hudParts = [];
     if (pStat && pStat.hands > 0) {
       const afStr = pStat.af !== null && pStat.af !== undefined ? pStat.af : "—";
-      node.hudTipEl.innerHTML = `<span><strong>${pStat.hands}</strong>H</span><span>VPIP <strong>${pStat.vpip}%</strong></span><span>PFR <strong>${pStat.pfr}%</strong></span><span>AF <strong>${afStr}</strong></span>`;
+      hudParts.push(
+        `<span><strong>${pStat.hands}</strong>H</span>`,
+        `<span>VPIP <strong>${pStat.vpip}%</strong></span>`,
+        `<span>PFR <strong>${pStat.pfr}%</strong></span>`,
+        `<span>AF <strong>${afStr}</strong></span>`
+      );
+    }
+    if (typeof botBr === "number") {
+      hudParts.push(`<span>BR <strong>$${botBr.toLocaleString()}</strong></span>`);
+    }
+    if (hudParts.length > 0) {
+      node.hudTipEl.innerHTML = hudParts.join("");
       node.hudTipEl.classList.remove("hidden");
     } else {
       node.hudTipEl.classList.add("hidden");

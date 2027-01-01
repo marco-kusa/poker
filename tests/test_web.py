@@ -974,6 +974,78 @@ class TestMultiUserWebRoom(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_bot_bankrolls_reload_and_cash_out(self):
+        async def run():
+            from poker.web.room import DEFAULT_BOT_BANKROLL
+
+            room = PokerRoom(
+                table_configs=[
+                    {
+                        "id": "main",
+                        "name": "Main Table",
+                        "small_blind": 10,
+                        "default_buy_in": 2000,
+                        "min_buy_in": 400,
+                        "max_buy_in": 6000,
+                        "max_seats": 4,
+                    }
+                ],
+                bot_delay=None,
+                turn_timeout=60.0,
+                between_hand_delay=0.05,
+                state_store=None,
+            )
+            try:
+                main = room.get_table("main")
+                bots = [p for p in main.table.seats if p.is_bot]
+                self.assertEqual(len(bots), 4)
+
+                # 1. Each seated bot withdrew default_buy_in from its own bankroll
+                b0 = bots[0]
+                br0 = room.get_bot_bankroll(b0.name)
+                self.assertEqual(b0.stack.value, 2000)
+                self.assertEqual(br0.balance, DEFAULT_BOT_BANKROLL - 2000)
+
+                # 2. Short-stacked bot reloads from its own bankroll up to default_buy_in
+                b0.stack.value = 300
+                br0.balance = 5000
+                async with main.controller.lock:
+                    main._prepare_seats_for_next_hand()
+                self.assertEqual(b0.stack.value, 2000)
+                self.assertEqual(br0.balance, 5000 - 1700)
+
+                # 3. Partial reload when bot's bankroll has less than needed
+                b0.stack.value = 200
+                br0.balance = 600
+                async with main.controller.lock:
+                    main._prepare_seats_for_next_hand()
+                self.assertEqual(b0.stack.value, 800)
+                self.assertEqual(br0.balance, 0)
+
+                # 4. Busted bot with $0 bankroll leaves the table and is replaced by a solvent bot
+                b0_name = b0.name
+                b0.stack.value = 0
+                br0.balance = 0
+                async with main.controller.lock:
+                    main._prepare_seats_for_next_hand()
+                self.assertIsNone(main._find_seat(b0_name))
+                self.assertEqual(len(main.table.seats), 4)
+
+                # 5. Bot replaced by a human cashes out its stack back to its bankroll
+                room.create_user("alice", "alicepw", balance=10000)
+                target_bot = next(p for p in main.table.seats if p.is_bot)
+                target_bot.stack.value = 3450
+                br_before = room.get_bot_bankroll(target_bot.name).balance
+                await main.sit_in("alice", buy_in=2000)
+                self.assertEqual(
+                    room.get_bot_bankroll(target_bot.name).balance,
+                    br_before + 3450,
+                )
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

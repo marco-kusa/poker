@@ -212,6 +212,7 @@ class PlayerBankroll:
 
 
 SIT_OUT_TIMEOUT_SECONDS: float = 600.0  # 10 minutes
+DEFAULT_BOT_BANKROLL: int = 50000
 
 
 class LiveTable:
@@ -232,6 +233,8 @@ class LiveTable:
         sit_out_timeout: float = SIT_OUT_TIMEOUT_SECONDS,
         persist: bool = False,
         get_user_chips_in_play: Optional[Callable[[str], int]] = None,
+        get_bot_bankroll: Optional[Callable[[str], PlayerBankroll]] = None,
+        initial_bots: bool = True,
     ):
         self.id = config["id"]
         self.name = config["name"]
@@ -249,6 +252,8 @@ class LiveTable:
         self.full_gpu = bool(config.get("full_gpu", False)) and is_gpu_available()
 
         self.get_bankroll = get_bankroll
+        self._local_bot_bankrolls: Dict[str, PlayerBankroll] = {}
+        self.get_bot_bankroll = get_bot_bankroll or self._default_get_bot_bankroll
         self.on_broadcast = on_broadcast
         self.bot_delay = bot_delay
         self.between_hand_delay = between_hand_delay
@@ -273,7 +278,13 @@ class LiveTable:
         self.admin_frozen = False
         self.stats_tracker = OpponentStatsTracker()
 
-        seats = [] if self.human_only else [self._make_bot() for _ in range(self.max_seats)]
+        seats = []
+        if initial_bots and not self.human_only:
+            for _ in range(self.max_seats):
+                bot = self._make_bot()
+                if bot is None:
+                    break
+                seats.append(bot)
         self.table = Table(
             seats=seats,
             dealer_idx=0,
@@ -284,7 +295,22 @@ class LiveTable:
         self.controller = AsyncTableController(self.table, turn_timeout=turn_timeout)
         self.controller.subscribe(self._on_engine_event)
 
-    def _make_bot(self) -> Player:
+    def _default_get_bot_bankroll(self, bot_name: str) -> PlayerBankroll:
+        if bot_name not in self._local_bot_bankrolls:
+            self._local_bot_bankrolls[bot_name] = PlayerBankroll(
+                player_name=bot_name,
+                starting_balance=DEFAULT_BOT_BANKROLL,
+                balance=DEFAULT_BOT_BANKROLL,
+            )
+        return self._local_bot_bankrolls[bot_name]
+
+    def _cash_out_bot(self, bot: Player):
+        if bot is not None and bot.is_bot and bot.stack.value > 0:
+            amt = bot.stack.value
+            bot.stack.value = 0
+            self.get_bot_bankroll(bot.name).deposit_cash_out(amt, self.id, self.name)
+
+    def _make_bot(self) -> Optional[Player]:
         used = (
             {p.name for p in self.table.seats}
             if hasattr(self, "table") and self.table is not None
@@ -295,15 +321,19 @@ class LiveTable:
         for _ in range(len(self._name_pool)):
             candidate = self._name_pool[self._bot_counter % len(self._name_pool)]
             self._bot_counter += 1
-            if candidate not in used:
+            if candidate in used:
+                continue
+            if self.get_bot_bankroll(candidate).balance >= self.min_buy_in:
                 bot_name = candidate
                 break
         if bot_name is None:
-            self._bot_counter += 1
-            bot_name = f"Guest{self._bot_counter}"
+            return None
+        br = self.get_bot_bankroll(bot_name)
+        buy_in = min(self.default_buy_in, br.balance)
+        br.withdraw_buy_in(buy_in, self.id, self.name)
         return Player(
             bot_name,
-            ValueContainer(self.default_buy_in),
+            ValueContainer(buy_in),
             agent=PokerBot(
                 delay=self.bot_delay,
                 tracker=self.stats_tracker,
@@ -437,6 +467,7 @@ class LiveTable:
                     if len(self.table.seats) >= self.max_seats:
                         bot_to_replace = next((p for p in self.table.seats if p.is_bot), None)
                         if bot_to_replace is not None:
+                            self._cash_out_bot(bot_to_replace)
                             self.table.seats[self.table.seats.index(bot_to_replace)] = human_player
                         else:
                             self.table.seats.append(human_player)
@@ -461,18 +492,34 @@ class LiveTable:
                 )
                 del self.human_seats[uname]
 
-        # 2. Manage bots (remove all bots if human-only; otherwise keep full up to max_seats minus reserved sit-outs)
+        # 2. Manage bots (remove all bots if human-only; otherwise reload from each bot's own bankroll)
         reserved_sit_outs = sum(1 for info in self.human_seats.values() if info.get("sitting_out"))
         target_active = max(0, self.max_seats - reserved_sit_outs)
         if self.human_only:
+            for p in list(self.table.seats):
+                if p.is_bot:
+                    self._cash_out_bot(p)
             self.table.seats = [p for p in self.table.seats if not p.is_bot]
         else:
-            for p in self.table.seats:
-                if p.is_bot and p.stack.value < self.big_blind * 5:
-                    p.stack.value = self.default_buy_in
+            reload_threshold = min(self.default_buy_in // 2, self.big_blind * 25)
+            for p in list(self.table.seats):
+                if not p.is_bot:
+                    continue
+                if p.stack.value < reload_threshold:
+                    br = self.get_bot_bankroll(p.name)
+                    needed = max(0, self.default_buy_in - p.stack.value)
+                    reload_amt = min(needed, br.balance)
+                    if reload_amt > 0:
+                        br.withdraw_buy_in(reload_amt, self.id, self.name)
+                        p.stack.value += reload_amt
+                if p.stack.value <= 0:
+                    self.table.seats.remove(p)
 
             while len(self.table.seats) < target_active:
-                self.table.seats.append(self._make_bot())
+                new_bot = self._make_bot()
+                if new_bot is None:
+                    break
+                self.table.seats.append(new_bot)
 
         # 2b. Apply queued per-bot GPU toggles for the following hand
         if self.bot_gpu_pending:
@@ -501,6 +548,7 @@ class LiveTable:
                 uname, ValueContainer(buy_in), agent=None, is_bot=False
             )
             if bot_to_replace is not None:
+                self._cash_out_bot(bot_to_replace)
                 idx = self.table.seats.index(bot_to_replace)
                 self.table.seats[idx] = human_player
             else:
@@ -1015,6 +1063,11 @@ class LiveTable:
             for p in self.table.seats
             if p.is_bot
         }
+        state["bot_bankrolls"] = {
+            p.name: self.get_bot_bankroll(p.name).balance
+            for p in self.table.seats
+            if p.is_bot
+        }
         player_stats = {}
         for pname, st in self.stats_tracker.stats.items():
             if st.hands > 0:
@@ -1202,6 +1255,7 @@ class LiveTable:
         between_hand_delay: float = 4.8,
         sit_out_timeout: float = SIT_OUT_TIMEOUT_SECONDS,
         get_user_chips_in_play: Optional[Callable[[str], int]] = None,
+        get_bot_bankroll: Optional[Callable[[str], PlayerBankroll]] = None,
     ) -> "LiveTable":
         lt = cls(
             config=snap["config"],
@@ -1213,6 +1267,8 @@ class LiveTable:
             sit_out_timeout=sit_out_timeout,
             persist=False,
             get_user_chips_in_play=get_user_chips_in_play,
+            get_bot_bankroll=get_bot_bankroll,
+            initial_bots=False,
         )
         lt._bot_counter = snap["bot_counter"]
         lt._name_pool = list(snap["name_pool"])
@@ -1312,6 +1368,7 @@ class PokerRoom:
         self.tables: Dict[str, LiveTable] = {}
         self.archived_tables: Dict[str, dict] = {}
         self.bankrolls: Dict[str, PlayerBankroll] = {}
+        self.bot_bankrolls: Dict[str, PlayerBankroll] = {}
         # Per-user, per-table display preferences: username -> { table_id -> {card_style, four_color} }
         self.user_table_prefs: Dict[str, Dict[str, dict]] = {}
         # Per-user profile & default options (decoupled table display_name + defaults)
@@ -1322,6 +1379,7 @@ class PokerRoom:
         if restored is not None and restored.get("version", 1) >= 2:
             self.auth = AuthManager(users=restored.get("users"))
             self.bankrolls = restored.get("bankrolls", {})
+            self.bot_bankrolls = restored.get("bot_bankrolls", {})
             self._table_counter = restored.get("table_counter", 0)
             self.archived_tables = dict(restored.get("archived_tables", {}))
             self.user_table_prefs = dict(restored.get("user_table_prefs", {}))
@@ -1338,6 +1396,7 @@ class PokerRoom:
                     between_hand_delay=between_hand_delay,
                     sit_out_timeout=sit_out_timeout,
                     get_user_chips_in_play=self.user_chips_in_play,
+                    get_bot_bankroll=self.get_bot_bankroll,
                 )
                 self.tables[lt.id] = lt
             self._log(
@@ -1363,6 +1422,7 @@ class PokerRoom:
                     sit_out_timeout=sit_out_timeout,
                     persist=False,
                     get_user_chips_in_play=self.user_chips_in_play,
+                    get_bot_bankroll=self.get_bot_bankroll,
                 )
                 self.tables[lt.id] = lt
             self._log(
@@ -1391,6 +1451,15 @@ class PokerRoom:
     def get_bankroll(self, username: str) -> PlayerBankroll:
         return self._ensure_bankroll(username)
 
+    def get_bot_bankroll(self, bot_name: str) -> PlayerBankroll:
+        if bot_name not in self.bot_bankrolls:
+            self.bot_bankrolls[bot_name] = PlayerBankroll(
+                player_name=bot_name,
+                starting_balance=DEFAULT_BOT_BANKROLL,
+                balance=DEFAULT_BOT_BANKROLL,
+            )
+        return self.bot_bankrolls[bot_name]
+
     def save_state(self):
         if self.state_store is None:
             return
@@ -1398,6 +1467,7 @@ class PokerRoom:
             "version": 2,
             "users": dict(self.auth.users),
             "bankrolls": dict(self.bankrolls),
+            "bot_bankrolls": dict(self.bot_bankrolls),
             "table_counter": self._table_counter,
             "tables": [lt.to_snapshot() for lt in self.tables.values()],
             "archived_tables": dict(self.archived_tables),
@@ -1674,6 +1744,7 @@ class PokerRoom:
             between_hand_delay=self.between_hand_delay,
             persist=False,
             get_user_chips_in_play=self.user_chips_in_play,
+            get_bot_bankroll=self.get_bot_bankroll,
         )
         self.tables[lt.id] = lt
         self._log("TABLE_CREATED", table_id=lt.id, config=cfg)
@@ -1761,6 +1832,11 @@ class PokerRoom:
 
         lt = self.tables[table_id]
         await lt.close()
+
+        # Cash out seated bots back to their bankrolls before archiving
+        for p in list(lt.table.seats):
+            if p.is_bot:
+                lt._cash_out_bot(p)
 
         # Refund queued / cash out seated humans back to their wallets before archiving
         for uname, refund in list(lt.pending_sit_ins.items()):
