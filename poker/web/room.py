@@ -214,6 +214,19 @@ class PlayerBankroll:
 SIT_OUT_TIMEOUT_SECONDS: float = 600.0  # 10 minutes
 DEFAULT_BOT_BANKROLL: int = 50000
 
+
+def _shown_cards_for_history(hand, player) -> List[str]:
+    """Return hole cards ONLY if the hand concluded and this player actually showed them
+    (at showdown or via voluntary show). Unshown/mucked cards are never recorded."""
+    if hand is None or hand.phase != "HAND_OVER" or not player.cards:
+        return []
+    is_showdown = not hand.over
+    voluntary_show = getattr(hand, "voluntary_show_players", set())
+    was_shown = (is_showdown and player.curbet != "Fold") or (player.name in voluntary_show)
+    if not was_shown:
+        return []
+    return [f"{c.rank}{c.suit}" for c in player.cards]
+
 TABLE_NAME_POOL = (
     "Bellagio Room",
     "Monte Carlo",
@@ -641,11 +654,7 @@ class LiveTable:
                                 "ending_stack": p.stack.value,
                                 "won": p.hand_winnings,
                                 "net": p.stack.value - p.starting_stack,
-                                "cards": (
-                                    [f"{c.rank}{c.suit}" for c in p.cards]
-                                    if p.cards
-                                    else []
-                                ),
+                                "cards": _shown_cards_for_history(hand, p),
                                 "folded": p.curbet == "Fold",
                             }
                             for p in all_p
@@ -925,6 +934,16 @@ class LiveTable:
                 hand.voluntary_show_players = set()
             if show:
                 hand.voluntary_show_players.add(username)
+                # If the hand already finished & archived, record the newly shown cards
+                if hand.phase == "HAND_OVER" and me_in_hand.cards:
+                    shown = [f"{c.rank}{c.suit}" for c in me_in_hand.cards]
+                    for arch in reversed(self.hand_archive):
+                        if arch.get("hand_id") == hand.id:
+                            for ap in arch.get("players", []):
+                                if ap.get("name") == username:
+                                    ap["cards"] = shown
+                                    break
+                            break
             else:
                 hand.voluntary_show_players.discard(username)
 
@@ -1176,11 +1195,7 @@ class LiveTable:
                             "ending_stack": p.stack.value,
                             "won": p.hand_winnings,
                             "net": p.stack.value - p.starting_stack,
-                            "cards": (
-                                [f"{c.rank}{c.suit}" for c in p.cards]
-                                if (p.cards and cur.phase == "HAND_OVER")
-                                else []
-                            ),
+                            "cards": _shown_cards_for_history(cur, p),
                             "folded": p.curbet == "Fold",
                         }
                         for p in all_p
@@ -2017,11 +2032,7 @@ class PokerRoom:
                             "ending_stack": p.stack.value,
                             "won": p.hand_winnings,
                             "net": p.stack.value - p.starting_stack,
-                            "cards": (
-                                [f"{c.rank}{c.suit}" for c in p.cards]
-                                if (p.cards and cur_hand.phase == "HAND_OVER")
-                                else []
-                            ),
+                            "cards": _shown_cards_for_history(cur_hand, p),
                             "folded": p.curbet == "Fold",
                         }
                         for p in all_p
