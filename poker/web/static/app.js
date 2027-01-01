@@ -1864,7 +1864,13 @@ function renderSeats(table) {
       } else {
         node.handRankEl.textContent = p.hand_name;
       }
-      node.handRankEl.classList.toggle("hand-badge-left", !isHero && leftPct > 65);
+      const isCenterX = leftPct >= 45 && leftPct <= 55;
+      const badgeLeft = !isCenterX && leftPct > 55;
+      const badgeBelow = isCenterX && topPct < 40;
+      const badgeAbove = isCenterX && topPct > 60;
+      node.handRankEl.classList.toggle("hand-badge-left", badgeLeft);
+      node.handRankEl.classList.toggle("hand-badge-below", badgeBelow);
+      node.handRankEl.classList.toggle("hand-badge-above", badgeAbove);
       node.handRankEl.classList.toggle("is-admin-peek", !isHero && !isAllInShow);
       node.handRankEl.classList.toggle("is-allin-eq", eqVal !== null);
       node.handRankEl.classList.remove("hidden");
