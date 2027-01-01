@@ -229,6 +229,7 @@ class LiveTable:
         # Multi-user human seat tracking
         self.human_seats: Dict[str, dict] = {}  # username -> {buy_in, pending_leave}
         self.pending_sit_ins: Dict[str, int] = {}  # username -> buy_in
+        self.pending_top_ups: Dict[str, int] = {}  # username -> queued top-up for next hand
         self._last_recorded_hand_id: Optional[str] = None
         self.hand_archive: List[dict] = []  # Full completed hand histories for this table
         self._auto_loop_task: Optional[asyncio.Task] = None
@@ -292,13 +293,14 @@ class LiveTable:
     def get_user_stack(self, username: str) -> int:
         if username in self.pending_sit_ins:
             return self.pending_sit_ins[username]
+        queued_top_up = self.pending_top_ups.get(username, 0)
         seat = self._find_seat(username)
         if seat is not None:
-            return seat.stack.value
+            return seat.stack.value + queued_top_up
         in_hand = self._find_in_hand(username)
         if in_hand is not None:
-            return in_hand.stack.value
-        return 0
+            return in_hand.stack.value + queued_top_up
+        return queued_top_up
 
     def is_user_turn(self, username: str) -> bool:
         hand = self.table.current_hand
@@ -314,11 +316,34 @@ class LiveTable:
         - Replenish busted bots to keep the table full at `max_seats`.
         - Seat queued human users (replacing bots up to `max_seats`).
         """
-        # 1. Process leaving or busted humans
+        # 1. Process leaving humans first (refund any queued top-up)
         for uname in list(self.human_seats.keys()):
             info = self.human_seats[uname]
             seat = self._find_seat(uname)
-            if info["pending_leave"] or seat is None or seat.stack.value <= 0:
+            if info["pending_leave"]:
+                cash_out_amt = (seat.stack.value if seat is not None else 0) + self.pending_top_ups.pop(uname, 0)
+                if seat is not None:
+                    self.table.seats.remove(seat)
+                self.get_bankroll(uname).deposit_cash_out(
+                    cash_out_amt, self.id, self.name
+                )
+                del self.human_seats[uname]
+
+        # 1b. Apply queued chip top-ups for seated humans before checking busted stacks
+        for uname in list(self.pending_top_ups.keys()):
+            top_up = self.pending_top_ups.pop(uname)
+            seat = self._find_seat(uname)
+            info = self.human_seats.get(uname)
+            if seat is not None and info is not None:
+                seat.stack.value += top_up
+                info["buy_in"] = info.get("buy_in", 0) + top_up
+            else:
+                self.get_bankroll(uname).deposit_cash_out(top_up, self.id, self.name)
+
+        # 1c. Cash out any remaining busted humans
+        for uname in list(self.human_seats.keys()):
+            seat = self._find_seat(uname)
+            if seat is None or seat.stack.value <= 0:
                 cash_out_amt = seat.stack.value if seat is not None else 0
                 if seat is not None:
                     self.table.seats.remove(seat)
@@ -537,6 +562,43 @@ class LiveTable:
             self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
         )
 
+    async def add_chips(self, username: str, amount: int):
+        """Queue additional chips from the player's bankroll to be added before the next hand."""
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
+            raise InvalidActionError("Top-up amount must be a positive integer")
+
+        async with self.controller.lock:
+            info = self.human_seats.get(username)
+            if info is None:
+                raise InvalidActionError(f"You must be seated at {self.name} to add chips")
+            if info.get("pending_leave"):
+                raise InvalidActionError("Cannot add chips while leaving the table")
+
+            seat = self._find_seat(username)
+            in_hand = self._find_in_hand(username)
+            cur_stack = (
+                seat.stack.value
+                if seat is not None
+                else (in_hand.stack.value if in_hand is not None else 0)
+            )
+            already_queued = self.pending_top_ups.get(username, 0)
+            if cur_stack + already_queued + amount > self.max_buy_in:
+                allowed = max(0, self.max_buy_in - cur_stack - already_queued)
+                raise InvalidActionError(
+                    f"Cannot exceed table max buy-in of ${self.max_buy_in} (max add: ${allowed})"
+                )
+
+            self.get_bankroll(username).withdraw_buy_in(amount, self.id, self.name)
+            self.pending_top_ups[username] = already_queued + amount
+
+            hand = self.table.current_hand
+            if hand is None or hand.phase == "HAND_OVER":
+                self._prepare_seats_for_next_hand()
+
+        await self.on_broadcast(
+            self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
+        )
+
     async def leave(self, username: str):
         async with self.controller.lock:
             if username in self.pending_sit_ins and username not in self.human_seats:
@@ -585,6 +647,7 @@ class LiveTable:
         state["max_buy_in"] = self.max_buy_in
         state["human_seated"] = seat_info is not None
         state["pending_sit_in"] = self.pending_sit_ins.get(viewer)
+        state["pending_top_up"] = self.pending_top_ups.get(viewer, 0)
         state["pending_leave"] = seat_info["pending_leave"] if seat_info else False
         state["human_buy_in"] = seat_info["buy_in"] if seat_info else 0
         state["paused"] = self.paused
@@ -738,6 +801,7 @@ class LiveTable:
             "name_pool": list(self._name_pool),
             "human_seats": {k: dict(v) for k, v in self.human_seats.items()},
             "pending_sit_ins": dict(self.pending_sit_ins),
+            "pending_top_ups": dict(self.pending_top_ups),
             "last_recorded_hand_id": self._last_recorded_hand_id,
             "hand_archive": list(self.hand_archive),
             "admin_frozen": self.admin_frozen,
@@ -779,6 +843,7 @@ class LiveTable:
         lt._name_pool = list(snap["name_pool"])
         lt.human_seats = {k: dict(v) for k, v in snap.get("human_seats", {}).items()}
         lt.pending_sit_ins = dict(snap.get("pending_sit_ins", {}))
+        lt.pending_top_ups = dict(snap.get("pending_top_ups", {}))
         lt._last_recorded_hand_id = snap["last_recorded_hand_id"]
         lt.hand_archive = list(snap.get("hand_archive", []))
         if snap.get("stats_tracker") is not None:
@@ -1312,6 +1377,9 @@ class PokerRoom:
         for uname, refund in list(lt.pending_sit_ins.items()):
             self.get_bankroll(uname).deposit_cash_out(refund, lt.id, lt.name)
         lt.pending_sit_ins.clear()
+        for uname, refund in list(lt.pending_top_ups.items()):
+            self.get_bankroll(uname).deposit_cash_out(refund, lt.id, lt.name)
+        lt.pending_top_ups.clear()
         for uname in list(lt.human_seats.keys()):
             cash_out_amt = lt.get_user_stack(uname)
             seat = lt._find_seat(uname)

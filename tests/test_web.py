@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from poker.core.engine import InvalidActionError
 from poker.web.auth import DEFAULT_ADMIN_PASSWORD, DEFAULT_ADMIN_USERNAME
 from poker.web.persistence import StateStore
 from poker.web.room import PokerRoom
@@ -659,6 +660,24 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 await room.on_user_connected("alice", {"alice"})
                 st_after = room.get_table_state_for_user("main", viewer=DEFAULT_ADMIN_USERNAME)
                 self.assertEqual(st_after["disconnected_players"], [])
+
+                # Alice queues a chip top-up for the next hand while seated
+                wallet_before = room.get_bankroll("alice").balance
+                await main.add_chips("alice", 500)
+                self.assertEqual(room.get_bankroll("alice").balance, wallet_before - 500)
+                # Exceeding table max_buy_in (6000) is rejected
+                with self.assertRaises(InvalidActionError):
+                    await main.add_chips("alice", 10000)
+                # Preparing next hand applies queued top-up to alice's stack
+                seat_before = main._find_seat("alice").stack.value
+                queued_before = main.pending_top_ups.get("alice", 0)
+                async with main.controller.lock:
+                    main._prepare_seats_for_next_hand()
+                self.assertEqual(main.pending_top_ups.get("alice", 0), 0)
+                self.assertEqual(
+                    main._find_seat("alice").stack.value,
+                    seat_before + queued_before,
+                )
             finally:
                 await room.close()
 

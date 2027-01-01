@@ -1269,16 +1269,26 @@ function renderHistoryAndSeatPanel(table) {
     }
   }
 
-  // Seat panel (Take Seat / Leave Table)
+  // Seat panel (Take Seat / Add Chips / Leave Table)
   const wallet = state.room?.bankroll?.balance ?? 0;
+  const mySeat =
+    (table.hand?.players || []).find((p) => p.name === state.viewer) ||
+    (table.seats || []).find((s) => s.name === state.viewer) ||
+    null;
+  const myStack = mySeat ? Number(mySeat.stack || 0) : 0;
+  const pendingTopUp = Number(table.pending_top_up || 0);
+  const maxAdd = Math.min(wallet, Math.max(0, (table.max_buy_in || 0) - myStack - pendingTopUp));
   const seatKey = JSON.stringify({
     tid: table.table_id,
     seated: table.human_seated,
     pendingIn: table.pending_sit_in,
+    pendingTopUp,
     pendingOut: table.pending_leave,
+    maxAdd,
     wallet,
   });
   if (seatKey === state.lastSeatPanelKey) return;
+  if (document.activeElement && document.activeElement.id === "topup-input") return;
   state.lastSeatPanelKey = seatKey;
 
   if (table.human_seated) {
@@ -1287,10 +1297,40 @@ function renderHistoryAndSeatPanel(table) {
         <div class="muted">Leaving after this hand — your chips will return to your wallet.</div>
       `;
     } else {
+      const suggestedAdd = Math.min(
+        maxAdd,
+        Math.max(50, (table.default_buy_in || 0) - myStack - pendingTopUp) || maxAdd
+      );
+      const topUpNotice =
+        pendingTopUp > 0
+          ? `<div class="pos" style="font-size:12px;">+${fmtMoney(pendingTopUp)} queued for next hand</div>`
+          : "";
+      const topUpControls =
+        maxAdd > 0
+          ? `
+            <div class="muted" style="font-size:11px;">Add chips next hand (up to ${fmtMoney(maxAdd)})</div>
+            <div class="buyin-row">
+              <input id="topup-input" class="buyin-input" type="number"
+                     min="1" max="${maxAdd}" step="50" value="${suggestedAdd}" />
+              <button id="btn-add-chips" class="btn btn-primary btn-sm">+ Add</button>
+            </div>
+          `
+          : `<div class="muted" style="font-size:11px;">${
+              wallet <= 0 ? "Wallet empty — cannot add chips." : `At table max (${fmtMoney(table.max_buy_in)}).`
+            }</div>`;
       els.seatPanel.innerHTML = `
         <div class="muted">Seated with buy-in <strong>${fmtMoney(table.human_buy_in)}</strong>.</div>
+        ${topUpNotice}
+        ${topUpControls}
         <button id="btn-leave-table" class="btn btn-danger btn-sm">Leave Table & Cash Out</button>
       `;
+      const btnAdd = document.getElementById("btn-add-chips");
+      if (btnAdd) {
+        btnAdd.onclick = () => {
+          const amt = Number(document.getElementById("topup-input").value);
+          sendMsg({ type: "ADD_CHIPS", table_id: table.table_id, amount: amt });
+        };
+      }
       document.getElementById("btn-leave-table").onclick = () => {
         sendMsg({ type: "LEAVE_TABLE", table_id: table.table_id });
       };

@@ -594,6 +594,16 @@ def create_app(
                     elif mtype == "LEAVE_TABLE":
                         lt = hub.room.get_table(table_id)
                         await lt.leave(username)
+                    elif mtype == "ADD_CHIPS":
+                        lt = hub.room.get_table(table_id)
+                        amount = msg.get("amount")
+                        if amount is None or isinstance(amount, bool):
+                            raise InvalidActionError("Top-up amount must be an integer")
+                        try:
+                            amount = int(amount)
+                        except (TypeError, ValueError):
+                            raise InvalidActionError("Top-up amount must be an integer")
+                        await lt.add_chips(username, amount=amount)
                     elif mtype == "ACTION":
                         lt = hub.room.get_table(table_id)
                         action = msg.get("action")
