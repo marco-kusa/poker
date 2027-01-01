@@ -1839,13 +1839,34 @@ function renderSeats(table) {
       node.orderBadgeEl.className = "seat-order-badge hidden";
     }
 
+    const eqMap = hand && hand.runout_equities ? hand.runout_equities : null;
+    const eqVal =
+      eqMap && typeof eqMap[p.name] === "number" && !isFolded ? eqMap[p.name] : null;
+    const isAllInShow = Boolean(
+      inHand &&
+        !isFolded &&
+        (hand.phase === "RUNOUT" ||
+          (hand.phase === "HAND_OVER" && eqVal !== null))
+    );
     const showHandRank = Boolean(
-      (isHero || table.reveal_cards) && inHand && !isFolded && p.hand_name
+      (isHero || table.reveal_cards || isAllInShow) &&
+        inHand &&
+        !isFolded &&
+        (p.hand_name || eqVal !== null)
     );
     if (showHandRank) {
-      node.handRankEl.textContent = p.hand_name;
+      if (eqVal !== null) {
+        const eqStr = `${eqVal.toFixed(1).replace(/\.0$/, "")}%`;
+        const eqCls = eqVal >= 50 ? "is-fav" : eqVal === 0 ? "is-dead" : "is-dog";
+        node.handRankEl.innerHTML = `${
+          p.hand_name ? `<span class="hand-rank-name">${esc(p.hand_name)}</span>` : ""
+        }<span class="hand-rank-eq ${eqCls}">${eqStr}</span>`;
+      } else {
+        node.handRankEl.textContent = p.hand_name;
+      }
       node.handRankEl.classList.toggle("hand-badge-left", !isHero && leftPct > 65);
-      node.handRankEl.classList.toggle("is-admin-peek", !isHero);
+      node.handRankEl.classList.toggle("is-admin-peek", !isHero && !isAllInShow);
+      node.handRankEl.classList.toggle("is-allin-eq", eqVal !== null);
       node.handRankEl.classList.remove("hidden");
     } else {
       node.handRankEl.classList.add("hidden");

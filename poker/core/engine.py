@@ -1,7 +1,10 @@
 from collections import defaultdict, deque
+from itertools import combinations
 import random
 import time
 from uuid import uuid1
+
+from phevaluator import evaluate_cards
 
 from poker.core.events import EventBus, make_event
 from poker.core.cards import Deck, HandRank, SortCardsByRank
@@ -43,6 +46,72 @@ def PickRandomCards(deck, number):
     for card in cards:
         deck.RemoveCard(card)
     return SortCardsByRank(list(cards))
+
+
+_SUIT_TO_ASCII = {"♠": "s", "♥": "h", "♦": "d", "♣": "c"}
+_ALL_ASCII_CARDS = [
+    f"{r}{s}" for r in "23456789TJQKA" for s in "shdc"
+]
+
+
+def _card_to_ascii(card) -> str:
+    rank = "T" if str(card.rank) == "10" else str(card.rank)
+    suit = _SUIT_TO_ASCII.get(str(card.suit), str(card.suit).lower())
+    return f"{rank}{suit}"
+
+
+def _compute_allin_equities(active_players, comcards) -> dict:
+    """
+    Compute live win/tie equity percentages (0.0–100.0) for all active players
+    in an all-in runout: exact enumeration on Flop/Turn/River, 1500-sample MC on PreFlop.
+    """
+    valid = [p for p in active_players if p.cards and len(p.cards) == 2]
+    if len(valid) < 2:
+        return {}
+    holes = [(_card_to_ascii(p.cards[0]), _card_to_ascii(p.cards[1])) for p in valid]
+    board = [_card_to_ascii(c) for c in comcards]
+    dead = set(board)
+    for c1, c2 in holes:
+        dead.add(c1)
+        dead.add(c2)
+    rem = [c for c in _ALL_ASCII_CARDS if c not in dead]
+    n_players = len(valid)
+    shares = [0.0] * n_players
+    cards_needed = max(0, 5 - len(board))
+
+    def eval_board(full_board):
+        scores = [evaluate_cards(h[0], h[1], *full_board) for h in holes]
+        best = min(scores)  # phevaluator: lower rank is stronger
+        winners = [i for i, sc in enumerate(scores) if sc == best]
+        share = 1.0 / len(winners)
+        for i in winners:
+            shares[i] += share
+
+    total = 0
+    if cards_needed == 0:
+        eval_board(board[:5])
+        total = 1
+    elif cards_needed == 1:
+        for r1 in rem:
+            eval_board(board + [r1])
+            total += 1
+    elif cards_needed == 2:
+        for r1, r2 in combinations(rem, 2):
+            eval_board(board + [r1, r2])
+            total += 1
+    else:
+        samples = 1500
+        for _ in range(samples):
+            drawn = random.sample(rem, cards_needed)
+            eval_board(board + drawn)
+            total += 1
+
+    if total <= 0:
+        return {}
+    return {
+        valid[i].name: round(100.0 * shares[i] / total, 1)
+        for i in range(n_players)
+    }
 
 
 def _card_to_str(card):
@@ -360,6 +429,7 @@ class Hand(object):
         self.winning_hands = []
         self.showdown_entries = []
         self.voluntary_show_players = set()
+        self.runout_equities = {}
 
         # State machine tracking
         self.phase = "INIT"  # "INIT" | "WAITING_FOR_ACTION" | "RUNOUT" | "HAND_OVER"
@@ -591,8 +661,13 @@ class Hand(object):
                 pots=[pot.to_dict() for pot in self.pots],
             )
 
+    def _update_runout_equities(self):
+        active = ActivePlayers(self.players)
+        self.runout_equities = _compute_allin_equities(active, self.comcards)
+
     def _run_showdown(self, events):
         active_players = ActivePlayers(self.players)
+        self.runout_equities = _compute_allin_equities(active_players, self.comcards)
         ranked_unique_hands = sorted(
             list({p.hand["strength"] for p in active_players}), reverse=True
         )
@@ -718,6 +793,7 @@ class Hand(object):
             if self.paced_runout and len(self.comcards) < 5:
                 self.phase = "RUNOUT"
                 self.current_player_idx = None
+                self._update_runout_equities()
                 self._persist()
                 return
             self._run_showdown(events)
@@ -741,6 +817,7 @@ class Hand(object):
             self.NewStreet()
             new_cards = self.DealOntable(cards_to_deal)
             self.street += 1
+            self._update_runout_equities()
             self._persist()
             street_label = {3: "Flop", 4: "Turn", 5: "River"}.get(
                 len(self.comcards), "River"
@@ -1006,6 +1083,7 @@ class Hand(object):
             "minbet": self.minbet,
             "players": players_data,
             "seat_order": list(getattr(self, "seat_order", [])),
+            "runout_equities": dict(getattr(self, "runout_equities", {})),
             "turn": self.get_turn_context(),
             "history": [list(entry) for entry in self.history],
             "showdown": [

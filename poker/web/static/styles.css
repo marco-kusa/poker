@@ -2081,9 +2081,12 @@ body.is-resizing-sidebar * {
   left: calc(100% + 10px);
   top: 50%;
   transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   padding: 4px 10px;
   border-radius: 8px;
-  background: rgba(15, 22, 33, 0.92);
+  background: rgba(15, 22, 33, 0.94);
   border: 1px solid rgba(56, 189, 248, 0.42);
   color: #7dd3fc;
   font-size: 12px;
@@ -2091,6 +2094,7 @@ body.is-resizing-sidebar * {
   white-space: nowrap;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
   pointer-events: none;
+  z-index: 20;
 }
 
 .hero-hand-badge.hand-badge-left {
@@ -2101,6 +2105,38 @@ body.is-resizing-sidebar * {
 .hero-hand-badge.is-admin-peek {
   border-color: rgba(229, 193, 108, 0.45);
   color: #fde68a;
+}
+
+.hero-hand-badge.is-allin-eq {
+  border-color: rgba(250, 204, 21, 0.55);
+  color: #f1f5f9;
+}
+
+.hand-rank-eq {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2px;
+}
+
+.hand-rank-eq.is-fav {
+  background: rgba(34, 197, 94, 0.22);
+  color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.45);
+}
+
+.hand-rank-eq.is-dog {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+}
+
+.hand-rank-eq.is-dead {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.45);
 }
 
 /* Dealer button (pure SVG casino puck anchored cleanly outside bottom corner of dealer's seat box) */
