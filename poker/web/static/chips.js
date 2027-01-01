@@ -486,3 +486,97 @@ export function computeDealerButtonPosition(
   ];
 }
 
+/**
+ * Compute forward-on-felt positions `[leftPct, topPct]` for each player's
+ * active street bet — pushed inward from their chip stack toward the center
+ * pot while staying strictly clear of the community board, pot, and neighbors.
+ */
+export function computeTableBetPositions(
+  stackCoordsPct,
+  { canvasWidth = TABLE_W, canvasHeight = TABLE_H } = {}
+) {
+  const w = Math.max(480, canvasWidth || TABLE_W);
+  const h = Math.max(270, canvasHeight || TABLE_H);
+  const pxToSvgX = TABLE_W / w;
+  const pxToSvgY = TABLE_H / h;
+
+  const betHalfW = 46 * pxToSvgX;
+  const betHalfH = 18 * pxToSvgY;
+  const forwardDist = 54 * Math.min(pxToSvgX, pxToSvgY);
+
+  // Center community board + pot exclusion zone (matches .table-center at top: 43%)
+  const boardHalfW = 206 * pxToSvgX;
+  const boardL = FELT_CX - boardHalfW;
+  const boardR = FELT_CX + boardHalfW;
+  const boardT = FELT_CY - 134 * pxToSvgY;
+  const boardB = FELT_CY + 64 * pxToSvgY;
+
+  const raw = stackCoordsPct.map(([sxPct, syPct]) => {
+    const sx = (sxPct / 100) * TABLE_W;
+    const sy = (syPct / 100) * TABLE_H;
+    const stackCenterY = sy - 16 * pxToSvgY;
+
+    // Project inward from the player's stack toward the center of the felt
+    const dx = FELT_CX - sx;
+    const dy = FELT_CY - stackCenterY;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+
+    let bx = sx + ux * forwardDist;
+    let by = stackCenterY + uy * forwardDist;
+
+    [bx, by] = clampInsideFelt(bx, by);
+
+    // Keep strictly clear of the community board and pot pill
+    if (
+      bx + betHalfW > boardL &&
+      bx - betHalfW < boardR &&
+      by + betHalfH > boardT &&
+      by - betHalfH < boardB
+    ) {
+      const distL = Math.abs(bx - boardL);
+      const distR = Math.abs(boardR - bx);
+      const distT = Math.abs(by - boardT);
+      const distB = Math.abs(boardB - by);
+      const m = Math.min(distL, distR, distT, distB);
+      if (m === distT) {
+        by = boardT - betHalfH - 6;
+      } else if (m === distB) {
+        by = boardB + betHalfH + 6;
+      } else if (m === distL) {
+        bx = boardL - betHalfW - 6;
+      } else {
+        bx = boardR + betHalfW + 6;
+      }
+      [bx, by] = clampInsideFelt(bx, by);
+    }
+
+    return [bx, by];
+  });
+
+  // Gentle pairwise repulsion so adjacent street bets never overlap on 8/9-max
+  const minDist = Math.max(76, betHalfW * 1.8);
+  for (let iter = 0; iter < 3; iter++) {
+    for (let i = 0; i < raw.length; i++) {
+      for (let j = i + 1; j < raw.length; j++) {
+        const dx = raw[j][0] - raw[i][0];
+        const dy = raw[j][1] - raw[i][1];
+        const d = Math.hypot(dx, dy);
+        if (d > 0 && d < minDist) {
+          const push = (minDist - d) * 0.5;
+          const ux = dx / d;
+          const uy = dy / d;
+          raw[i] = clampInsideFelt(raw[i][0] - ux * push, raw[i][1] - uy * push);
+          raw[j] = clampInsideFelt(raw[j][0] + ux * push, raw[j][1] + uy * push);
+        }
+      }
+    }
+  }
+
+  return raw.map(([x, y]) => [
+    Number(((x / TABLE_W) * 100).toFixed(2)),
+    Number(((y / TABLE_H) * 100).toFixed(2)),
+  ]);
+}
+

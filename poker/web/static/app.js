@@ -1,6 +1,7 @@
 import { renderCardBack, renderCardSVG } from "/static/cards.js";
 import {
   computeDealerButtonPosition,
+  computeTableBetPositions,
   computeTableStackPositions,
   formatChipBreakdownTooltip,
   renderChipStackSVG,
@@ -68,6 +69,10 @@ const state = {
   expandedPrevHands: new Set(),
   seatNodes: new Map(),
   stackNodes: new Map(),
+  betNodes: new Map(),
+  lastHandId: null,
+  lastStreet: null,
+  _potPulseTimer: null,
   // Active turn timer state synced from server
   activeTimer: null,
   timerRafId: null,
@@ -140,6 +145,7 @@ const els = {
   statusBanner: document.getElementById("status-banner"),
   adminRevealWarning: document.getElementById("admin-reveal-warning"),
   stacksLayer: document.getElementById("stacks-layer"),
+  betsLayer: document.getElementById("bets-layer"),
   tableDealerBtn: document.getElementById("table-dealer-btn"),
   seatsLayer: document.getElementById("seats-layer"),
   historyLog: document.getElementById("history-log"),
@@ -378,6 +384,15 @@ function resetTableCaches() {
     snode.root.remove();
   }
   state.stackNodes.clear();
+  for (const bnode of state.betNodes.values()) {
+    bnode.root.remove();
+  }
+  state.betNodes.clear();
+  if (els.betsLayer) {
+    els.betsLayer.querySelectorAll(".flying-bet-chips").forEach((n) => n.remove());
+  }
+  state.lastHandId = null;
+  state.lastStreet = null;
   els.tableDealerBtn.classList.add("hidden");
   state.lastBoardKeys = ["", "", "", "", ""];
   state.lastPotsKey = "";
@@ -583,6 +598,76 @@ function createStackNode(name) {
   return { root, key: "" };
 }
 
+function createBetNode(name) {
+  const root = document.createElement("div");
+  root.className = "table-bet-pill hidden";
+  root.dataset.player = name;
+  const chipsEl = document.createElement("span");
+  chipsEl.className = "table-bet-chips";
+  const amtEl = document.createElement("span");
+  amtEl.className = "table-bet-amt";
+  root.append(chipsEl, amtEl);
+  els.betsLayer.appendChild(root);
+  return {
+    root,
+    chipsEl,
+    amtEl,
+    chipsKey: "",
+    lastBet: 0,
+    lastLeftPct: 50,
+    lastTopPct: 50,
+  };
+}
+
+function animateBetMergeToPot(leftPct, topPct, amount) {
+  if (!els.betsLayer || !amount || amount <= 0) return;
+  const layerRect = els.betsLayer.getBoundingClientRect();
+  if (!layerRect.width || !layerRect.height) return;
+
+  let targetLeftPct = 50;
+  let targetTopPct = 33;
+  const potRect = els.potsBar?.getBoundingClientRect();
+  if (potRect && potRect.width > 0 && potRect.height > 0) {
+    targetLeftPct = ((potRect.left + potRect.width * 0.5 - layerRect.left) / layerRect.width) * 100;
+    targetTopPct = ((potRect.top + potRect.height * 0.5 - layerRect.top) / layerRect.height) * 100;
+  }
+
+  const flyer = document.createElement("div");
+  flyer.className = "flying-bet-chips";
+  flyer.style.left = `${leftPct}%`;
+  flyer.style.top = `${topPct}%`;
+  flyer.innerHTML = `<span class="table-bet-chips">${renderChipStackSVG(amount, { variant: "bet" })}</span>`;
+  els.betsLayer.appendChild(flyer);
+
+  const dxPx = ((targetLeftPct - leftPct) / 100) * layerRect.width;
+  const dyPx = ((targetTopPct - topPct) / 100) * layerRect.height;
+
+  const anim = flyer.animate(
+    [
+      { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+      { transform: `translate(calc(-50% + ${dxPx * 0.85}px), calc(-50% + ${dyPx * 0.85}px)) scale(0.9)`, opacity: 0.95, offset: 0.78 },
+      { transform: `translate(calc(-50% + ${dxPx}px), calc(-50% + ${dyPx}px)) scale(0.6)`, opacity: 0 },
+    ],
+    {
+      duration: 420,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      fill: "forwards",
+    }
+  );
+  anim.onfinish = () => flyer.remove();
+  anim.oncancel = () => flyer.remove();
+
+  // Subtle golden pulse on the pot as the chips arrive
+  if (els.potsBar) {
+    clearTimeout(state._potPulseTimer);
+    state._potPulseTimer = setTimeout(() => {
+      els.potsBar.classList.remove("pot-absorb");
+      void els.potsBar.offsetWidth;
+      els.potsBar.classList.add("pot-absorb");
+    }, 280);
+  }
+}
+
 function createSeatNode(name) {
   const root = document.createElement("div");
   root.className = "seat";
@@ -636,14 +721,7 @@ function createSeatNode(name) {
   timerFillEl.className = "seat-timer-fill";
   timerTrackEl.appendChild(timerFillEl);
 
-  const betEl = document.createElement("div");
-  betEl.className = "seat-bet-chip hidden";
-  const betChipsEl = document.createElement("span");
-  betChipsEl.className = "seat-bet-chips";
-  const betAmtEl = document.createElement("span");
-  betEl.append(betChipsEl, betAmtEl);
-
-  belowEl.append(timerTrackEl, betEl);
+  belowEl.append(timerTrackEl);
   root.append(cardsEl, boxEl, belowEl);
   els.seatsLayer.appendChild(root);
 
@@ -661,10 +739,6 @@ function createSeatNode(name) {
     handRankEl,
     timerTrackEl,
     timerFillEl,
-    betEl,
-    betChipsEl,
-    betChipsKey: "",
-    betAmtEl,
   };
 }
 
@@ -681,7 +755,17 @@ function renderSeats(table) {
       canvasHeight: canvasRect.height || 620,
     }
   );
+  const betLayout = computeTableBetPositions(stackLayout, {
+    canvasWidth: canvasRect.width || 1100,
+    canvasHeight: canvasRect.height || 620,
+  });
   const inHand = hand !== null;
+  const curStreet = hand ? hand.street : null;
+  const streetOrHandChanged =
+    state.lastHandId !== null &&
+    (handId !== state.lastHandId ||
+      (curStreet && state.lastStreet && curStreet !== state.lastStreet) ||
+      (hand && hand.phase === "HAND_OVER"));
   const activeNames = new Set(seats.map((p) => p.name));
 
   els.seatsLayer.classList.toggle("table-dense", seats.length >= 7);
@@ -696,6 +780,12 @@ function renderSeats(table) {
     if (!activeNames.has(name)) {
       snode.root.remove();
       state.stackNodes.delete(name);
+    }
+  }
+  for (const [name, bnode] of state.betNodes.entries()) {
+    if (!activeNames.has(name)) {
+      bnode.root.remove();
+      state.betNodes.delete(name);
     }
   }
 
@@ -714,9 +804,15 @@ function renderSeats(table) {
       snode = createStackNode(p.name);
       state.stackNodes.set(p.name, snode);
     }
+    let bnode = state.betNodes.get(p.name);
+    if (!bnode) {
+      bnode = createBetNode(p.name);
+      state.betNodes.set(p.name, bnode);
+    }
 
     const [leftPct, topPct] = layout[i] || [50, 50];
     const [stackLeftPct, stackTopPct] = stackLayout[i] || [50, 50];
+    const [betLeftPct, betTopPct] = betLayout[i] || [stackLeftPct, stackTopPct];
     const isHero = p.name === state.viewer;
     const isDealer = Boolean(p.is_dealer);
     const isActive = Boolean(p.is_current && hand && hand.phase === "WAITING_FOR_ACTION");
@@ -834,19 +930,48 @@ function renderSeats(table) {
       }
     }
 
-    if (inHand && p.curbet > 0 && !isFolded) {
+    const showBet = Boolean(inHand && hand.phase !== "HAND_OVER" && p.curbet > 0);
+    if (showBet) {
+      const prevBet = bnode.lastBet;
       const betKey = String(p.curbet);
-      if (node.betChipsKey !== betKey) {
-        node.betChipsKey = betKey;
-        node.betChipsEl.innerHTML = renderChipStackSVG(p.curbet, { variant: "bet" });
-        node.betEl.title = formatChipBreakdownTooltip(p.curbet);
+      bnode.root.style.left = `${betLeftPct}%`;
+      bnode.root.style.top = `${betTopPct}%`;
+      if (bnode.chipsKey !== betKey) {
+        bnode.chipsKey = betKey;
+        bnode.chipsEl.innerHTML = renderChipStackSVG(p.curbet, { variant: "bet" });
+        bnode.root.title = `${displayNameOf(p.name)} bet: ${formatChipBreakdownTooltip(p.curbet)}`;
       }
-      node.betAmtEl.textContent = `$${p.curbet}`;
-      node.betEl.classList.remove("hidden");
+      bnode.amtEl.textContent = `$${p.curbet}`;
+      bnode.root.classList.remove("hidden");
+
+      // Slide chips smoothly forward from the player's stack when newly placed or raised
+      if (p.curbet > prevBet && canvasRect.width > 0 && canvasRect.height > 0) {
+        const fromDx = ((stackLeftPct - betLeftPct) / 100) * canvasRect.width;
+        const fromDy = ((stackTopPct - betTopPct) / 100) * canvasRect.height;
+        bnode.root.animate(
+          [
+            { transform: `translate(calc(-50% + ${fromDx}px), calc(-50% + ${fromDy}px)) scale(0.86)`, opacity: 0.75 },
+            { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+          ],
+          { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+        );
+      }
+
+      bnode.lastBet = p.curbet;
+      bnode.lastLeftPct = betLeftPct;
+      bnode.lastTopPct = betTopPct;
     } else {
-      node.betEl.classList.add("hidden");
+      // When bets clear on street advance or hand end, sweep the chips into the center pot
+      if (bnode.lastBet > 0 && (streetOrHandChanged || !inHand || hand.phase === "HAND_OVER")) {
+        animateBetMergeToPot(bnode.lastLeftPct, bnode.lastTopPct, bnode.lastBet);
+      }
+      bnode.lastBet = 0;
+      bnode.root.classList.add("hidden");
     }
   });
+
+  state.lastHandId = handId;
+  state.lastStreet = curStreet;
 
   // Position the Dealer button on the felt well clear of the dealer's chip stack
   if (dealerStackCoord) {
