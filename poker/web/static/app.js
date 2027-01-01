@@ -618,6 +618,19 @@ function connect() {
         resetTableCaches();
         renderAll();
       }
+    } else if (msg.type === "TOURNAMENT_ARCHIVED") {
+      state.openedTableIds = state.openedTableIds.filter((id) => id !== msg.table_id);
+      state.closedTableIds.delete(msg.table_id);
+      saveOpenedTables(state.openedTableIds);
+      if (state.lastGameTableId === msg.table_id) state.lastGameTableId = null;
+      const winnerName = msg.winner ? displayNameOf(msg.winner) : "Winner";
+      const tName = msg.table_name || "Tournament";
+      showToast(`${tName} complete — ${winnerName} wins! Table archived.`, true);
+      if (state.selectedTab === msg.table_id) {
+        state.selectedTab = state.openedTableIds[0] || "tables";
+        resetTableCaches();
+      }
+      renderAll();
     } else if (msg.type === "ALL_TABLES_DELETED") {
       state.openedTableIds = [];
       state.closedTableIds.clear();
@@ -1046,10 +1059,10 @@ function spawnCallFeltAnimation(betLeftPct, betTopPct) {
 
   const anim = el.animate(
     [
-      { transform: "translate(-50%, calc(-50% - 10px)) scale(0.82)", opacity: 0 },
-      { transform: "translate(-50%, calc(-50% - 22px)) scale(1.08)", opacity: 1, offset: 0.2 },
-      { transform: "translate(-50%, calc(-50% - 26px)) scale(1)", opacity: 0.96, offset: 0.6 },
-      { transform: "translate(-50%, calc(-50% - 38px)) scale(0.96)", opacity: 0 },
+      { transform: "translate(-50%, calc(-50% - 4px)) scale(0.84)", opacity: 0 },
+      { transform: "translate(-50%, calc(-50% - 12px)) scale(1.08)", opacity: 1, offset: 0.2 },
+      { transform: "translate(-50%, calc(-50% - 15px)) scale(1)", opacity: 0.96, offset: 0.6 },
+      { transform: "translate(-50%, calc(-50% - 24px)) scale(0.96)", opacity: 0 },
     ],
     { duration: 1650, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
   );
@@ -1820,6 +1833,8 @@ function renderSeats(table) {
     const showBet = Boolean(inHand && hand.phase !== "HAND_OVER" && p.curbet > 0);
     const betActInfo = streetBetActions.get(p.name);
     const streetKey = `${handId}:${curStreet || ""}`;
+    const actionLeftPct = stackLeftPct + (betLeftPct - stackLeftPct) * 0.25;
+    const actionTopPct = stackTopPct + (betTopPct - stackTopPct) * 0.25;
     if (showBet) {
       const prevBet = bnode.lastBet;
       const betKey = String(p.curbet);
@@ -1861,7 +1876,7 @@ function renderSeats(table) {
       const callKey = `${streetKey}:${p.curbet}`;
       if (betActInfo?.label === "CALL" && bnode.lastCallKey !== callKey) {
         bnode.lastCallKey = callKey;
-        spawnCallFeltAnimation(betLeftPct, betTopPct);
+        spawnCallFeltAnimation(actionLeftPct, actionTopPct);
       }
 
       bnode.lastBet = p.curbet;
@@ -1875,10 +1890,10 @@ function renderSeats(table) {
       }
       bnode.lastBet = 0;
 
-      // Persistent CHECK badge on the felt for the current street
+      // Persistent CHECK badge on the felt for the current street (positioned close to player)
       if (inHand && hand.phase !== "HAND_OVER" && !isSittingOut && betActInfo?.kind === "check") {
-        bnode.root.style.left = `${betLeftPct}%`;
-        bnode.root.style.top = `${betTopPct}%`;
+        bnode.root.style.left = `${actionLeftPct}%`;
+        bnode.root.style.top = `${actionTopPct}%`;
         bnode.chipsEl.classList.add("hidden");
         bnode.amtEl.classList.add("hidden");
         bnode.actEl.textContent = "CHECK";
@@ -1900,10 +1915,10 @@ function renderSeats(table) {
         bnode.root.classList.add("hidden");
       }
 
-      // Transient FOLD animation on the felt that appears and smoothly fades out
+      // Transient FOLD animation on the felt that appears and smoothly fades out (positioned close to player)
       if (inHand && !isSittingOut && betActInfo?.kind === "fold" && bnode.lastFoldKey !== streetKey) {
         bnode.lastFoldKey = streetKey;
-        spawnFoldFeltAnimation(betLeftPct, betTopPct, stackLeftPct, stackTopPct);
+        spawnFoldFeltAnimation(actionLeftPct, actionTopPct, stackLeftPct, stackTopPct);
       }
     }
 
@@ -2447,7 +2462,7 @@ function renderHistoryAndSeatPanel(table) {
         : "";
       const isTournSeat = table.game_type === "tournament";
       const topUpControls = isTournSeat
-        ? `<div class="muted" style="font-size:11px;">Tournament chips (no top-ups). Leaving forfeits chips.</div>`
+        ? `<div class="muted" style="font-size:11px;">No sit-out or top-ups in tournaments — blinds are always posted and timed-out turns auto-fold.</div>`
         : maxAdd > 0
         ? `
             <div class="muted" style="font-size:11px;">Add chips next hand (up to ${fmtMoney(maxAdd)})</div>
@@ -2460,18 +2475,19 @@ function renderHistoryAndSeatPanel(table) {
         : `<div class="muted" style="font-size:11px;">${
             wallet <= 0 ? "Wallet empty — cannot add chips." : `At table max (${fmtMoney(table.max_buy_in)}).`
           }</div>`;
+      const sitOutBtnHtml = isTournSeat
+        ? ""
+        : table.pending_sit_out
+        ? `<button id="btn-cancel-sitout" class="btn btn-ghost btn-sm" style="flex:1;">Cancel Sit Out</button>`
+        : `<button id="btn-sit-out" class="btn btn-ghost btn-sm" style="flex:1;" title="Sit out for up to 10 minutes while keeping your seat">Sit Out</button>`;
       els.seatPanel.innerHTML = `
         <div class="muted">${isTournSeat ? `Registered (${fmtMoney(table.human_buy_in)} entry).` : `Seated with buy-in <strong>${fmtMoney(table.human_buy_in)}</strong>.`}</div>
-        ${sitOutNotice}
+        ${isTournSeat ? "" : sitOutNotice}
         ${isTournSeat ? "" : topUpNotice}
         ${topUpControls}
         <div style="display:flex; gap:6px; margin-top:2px;">
-          ${
-            table.pending_sit_out
-              ? `<button id="btn-cancel-sitout" class="btn btn-ghost btn-sm" style="flex:1;">Cancel Sit Out</button>`
-              : `<button id="btn-sit-out" class="btn btn-ghost btn-sm" style="flex:1;" title="Sit out for up to 10 minutes while keeping your seat">Sit Out</button>`
-          }
-          <button id="btn-leave-table" class="btn btn-danger btn-sm">${isTournSeat ? "Forfeit" : "Leave"}</button>
+          ${sitOutBtnHtml}
+          <button id="btn-leave-table" class="btn btn-danger btn-sm" ${isTournSeat ? 'style="flex:1;"' : ""}>${isTournSeat ? "Forfeit" : "Leave"}</button>
         </div>
       `;
       const btnAdd = document.getElementById("btn-add-chips");
@@ -3700,16 +3716,24 @@ function renderAdminScreen() {
       .map((t) => {
         const dt = new Date(t.archived_at * 1000).toLocaleString();
         const historyUrl = withTokenUrl(`/admin/table-history/${encodeURIComponent(t.id)}`);
+        const isTourn = t.game_type === "tournament";
+        const typePill = isTourn
+          ? `<span class="role-pill tournament-pill">TOURN</span>`
+          : `<span class="role-pill cash-pill">CASH</span>`;
+        const winnerInfo = t.tournament_winner
+          ? ` • Winner: <strong>${displayNameOf(t.tournament_winner)}</strong>`
+          : "";
         return `
           <div class="admin-user-row">
             <div>
               <a class="history-link" href="${historyUrl}" target="_blank" rel="noopener" title="Open full table history in a new tab">
                 <strong>${t.name}</strong>
+                ${typePill}
                 <span class="table-id-code">${t.id}</span>
                 <span class="muted" style="font-size:11px;">↗</span>
               </a>
               <div class="muted" style="font-size:11px; margin-top:2px;">
-                Blinds ${t.blinds} • ${t.max_seats}-Max • ${t.hand_number} hand(s) • Style: ${t.card_style}${t.four_color ? " (4-color)" : ""}
+                Blinds ${t.blinds} • ${t.max_seats}-Max • ${t.hand_number} hand(s)${winnerInfo}
               </div>
             </div>
             <div class="muted" style="font-size:11px;">
@@ -3718,7 +3742,7 @@ function renderAdminScreen() {
             <div></div>
             <div style="display:flex; gap:6px;">
               <a class="btn btn-ghost btn-sm" href="${historyUrl}" target="_blank" rel="noopener">History ↗</a>
-              <button class="btn btn-primary btn-sm" data-resume-table="${t.id}">Resume</button>
+              ${t.tournament_winner ? "" : `<button class="btn btn-primary btn-sm" data-resume-table="${t.id}">Resume</button>`}
               <button class="btn btn-danger btn-sm" data-purge-table="${t.id}">Purge</button>
             </div>
           </div>

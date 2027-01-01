@@ -348,6 +348,7 @@ class LiveTable:
         self.eliminations: List[dict] = []
         self.tournament_winner: Optional[str] = None
         self.tournament_status = "running"
+        self._tournament_finish_emitted = False
 
         self.get_bankroll = get_bankroll
         self._local_bot_bankrolls: Dict[str, PlayerBankroll] = {}
@@ -512,6 +513,8 @@ class LiveTable:
 
     def _expire_sit_outs(self) -> bool:
         """Cash out any sitting-out human whose 10-minute timer has expired. Must hold `controller.lock`."""
+        if self.game_type == "tournament":
+            return False
         now = time.time()
         expired_any = False
         for uname in list(self.human_seats.keys()):
@@ -622,17 +625,18 @@ class LiveTable:
             else:
                 self.get_bankroll(uname).deposit_cash_out(top_up, self.id, self.name)
 
-        # 1c. Process pending sit-outs (remove from active seats but hold stack & seat index for 10 min)
-        for uname, info in list(self.human_seats.items()):
-            if info.get("pending_sit_out") and not info.get("sitting_out"):
-                seat = self._find_seat(uname)
-                info["pending_sit_out"] = False
-                info["sitting_out"] = True
-                info["sit_out_until"] = time.time() + self.sit_out_timeout
-                info["sit_out_stack"] = seat.stack.value if seat is not None else int(info.get("sit_out_stack", 0))
-                if seat is not None:
-                    info["sit_out_seat_idx"] = self.table.seats.index(seat)
-                    self.table.seats.remove(seat)
+        # 1c. Process pending sit-outs (cash games only; tournaments never allow sit-out)
+        if self.game_type != "tournament":
+            for uname, info in list(self.human_seats.items()):
+                if info.get("pending_sit_out") and not info.get("sitting_out"):
+                    seat = self._find_seat(uname)
+                    info["pending_sit_out"] = False
+                    info["sitting_out"] = True
+                    info["sit_out_until"] = time.time() + self.sit_out_timeout
+                    info["sit_out_stack"] = seat.stack.value if seat is not None else int(info.get("sit_out_stack", 0))
+                    if seat is not None:
+                        info["sit_out_seat_idx"] = self.table.seats.index(seat)
+                        self.table.seats.remove(seat)
 
         # 1d. Process pending returns from sit-out
         for uname, info in list(self.human_seats.items()):
@@ -803,6 +807,9 @@ class LiveTable:
                 self.paused = True
                 self.pause_reason = f"Tournament Complete — {champ.name} wins!"
                 self.controller._paused = True
+                # Eject winning player from the table before closing & archiving
+                self.table.seats.clear()
+                self.human_seats.clear()
                 return
             if self.tournament_status == "registering":
                 self.table.status = "waiting_for_players"
@@ -898,6 +905,27 @@ class LiveTable:
                         self._prepare_seats_for_next_hand()
 
         await self.on_broadcast(self.id, event)
+        if etype == "HAND_OVER":
+            await self._maybe_emit_tournament_finished()
+
+    async def _maybe_emit_tournament_finished(self) -> bool:
+        if (
+            self.game_type == "tournament"
+            and self.tournament_status == "finished"
+            and not self._tournament_finish_emitted
+        ):
+            self._tournament_finish_emitted = True
+            await self.on_broadcast(
+                self.id,
+                {
+                    "type": "TOURNAMENT_FINISHED",
+                    "table_id": self.id,
+                    "table_name": self.name,
+                    "winner": self.tournament_winner,
+                },
+            )
+            return True
+        return False
 
     def start_autonomous_loop(self):
         if not self._running:
@@ -951,6 +979,9 @@ class LiveTable:
                                 elif hand is not None and hand.phase == "HAND_OVER":
                                     self.table.current_hand = None
                                     cleared_to_wait = True
+
+                    if await self._maybe_emit_tournament_finished():
+                        break
 
                     if cleared_to_wait:
                         await self.on_broadcast(
@@ -1099,12 +1130,19 @@ class LiveTable:
             if can_leave_now or self.human_seats[username].get("sitting_out"):
                 self._prepare_seats_for_next_hand()
 
+        if await self._maybe_emit_tournament_finished():
+            return
+
         await self.on_broadcast(
             self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
         )
 
     async def sit_out(self, username: str):
         """Sit out while holding the player's seat & chips at the table for 10 minutes."""
+        if self.game_type == "tournament":
+            raise InvalidActionError(
+                "You cannot sit out in a tournament — blinds are always posted and timed-out turns auto-fold."
+            )
         async with self.controller.lock:
             info = self.human_seats.get(username)
             if info is None:
@@ -1684,7 +1722,12 @@ class LiveTable:
 
     async def close(self):
         self._running = False
-        if self._auto_loop_task is not None and not self._auto_loop_task.done():
+        cur_task = asyncio.current_task()
+        if (
+            self._auto_loop_task is not None
+            and not self._auto_loop_task.done()
+            and self._auto_loop_task is not cur_task
+        ):
             self._auto_loop_task.cancel()
             try:
                 await self._auto_loop_task
@@ -1842,6 +1885,10 @@ class PokerRoom:
 
     async def _handle_table_event(self, table_id: str, event: dict):
         self._log("TABLE_EVENT", table_id=table_id, event=event)
+        if event.get("type") == "TOURNAMENT_FINISHED" and table_id in self.tables:
+            await self.delete_table(table_id, deleted_by="Tournament Complete")
+            await self._external_broadcast(table_id, event)
+            return
         self.save_state()
         await self._external_broadcast(table_id, event)
 
@@ -2256,32 +2303,63 @@ class PokerRoom:
         lt = self.tables[table_id]
         await lt.close()
 
-        # Cash out seated bots back to their bankrolls before archiving
-        for p in list(lt.table.seats):
-            if p.is_bot:
-                lt._cash_out_bot(p)
+        if lt.game_type == "tournament":
+            # In a registering tournament, refund entry fees; in running/finished tournaments,
+            # tournament chips are NOT cash dollars (prizes are already paid on elimination/win).
+            if lt.tournament_status == "registering":
+                for p in list(lt.table.seats):
+                    if p.is_bot and lt.tournament_buy_in > 0:
+                        lt.get_bot_bankroll(p.name).deposit_cash_out(
+                            lt.tournament_buy_in, lt.id, f"{lt.name} (Entry Refund)"
+                        )
+                for uname, info in list(lt.human_seats.items()):
+                    entry_fee = int(info.get("buy_in", lt.tournament_buy_in))
+                    if entry_fee > 0:
+                        self.get_bankroll(uname).deposit_cash_out(
+                            entry_fee, lt.id, f"{lt.name} (Entry Refund)"
+                        )
+                for uname, refund in list(lt.pending_sit_ins.items()):
+                    self.get_bankroll(uname).deposit_cash_out(
+                        refund, lt.id, f"{lt.name} (Entry Refund)"
+                    )
+            lt.table.seats.clear()
+            lt.human_seats.clear()
+            lt.pending_sit_ins.clear()
+            lt.pending_top_ups.clear()
+        else:
+            # Cash out seated bots back to their bankrolls before archiving
+            for p in list(lt.table.seats):
+                if p.is_bot:
+                    lt._cash_out_bot(p)
 
-        # Refund queued / cash out seated humans back to their wallets before archiving
-        for uname, refund in list(lt.pending_sit_ins.items()):
-            self.get_bankroll(uname).deposit_cash_out(refund, lt.id, lt.name)
-        lt.pending_sit_ins.clear()
-        for uname, refund in list(lt.pending_top_ups.items()):
-            self.get_bankroll(uname).deposit_cash_out(refund, lt.id, lt.name)
-        lt.pending_top_ups.clear()
-        for uname in list(lt.human_seats.keys()):
-            cash_out_amt = lt.get_user_stack(uname)
-            seat = lt._find_seat(uname)
-            if seat is not None:
-                lt.table.seats.remove(seat)
-            self.get_bankroll(uname).deposit_cash_out(cash_out_amt, lt.id, lt.name)
-        lt.human_seats.clear()
+            # Refund queued / cash out seated humans back to their wallets before archiving
+            for uname, refund in list(lt.pending_sit_ins.items()):
+                self.get_bankroll(uname).deposit_cash_out(refund, lt.id, lt.name)
+            lt.pending_sit_ins.clear()
+            for uname, refund in list(lt.pending_top_ups.items()):
+                self.get_bankroll(uname).deposit_cash_out(refund, lt.id, lt.name)
+            lt.pending_top_ups.clear()
+            for uname in list(lt.human_seats.keys()):
+                cash_out_amt = lt.get_user_stack(uname)
+                seat = lt._find_seat(uname)
+                if seat is not None:
+                    lt.table.seats.remove(seat)
+                self.get_bankroll(uname).deposit_cash_out(cash_out_amt, lt.id, lt.name)
+            lt.human_seats.clear()
 
         # Archive full resumable snapshot under its unique table_id
         snap = lt.to_snapshot()
+        blinds_label = (
+            f"{lt.small_blind}/{lt.big_blind}"
+            if lt.game_type == "tournament"
+            else f"${lt.small_blind}/${lt.big_blind}"
+        )
         self.archived_tables[table_id] = {
             "id": lt.id,
             "name": lt.name,
-            "blinds": f"${lt.small_blind}/${lt.big_blind}",
+            "game_type": lt.game_type,
+            "tournament_winner": lt.tournament_winner,
+            "blinds": blinds_label,
             "small_blind": lt.small_blind,
             "max_seats": lt.max_seats,
             "hand_number": lt.table.hand_number,
@@ -2344,6 +2422,8 @@ class PokerRoom:
                 {
                     "id": entry["id"],
                     "name": entry["name"],
+                    "game_type": entry.get("game_type", "cash"),
+                    "tournament_winner": entry.get("tournament_winner"),
                     "blinds": entry["blinds"],
                     "small_blind": entry["small_blind"],
                     "max_seats": entry["max_seats"],

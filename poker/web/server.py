@@ -266,6 +266,16 @@ class WebRoomHub(object):
     async def _on_table_event(self, table_id: str, event: dict):
         if not self.connections:
             return
+        if event.get("type") == "TOURNAMENT_FINISHED" or table_id not in self.room.tables:
+            await self.broadcast_sync_all(
+                extra_message={
+                    "type": "TOURNAMENT_ARCHIVED",
+                    "table_id": table_id,
+                    "table_name": event.get("table_name", ""),
+                    "winner": event.get("winner", ""),
+                }
+            )
+            return
         for ws, username in list(self.connections.items()):
             await self._send_safe(
                 ws,
