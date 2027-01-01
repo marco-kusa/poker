@@ -437,12 +437,11 @@ export function computeTableStackPositions(
 
 /**
  * Compute a clean felt position `[leftPct, topPct]` for the table Dealer button
- * right beside the dealer's chip stack (offset tangentially along the felt rail
- * so it never overlaps the stack, cards, or board).
+ * well clear of the dealer's chip stack, cards, and community board.
  */
 export function computeDealerButtonPosition(
   dealerStackPct,
-  { canvasWidth = TABLE_W, canvasHeight = TABLE_H } = {}
+  { canvasWidth = TABLE_W, canvasHeight = TABLE_H, stackWidthPx = 116 } = {}
 ) {
   const [sxPct, syPct] = dealerStackPct;
   const w = Math.max(480, canvasWidth || TABLE_W);
@@ -454,10 +453,32 @@ export function computeDealerButtonPosition(
   const sy = (syPct / 100) * TABLE_H;
   const stackCenterY = sy - 16 * pxToSvgY;
 
-  // Offset horizontally to the side of the dealer's chip stack (left for right-side seats, right for left/center seats)
-  const offsetX = 64 * pxToSvgX;
-  const dirX = sx > FELT_CX + 120 ? -1 : 1;
-  const [bx, by] = clampInsideFelt(sx + dirX * offsetX, stackCenterY);
+  // Measure real chip-stack half-width + button radius (19px) + generous 22px felt gap
+  const effectiveStackW = Math.max(64, stackWidthPx || 116);
+  const btnRadiusX = 19 * pxToSvgX;
+  const btnRadiusY = 19 * pxToSvgY;
+  const gapX = 22 * pxToSvgX;
+  const offsetX = (effectiveStackW * 0.5) * pxToSvgX + btnRadiusX + gapX;
+
+  // Place toward the open inner side of the felt (left for right-side seats, right for left/center seats)
+  const dirX = sx > FELT_CX + 100 ? -1 : 1;
+  let [bx, by] = clampInsideFelt(sx + dirX * offsetX, stackCenterY);
+
+  // Also ensure clearance from the center community board box
+  const boardHalfW = 204 * pxToSvgX;
+  const boardL = FELT_CX - boardHalfW;
+  const boardR = FELT_CX + boardHalfW;
+  const boardT = FELT_CY - 138 * pxToSvgY;
+  const boardB = FELT_CY + 68 * pxToSvgY;
+  if (
+    bx + btnRadiusX > boardL &&
+    bx - btnRadiusX < boardR &&
+    by + btnRadiusY > boardT &&
+    by - btnRadiusY < boardB
+  ) {
+    by = by <= FELT_CY ? boardT - btnRadiusY - 8 : boardB + btnRadiusY + 8;
+    [bx, by] = clampInsideFelt(bx, by);
+  }
 
   return [
     Number(((bx / TABLE_W) * 100).toFixed(2)),

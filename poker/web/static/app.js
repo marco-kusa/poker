@@ -700,6 +700,7 @@ function renderSeats(table) {
   }
 
   let dealerStackCoord = null;
+  let dealerStackNode = null;
   const disconnectedSet = new Set(table.disconnected_players || []);
 
   seats.forEach((p, i) => {
@@ -725,6 +726,7 @@ function renderSeats(table) {
 
     if (isDealer) {
       dealerStackCoord = [stackLeftPct, stackTopPct];
+      dealerStackNode = snode;
     }
 
     node.root.style.left = `${leftPct}%`;
@@ -846,11 +848,15 @@ function renderSeats(table) {
     }
   });
 
-  // Position the Dealer button on the felt beside the dealer's chip stack
+  // Position the Dealer button on the felt well clear of the dealer's chip stack
   if (dealerStackCoord) {
+    const measuredW = dealerStackNode
+      ? dealerStackNode.root.getBoundingClientRect().width
+      : 0;
     const [dxPct, dyPct] = computeDealerButtonPosition(dealerStackCoord, {
       canvasWidth: canvasRect.width || 1100,
       canvasHeight: canvasRect.height || 620,
+      stackWidthPx: measuredW > 0 ? measuredW : 116,
     });
     els.tableDealerBtn.style.left = `${dxPct}%`;
     els.tableDealerBtn.style.top = `${dyPct}%`;
