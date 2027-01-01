@@ -847,21 +847,84 @@ function createBetNode(name) {
   const root = document.createElement("div");
   root.className = "table-bet-pill hidden";
   root.dataset.player = name;
+  const topEl = document.createElement("div");
+  topEl.className = "table-bet-top";
   const chipsEl = document.createElement("span");
   chipsEl.className = "table-bet-chips";
   const amtEl = document.createElement("span");
   amtEl.className = "table-bet-amt";
-  root.append(chipsEl, amtEl);
+  topEl.append(chipsEl, amtEl);
+  const actEl = document.createElement("div");
+  actEl.className = "table-bet-action hidden";
+  root.append(topEl, actEl);
   els.betsLayer.appendChild(root);
   return {
     root,
     chipsEl,
     amtEl,
+    actEl,
     chipsKey: "",
     lastBet: 0,
     lastLeftPct: 50,
     lastTopPct: 50,
   };
+}
+
+function computeStreetBetActions(hand) {
+  const map = new Map();
+  if (!hand || !Array.isArray(hand.history)) return map;
+
+  let curStreet = "PreFlop";
+  let aggCount = 0; // 1 = BB on preflop, or first Bet postflop
+  let hasPost = false;
+
+  for (const row of hand.history) {
+    if (!Array.isArray(row) || row.length < 2) continue;
+    if (row[0] === "Hand Id:") continue;
+    if (row[0] === "New Street:") {
+      curStreet = row[1] || curStreet;
+      aggCount = 0;
+      hasPost = false;
+      map.clear();
+      continue;
+    }
+    if (row.length < 3) continue;
+    const pname = row[1];
+    const act = row[2];
+    const pos = String(row[row.length - 1] || "").trim();
+
+    if (act === "Post") {
+      hasPost = true;
+      const lbl = pos === "Small Blind" ? "SB" : pos === "Big Blind" ? "BB" : "BLIND";
+      map.set(pname, { label: lbl, cls: "bet-act-blind" });
+      if (curStreet === "PreFlop" && aggCount < 1) aggCount = 1;
+    } else if (act === "Call") {
+      map.set(pname, { label: "CALL", cls: "bet-act-call" });
+    } else if (act === "Bet" || act === "Raise" || act === "MinRaise" || act === "AllIn") {
+      if (curStreet === "PreFlop" && hasPost && aggCount < 1) aggCount = 1;
+      aggCount += 1;
+      let label;
+      let cls = "bet-act-raise";
+      if (act === "AllIn") {
+        label = aggCount >= 3 ? `${aggCount}-BET ALL-IN` : "ALL-IN";
+        cls = "bet-act-allin";
+      } else if (curStreet === "PreFlop") {
+        label = aggCount <= 2 ? "RAISE" : `${aggCount}-BET`;
+        if (aggCount >= 3) cls = "bet-act-reraise";
+      } else {
+        if (aggCount === 1) {
+          label = "BET";
+        } else if (aggCount === 2) {
+          label = "RAISE";
+        } else {
+          label = `${aggCount}-BET`;
+          cls = "bet-act-reraise";
+        }
+      }
+      map.set(pname, { label, cls });
+    }
+  }
+  return map;
 }
 
 function animateBetMergeToPot(leftPct, topPct, amount) {
@@ -1213,6 +1276,7 @@ function renderSeats(table) {
     }
   }
   const disconnectedSet = new Set(table.disconnected_players || []);
+  const streetBetActions = computeStreetBetActions(hand);
 
   seats.forEach((p, i) => {
     let node = state.seatNodes.get(p.name);
@@ -1423,6 +1487,16 @@ function renderSeats(table) {
         bnode.root.title = `${displayNameOf(p.name)} bet: ${formatChipBreakdownTooltip(p.curbet)}`;
       }
       bnode.amtEl.textContent = fmtTableChip(p.curbet, table);
+      const betActInfo = streetBetActions.get(p.name);
+      if (betActInfo) {
+        bnode.actEl.textContent = betActInfo.label;
+        bnode.actEl.className = `table-bet-action ${betActInfo.cls}`;
+      } else if (p.last_action) {
+        bnode.actEl.textContent = String(p.last_action).toUpperCase();
+        bnode.actEl.className = "table-bet-action";
+      } else {
+        bnode.actEl.className = "table-bet-action hidden";
+      }
       bnode.root.classList.remove("hidden");
 
       // Slide chips smoothly forward from the player's stack when newly placed or raised
