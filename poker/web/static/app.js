@@ -1659,7 +1659,7 @@ function renderSeats(table) {
     } else if (p.all_in) {
       badgeText = "ALL-IN";
       badgeClass += " allin";
-    } else if (p.last_action && !isActive) {
+    } else if (p.last_action && !isActive && streetBetActions.has(p.name)) {
       badgeText = p.last_action;
     }
 

@@ -470,6 +470,7 @@ class Hand(object):
         self.players = [p for p in self.players if p.curbet != "Fold"]
         for p in self.players:
             p.curbet = 0
+            p.last_action = None
         self.minbet = self.small_blind * 2
         self.curbet = self.minbet if self.street == 2 else 0
         self.min_raise_delta = 2 * self.small_blind
