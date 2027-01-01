@@ -1010,7 +1010,7 @@ function createSeatNode(name) {
   discTagEl.className = "disconnected-tag hidden";
   discTagEl.textContent = "⚠ DC";
   discTagEl.title = "Player disconnected — turn timer is still running";
-  headerEl.append(nameEl, botTagEl, gpuBtnEl, discTagEl);
+  headerEl.append(nameEl, botTagEl, discTagEl);
 
   const metaRowEl = document.createElement("div");
   metaRowEl.className = "seat-meta-row";
@@ -1029,7 +1029,7 @@ function createSeatNode(name) {
   const orderBadgeEl = document.createElement("div");
   orderBadgeEl.className = "seat-order-badge hidden";
 
-  boxEl.append(thinkingDotEl, headerEl, metaRowEl, badgeEl, handRankEl, orderBadgeEl);
+  boxEl.append(thinkingDotEl, headerEl, metaRowEl, badgeEl, handRankEl, orderBadgeEl, gpuBtnEl);
 
   const belowEl = document.createElement("div");
   belowEl.className = "seat-below";
@@ -1233,6 +1233,7 @@ function renderSeats(table) {
     node.botTagEl.classList.toggle("hidden", !p.is_bot);
     const showGpuToggle = Boolean(state.user?.is_admin && p.is_bot);
     node.gpuBtnEl.classList.toggle("hidden", !showGpuToggle);
+    node.gpuBtnEl.classList.toggle("gpu-toggle-left", leftPct > 55);
     if (showGpuToggle) {
       const gpuInfo = (table.bot_gpu && table.bot_gpu[p.name]) || { enabled: false, pending: null };
       const isEnabled = Boolean(gpuInfo.enabled);
