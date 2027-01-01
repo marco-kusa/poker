@@ -935,16 +935,17 @@ class LiveTable:
                 needs_cleanup = False
                 for p in all_p:
                     if not p.is_bot:
-                        net = p.stack.value - p.starting_stack
-                        self.get_bankroll(p.name).record_hand_result(
-                            table_id=self.id,
-                            table_name=self.name,
-                            hand_number=self.table.hand_number,
-                            net=net,
-                            won=p.hand_winnings,
-                            stack_after=p.stack.value,
-                            chips_in_play_total=self.get_user_chips_in_play(p.name),
-                        )
+                        if self.game_type != "tournament":
+                            net = p.stack.value - p.starting_stack
+                            self.get_bankroll(p.name).record_hand_result(
+                                table_id=self.id,
+                                table_name=self.name,
+                                hand_number=self.table.hand_number,
+                                net=net,
+                                won=p.hand_winnings,
+                                stack_after=p.stack.value,
+                                chips_in_play_total=self.get_user_chips_in_play(p.name),
+                            )
                         info = self.human_seats.get(p.name)
                         if (info and info["pending_leave"]) or (
                             self.game_type != "tournament" and p.stack.value <= 0
@@ -1176,11 +1177,14 @@ class LiveTable:
 
             seat = self._find_seat(username)
             in_hand = self._find_in_hand(username)
-            cur_stack = (
-                seat.stack.value
-                if seat is not None
-                else (in_hand.stack.value if in_hand is not None else 0)
-            )
+            if info.get("sitting_out"):
+                cur_stack = int(info.get("sit_out_stack", 0))
+            elif seat is not None:
+                cur_stack = seat.stack.value
+            elif in_hand is not None:
+                cur_stack = in_hand.stack.value
+            else:
+                cur_stack = 0
             already_queued = self.pending_top_ups.get(username, 0)
             if cur_stack + already_queued + amount > self.max_buy_in:
                 allowed = max(0, self.max_buy_in - cur_stack - already_queued)
@@ -1220,16 +1224,43 @@ class LiveTable:
 
             hand = self.table.current_hand
             me_in_hand = self._find_in_hand(username)
+            hand_live = hand is not None and hand.phase != "HAND_OVER"
             can_leave_now = (
-                hand is None
-                or hand.phase == "HAND_OVER"
+                not hand_live
                 or me_in_hand is None
                 or me_in_hand.curbet == "Fold"
             )
 
             self.human_seats[username]["pending_leave"] = True
-            if can_leave_now or self.human_seats[username].get("sitting_out"):
+            if not hand_live:
                 self._prepare_seats_for_next_hand()
+            elif can_leave_now or self.human_seats[username].get("sitting_out"):
+                # Mid-hand leave for a folded or sitting-out player: cash out ONLY this player
+                # so active/all-in players in the live hand are never touched.
+                info = self.human_seats.pop(username)
+                seat = self._find_seat(username)
+                if info.get("sitting_out"):
+                    cash_out = int(info.get("sit_out_stack", 0))
+                else:
+                    cash_out = seat.stack.value if seat is not None else 0
+                if seat is not None:
+                    self.table.seats.remove(seat)
+                refund_top = self.pending_top_ups.pop(username, 0)
+                if self.game_type == "tournament":
+                    if self.tournament_status == "registering":
+                        entry_fee = int(info.get("buy_in", self.tournament_buy_in))
+                        if entry_fee > 0:
+                            self.get_bankroll(username).deposit_cash_out(
+                                entry_fee, self.id, f"{self.name} (Entry Refund)"
+                            )
+                        self.prize_pool = max(0, self.prize_pool - entry_fee)
+                        self.total_entrants = max(0, self.total_entrants - 1)
+                else:
+                    total_out = cash_out + refund_top
+                    if total_out > 0:
+                        self.get_bankroll(username).deposit_cash_out(
+                            total_out, self.id, self.name
+                        )
 
         if await self._maybe_emit_tournament_finished():
             return
@@ -1278,16 +1309,27 @@ class LiveTable:
 
             hand = self.table.current_hand
             me_in_hand = self._find_in_hand(username)
+            hand_live = hand is not None and hand.phase != "HAND_OVER"
             can_sit_out_now = (
-                hand is None
-                or hand.phase == "HAND_OVER"
+                not hand_live
                 or me_in_hand is None
                 or me_in_hand.curbet == "Fold"
             )
             info["pending_sit_out"] = True
             info["pending_return"] = False
-            if can_sit_out_now:
+            if not hand_live:
                 self._prepare_seats_for_next_hand()
+            elif can_sit_out_now:
+                # Mid-hand sit-out for a folded/uninvolved player: transition ONLY this player
+                seat = self._find_seat(username)
+                held = seat.stack.value if seat is not None else 0
+                if seat is not None:
+                    self.table.seats.remove(seat)
+                info["sitting_out"] = True
+                info["pending_sit_out"] = False
+                info["pending_return"] = False
+                info["sit_out_stack"] = held
+                info["sit_out_until"] = time.time() + self.sit_out_timeout
 
         await self.on_broadcast(
             self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
@@ -1345,6 +1387,8 @@ class LiveTable:
 
     async def kick_bots(self) -> dict:
         """Convert this table to human-only so all bots are kicked out on the next hand (or immediately if between hands)."""
+        if self.game_type == "tournament" and self.tournament_status != "registering":
+            raise InvalidActionError("Cannot kick bots from a running tournament")
         async with self.controller.lock:
             self.human_only = True
             hand = self.table.current_hand
@@ -2073,7 +2117,10 @@ class PokerRoom:
                     if info and info.get("auto_absent"):
                         await lt.set_absent(username, False, auto=False)
                 if lt.paused and not lt.admin_frozen:
-                    if lt.all_human_usernames().issubset(self.connected_users):
+                    if (
+                        (lt.game_type == "tournament" and lt.tournament_status == "running")
+                        or lt.all_human_usernames().issubset(self.connected_users)
+                    ):
                         await lt.resume()
                         resumed.append(lt.id)
         self._log("USER_CONNECTED", username=username, resumed_tables=resumed)
@@ -2213,10 +2260,27 @@ class PokerRoom:
             raise InvalidActionError("You cannot delete your own account")
         if username not in self.auth.users:
             raise InvalidActionError(f"Unknown user: {username!r}")
+        for lt in self.tables.values():
+            if (
+                lt.game_type == "tournament"
+                and lt.tournament_status != "registering"
+                and username in lt.human_seats
+            ):
+                raise InvalidActionError(
+                    f"Cannot delete {username!r} while seated in a running tournament ({lt.name})"
+                )
         # Remove user from any tables first
         for lt in self.tables.values():
             if username in lt.pending_sit_ins or username in lt.human_seats:
                 await lt.leave(username)
+                # If still marked pending_leave mid-hand, detach cleanly so bankroll isn't resurrected
+                async with lt.controller.lock:
+                    if username in lt.human_seats:
+                        lt.human_seats.pop(username, None)
+                        lt.pending_top_ups.pop(username, None)
+                        seat = lt._find_seat(username)
+                        if seat is not None:
+                            lt.table.seats.remove(seat)
         self.auth.delete_user(username)
         self.bankrolls.pop(username, None)
         self._log("USER_DELETED", username=username, by=acting_admin)
@@ -2227,7 +2291,7 @@ class PokerRoom:
         for uname, acct in self.auth.users.items():
             br = self.get_bankroll(uname)
             seats = self.user_active_seats_info(uname)
-            chips_in_play = sum(s["stack"] for s in seats)
+            chips_in_play = self.user_chips_in_play(uname)
             rows.append(
                 {
                     "username": uname,
@@ -2568,11 +2632,60 @@ class PokerRoom:
                     self.get_bankroll(uname).deposit_cash_out(
                         refund, lt.id, f"{lt.name} (Entry Refund)"
                     )
+                lt.prize_pool = 0
+                lt.total_entrants = 0
+            lt.table.current_hand = None
             lt.table.seats.clear()
             lt.human_seats.clear()
             lt.pending_sit_ins.clear()
             lt.pending_top_ups.clear()
         else:
+            # If deleted mid-hand, archive the interrupted hand and refund in-pot chips so no money vanishes
+            cur_hand = lt.table.current_hand
+            if cur_hand is not None and cur_hand.phase != "HAND_OVER":
+                all_p = list(cur_hand.players) + list(cur_hand.folded_players)
+                if not any(h.get("hand_id") == cur_hand.id for h in lt.hand_archive):
+                    hand_dict = cur_hand.to_dict(viewer=None)
+                    lt.hand_archive.append(
+                        {
+                            "hand_number": lt.table.hand_number,
+                            "hand_id": cur_hand.id,
+                            "started_at": getattr(cur_hand, "started_at", None),
+                            "timestamp": round(time.time(), 3),
+                            "in_progress": True,
+                            "board": hand_dict["board"],
+                            "pot_total": hand_dict["pot_total"],
+                            "showdown": hand_dict["showdown"],
+                            "players": [
+                                {
+                                    "name": p.name,
+                                    "is_bot": p.is_bot,
+                                    "position": (p.position or "").strip(),
+                                    "starting_stack": p.starting_stack,
+                                    "ending_stack": p.stack.value,
+                                    "won": p.hand_winnings,
+                                    "net": p.stack.value - p.starting_stack,
+                                    "cards": [],
+                                    "folded": p.curbet == "Fold",
+                                }
+                                for p in all_p
+                            ],
+                            "history": [list(row) for row in cur_hand.history],
+                            "history_timestamps": list(getattr(cur_hand, "history_timestamps", [])),
+                        }
+                    )
+                for pot in getattr(cur_hand, "pots", []):
+                    for pname, stake in list(getattr(pot, "player_stakes", {}).items()):
+                        if stake <= 0:
+                            continue
+                        pobj = next((x for x in all_p if x.name == pname), None)
+                        if pobj is not None:
+                            pobj.stack.value += stake
+                    pot.value = 0
+                    if hasattr(pot, "player_stakes"):
+                        pot.player_stakes.clear()
+            lt.table.current_hand = None
+
             # Cash out seated bots back to their bankrolls before archiving
             for p in list(lt.table.seats):
                 if p.is_bot:
@@ -2675,7 +2788,9 @@ class PokerRoom:
         snap = entry.get("snapshot") or {}
         if username in (snap.get("human_seats") or {}):
             return True
-        for e in snap.get("eliminations") or []:
+        for e in (snap.get("eliminations") or []) + (
+            (snap.get("tournament_state") or {}).get("eliminations") or []
+        ):
             if e.get("player") == username:
                 return True
         for h in snap.get("hand_archive") or []:
@@ -2684,7 +2799,7 @@ class PokerRoom:
                     return True
         cur_hand = (snap.get("table") or {}).get("current_hand")
         if cur_hand is not None and hasattr(cur_hand, "players"):
-            for p in cur_hand.players:
+            for p in list(cur_hand.players) + list(getattr(cur_hand, "folded_players", [])):
                 if getattr(p, "name", None) == username:
                     return True
         return False
@@ -2795,6 +2910,11 @@ class PokerRoom:
             raise InvalidActionError(f"Unknown archived table: {table_id!r}")
         if table_id in self.tables:
             raise InvalidActionError(f"Table {table_id!r} is already active")
+        peek = self.archived_tables[table_id]
+        if peek.get("tournament_winner") or (
+            (peek.get("snapshot") or {}).get("tournament_state", {}).get("status") == "finished"
+        ):
+            raise InvalidActionError("Completed tournaments cannot be resumed")
 
         entry = self.archived_tables.pop(table_id)
         lt = LiveTable.from_snapshot(
@@ -2848,13 +2968,18 @@ class PokerRoom:
                     {
                         "table_id": lt.id,
                         "table_name": lt.name,
+                        "game_type": lt.game_type,
                         "stack": seat.stack.value,
                     }
                 )
         return seated
 
     def bot_chips_in_play(self, bot_name: str) -> int:
-        return sum(s["stack"] for s in self.bot_seated_tables(bot_name))
+        return sum(
+            s["stack"]
+            for s in self.bot_seated_tables(bot_name)
+            if s.get("game_type") != "tournament"
+        )
 
     def list_bots_admin(self) -> List[dict]:
         names = list(dict.fromkeys(list(BOT_NAMES) + list(self.bot_bankrolls.keys())))
@@ -2923,6 +3048,8 @@ class PokerRoom:
     def user_chips_in_play(self, username: str) -> int:
         total = 0
         for lt in self.tables.values():
+            if lt.game_type == "tournament":
+                continue
             if username in lt.human_seats or username in lt.pending_sit_ins:
                 total += lt.get_user_stack(username)
         return total

@@ -483,6 +483,7 @@ def create_app(
             response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
         if user is not None:
             hub.room._log("USER_LOGOUT", username=user.username)
+            await hub.disconnect_user_sockets(user.username)
             await hub.room.on_user_disconnected(
                 user.username, hub.connected_usernames() - {user.username}
             )
@@ -530,6 +531,8 @@ def create_app(
         user = _require_user(request)
         if table_id in hub.room.tables:
             lt = hub.room.tables[table_id]
+            if lt.is_simulation and not user.is_admin:
+                raise HTTPException(status_code=403, detail="Admin access required")
             return lt.get_full_history_for_viewer(
                 viewer=user.username, is_admin=user.is_admin
             )
@@ -550,6 +553,9 @@ def create_app(
     async def live_table_history_page(table_id: str, request: Request):
         user = _require_user(request)
         if table_id in hub.room.tables:
+            lt = hub.room.tables[table_id]
+            if lt.is_simulation and not user.is_admin:
+                raise HTTPException(status_code=403, detail="Admin access required")
             return FileResponse(STATIC_DIR / "history.html")
         if table_id in hub.room.archived_tables:
             if not user.is_admin and not hub.room.user_participated_in_archived_table(
@@ -699,7 +705,7 @@ def create_app(
 
     @app.patch("/api/admin/bots/{bot_name}/bankroll")
     async def api_admin_set_bot_bankroll(
-        bot_name: str, body: UpdateBankrollBody, request: Request
+        bot_name: str, body: SetBankrollBody, request: Request
     ):
         admin = _require_admin(request)
         try:
@@ -987,13 +993,20 @@ def create_app(
             await hub._send_safe(ws, hub.build_sync_payload(viewer=username))
             while True:
                 msg = await ws.receive_json()
+                if not isinstance(msg, dict):
+                    await hub._send_safe(
+                        ws, {"type": "ERROR", "message": "Invalid message payload"}
+                    )
+                    continue
                 mtype = msg.get("type")
                 table_id = msg.get("table_id")
                 try:
                     if mtype == "SIT_IN":
                         lt = hub.room.get_table(table_id)
                         buy_in = msg.get("buy_in")
-                        if buy_in is not None and not isinstance(buy_in, bool):
+                        if isinstance(buy_in, bool):
+                            raise InvalidActionError("Buy-in must be an integer")
+                        if buy_in is not None:
                             try:
                                 buy_in = int(buy_in)
                             except (TypeError, ValueError):
@@ -1046,7 +1059,9 @@ def create_app(
                         lt = hub.room.get_table(table_id)
                         action = msg.get("action")
                         amount = msg.get("amount")
-                        if amount is not None and not isinstance(amount, bool):
+                        if isinstance(amount, bool):
+                            raise InvalidActionError("Bet amount must be an integer")
+                        if amount is not None:
                             try:
                                 amount = int(amount)
                             except (TypeError, ValueError):
@@ -1120,6 +1135,9 @@ def create_app(
                             ws, {"type": "TABLE_CREATED", "table_id": lt.id}
                         )
                     elif mtype == "UPDATE_TABLE_STYLE":
+                        lt_style = hub.room.get_table(table_id)
+                        if lt_style.is_simulation and not user.is_admin:
+                            raise InvalidActionError("Admin access required")
                         reveal_changed = "reveal_cards" in msg and msg.get("reveal_cards") is not None
                         pref = hub.room.set_user_table_pref(
                             username=username,
