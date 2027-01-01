@@ -1520,7 +1520,7 @@ class PokerRoom:
             "default_bg_theme": bg_theme,
             "default_table_theme": table_theme,
             "auto_focus_bet": bool(raw.get("auto_focus_bet", True)),
-            "squared_ui": bool(raw.get("squared_ui", False)),
+            "squared_ui": bool(raw.get("squared_ui", True)),
             "default_buyin_bb": buyin_bb,
         }
 

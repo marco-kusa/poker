@@ -257,7 +257,7 @@ function showLoginScreen(errorMessage = "") {
   state.tableStates = {};
   els.appShell.classList.add("hidden");
   els.loginScreen.classList.remove("hidden");
-  applyUiShape(false);
+  applyUiShape(true);
   if (errorMessage) {
     els.loginError.textContent = errorMessage;
     els.loginError.classList.remove("hidden");
@@ -318,7 +318,7 @@ function connect() {
       state.room = msg.room;
       state.viewer = msg.room.viewer;
       state.tableStates = msg.table_states || {};
-      applyUiShape(Boolean(state.room?.settings?.squared_ui));
+      applyUiShape(state.room?.settings?.squared_ui !== false);
       if (
         state.selectedTab !== "bankroll" &&
         state.selectedTab !== "options" &&
@@ -1938,7 +1938,7 @@ function renderOptionsScreen() {
   els.optBuyinBb.value = String(s.default_buyin_bb ?? 100);
   els.optFourColor.checked = Boolean(s.default_four_color);
   els.optAutoFocus.checked = s.auto_focus_bet !== false;
-  els.optSquaredUi.checked = Boolean(s.squared_ui);
+  els.optSquaredUi.checked = s.squared_ui !== false;
   els.optApplyAll.checked = false;
 }
 
@@ -2003,7 +2003,7 @@ els.optionsForm.addEventListener("submit", async (e) => {
   }
   state.lastHistoryKey = "";
   state.lastSeatPanelKey = "";
-  applyUiShape(Boolean(data.settings?.squared_ui));
+  applyUiShape(data.settings?.squared_ui !== false);
   els.optApplyAll.checked = false;
   showToast("Options saved", true);
 });

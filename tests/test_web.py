@@ -399,7 +399,7 @@ class TestMultiUserWebRoom(unittest.TestCase):
                     "default_bg_theme": "obsidian",
                     "default_buyin_bb": 150,
                     "auto_focus_bet": False,
-                    "squared_ui": True,
+                    "squared_ui": False,
                 },
             )
             self.assertEqual(opt_res.status_code, 200)
@@ -418,7 +418,12 @@ class TestMultiUserWebRoom(unittest.TestCase):
             self.assertEqual(p1_sync["room"]["viewer"], "player1")
             self.assertEqual(p1_sync["room"]["display_name"], "SharkOne")
             self.assertEqual(p1_sync["room"]["display_names"]["player1"], "SharkOne")
-            self.assertTrue(p1_sync["room"]["settings"]["squared_ui"])
+            self.assertFalse(p1_sync["room"]["settings"]["squared_ui"])
+            # Admin still has the default squared_ui=True
+            admin_sync = admin_client.get(
+                "/api/room", headers={"Authorization": f"Bearer {admin_token}"}
+            ).json()
+            self.assertTrue(admin_sync["room"]["settings"]["squared_ui"])
             self.assertEqual(p1_sync["table_states"]["main"]["card_style"], "noir")
             self.assertEqual(p1_sync["table_states"]["main"]["card_back_style"], "vintage")
             self.assertEqual(p1_sync["table_states"]["main"]["table_theme"], "crimson")
