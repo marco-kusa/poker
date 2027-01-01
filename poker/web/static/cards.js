@@ -727,6 +727,16 @@ const TAROT_FULL_CARDS = {
   "9♦": "/static/assets/tarot/9D.svg",
   "T♦": "/static/assets/tarot/TD.svg",
   "J♦": "/static/assets/tarot/JD.svg?v=2",
+  "A♣": "/static/assets/tarot/AC.svg",
+  "2♣": "/static/assets/tarot/2C.svg",
+  "3♣": "/static/assets/tarot/3C.svg",
+  "4♣": "/static/assets/tarot/4C.svg",
+  "5♣": "/static/assets/tarot/5C.svg",
+  "6♣": "/static/assets/tarot/6C.svg",
+  "7♣": "/static/assets/tarot/7C.svg",
+  "8♣": "/static/assets/tarot/8C.svg",
+  "9♣": "/static/assets/tarot/9C.svg",
+  "T♣": "/static/assets/tarot/TC.svg",
 };
 
 // Figure-only vectorized Tarot artwork rendered inside the Marseille frame + indices.
