@@ -3013,6 +3013,48 @@ body.is-resizing-sidebar * {
   font-variant-numeric: tabular-nums;
 }
 
+/* Showdown 5-card winning hand highlight & non-playing card dim */
+.playing-card.card-win-highlight {
+  transform: translateY(-6px);
+  filter: drop-shadow(0 0 10px rgba(46, 204, 113, 0.85)) brightness(1.06);
+  transition: transform 0.25s ease, filter 0.25s ease;
+}
+.playing-card.card-win-dim {
+  opacity: 0.42;
+  filter: saturate(0.5);
+  transition: opacity 0.25s ease, filter 0.25s ease;
+}
+
+/* Compact hover HUD stats tooltip on player seat boxes */
+.seat-hud-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%) translateY(4px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--bg-elevated) 96%, #000 4%);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 30;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.seat-hud-tip strong {
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+.seat-box:hover .seat-hud-tip:not(.hidden) {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 /* Squared UI Mode (sharp corners for all UI controls/panels/buttons, preserving cards) */
 :root[data-ui-shape="square"] *:not(.playing-card):not(.board-slot):not(.table-dealer-btn):not(.seat-order-badge):not(.ws-dot):not(.tab-seated-dot):not(.seat-thinking-dot):not(.swatch-dot) {
   border-radius: 0 !important;

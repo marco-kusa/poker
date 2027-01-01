@@ -995,6 +995,19 @@ class LiveTable:
             for p in self.table.seats
             if p.is_bot
         }
+        player_stats = {}
+        for pname, st in self.stats_tracker.stats.items():
+            if st.hands > 0:
+                total_pf = st.postflop_bets_raises + st.postflop_calls
+                player_stats[pname] = {
+                    "hands": st.hands,
+                    "vpip": round((st.vpip_hands / st.hands) * 100),
+                    "pfr": round((st.pfr_hands / st.hands) * 100),
+                    "af": round(st.postflop_bets_raises / max(1, st.postflop_calls), 1)
+                    if total_pf > 0
+                    else None,
+                }
+        state["player_stats"] = player_stats
         state["recent_hands"] = self.get_recent_hands_for_viewer(viewer, limit=20)
         return state
 

@@ -1078,7 +1078,10 @@ function createSeatNode(name) {
   const orderBadgeEl = document.createElement("div");
   orderBadgeEl.className = "seat-order-badge hidden";
 
-  boxEl.append(thinkingDotEl, headerEl, metaRowEl, badgeEl, handRankEl, orderBadgeEl, gpuBtnEl);
+  const hudTipEl = document.createElement("div");
+  hudTipEl.className = "seat-hud-tip hidden";
+
+  boxEl.append(thinkingDotEl, headerEl, metaRowEl, badgeEl, handRankEl, orderBadgeEl, gpuBtnEl, hudTipEl);
 
   const belowEl = document.createElement("div");
   belowEl.className = "seat-below";
@@ -1108,14 +1111,32 @@ function createSeatNode(name) {
     badgeEl,
     handRankEl,
     orderBadgeEl,
+    hudTipEl,
     timerTrackEl,
     timerFillEl,
   };
 }
 
+function getShowdownWinningCards(hand) {
+  const set = new Set();
+  if (!hand || hand.phase !== "HAND_OVER" || !hand.showdown || !hand.showdown.length) {
+    return set;
+  }
+  const winnerNames = new Set(
+    (hand.players || []).filter((p) => p.hand_winnings > 0).map((p) => p.name)
+  );
+  for (const entry of hand.showdown) {
+    if (winnerNames.has(entry.player) && Array.isArray(entry.best_five)) {
+      for (const c of entry.best_five) set.add(c);
+    }
+  }
+  return set;
+}
+
 function renderSeats(table) {
   const hand = table.hand;
   const handId = hand ? hand.hand_id : "none";
+  const winningCardsSet = getShowdownWinningCards(hand);
   const seats = getOrderedSeats(table);
   const layout = SEAT_LAYOUTS[seats.length] || SEAT_LAYOUTS[6];
   const canvasW = els.stacksLayer.clientWidth || 1100;
@@ -1251,10 +1272,12 @@ function renderSeats(table) {
     const cardStyle = table.card_style || "classic";
     const cardBackStyle = table.card_back_style || cardStyle;
     const fourColor = Boolean(table.four_color);
+    const winHighlightActive = winningCardsSet.size > 0 && isWinner;
     let cardsKey = "empty";
     if (inHand && !isSittingOut) {
       if (p.cards && p.cards.length) {
-        cardsKey = `${handId}:face:${p.cards.join(",")}:${cardStyle}:${fourColor}`;
+        const hlKey = winHighlightActive ? `:hl:${[...winningCardsSet].join(",")}` : "";
+        cardsKey = `${handId}:face:${p.cards.join(",")}:${cardStyle}:${fourColor}${hlKey}`;
       } else if (!isFolded) {
         cardsKey = `${handId}:back:${cardBackStyle}`;
       }
@@ -1267,17 +1290,25 @@ function renderSeats(table) {
           node.cardsKey === "empty" ||
           !node.cardsKey.startsWith(`${handId}:`) ||
           (node.cardsKey.startsWith(`${handId}:back:`) && cardsKey.includes(":face:")));
-      const extraClass = animate ? "card-enter" : "";
+      const baseExtra = animate ? "card-enter" : "";
 
       if (cardsKey === "empty") {
         node.cardsEl.innerHTML = "";
       } else if (cardsKey.startsWith(`${handId}:back:`)) {
         node.cardsEl.innerHTML =
-          renderCardBack({ style: cardBackStyle, extraClass }) +
-          renderCardBack({ style: cardBackStyle, extraClass });
+          renderCardBack({ style: cardBackStyle, extraClass: baseExtra }) +
+          renderCardBack({ style: cardBackStyle, extraClass: baseExtra });
       } else {
         node.cardsEl.innerHTML = p.cards
-          .map((c) => renderCardSVG(c, { style: cardStyle, fourColor, extraClass }))
+          .map((c) => {
+            const hlCls = winHighlightActive
+              ? winningCardsSet.has(c)
+                ? "card-win-highlight"
+                : "card-win-dim"
+              : "";
+            const extraClass = [baseExtra, hlCls].filter(Boolean).join(" ");
+            return renderCardSVG(c, { style: cardStyle, fourColor, extraClass });
+          })
           .join("");
       }
       node.cardsKey = cardsKey;
@@ -1317,6 +1348,15 @@ function renderSeats(table) {
     node.stackEl.textContent = fmtTableChip(p.stack, table);
     node.stackEl.className = `seat-stack${p.stack === 0 ? " zero" : ""}`;
     node.thinkingDotEl.classList.toggle("hidden", !(isActive && p.is_bot));
+
+    const pStat = table.player_stats && table.player_stats[p.name];
+    if (pStat && pStat.hands > 0) {
+      const afStr = pStat.af !== null && pStat.af !== undefined ? pStat.af : "—";
+      node.hudTipEl.innerHTML = `<span><strong>${pStat.hands}</strong>H</span><span>VPIP <strong>${pStat.vpip}%</strong></span><span>PFR <strong>${pStat.pfr}%</strong></span><span>AF <strong>${afStr}</strong></span>`;
+      node.hudTipEl.classList.remove("hidden");
+    } else {
+      node.hudTipEl.classList.add("hidden");
+    }
 
     const orderInfo = orderBadgeMap.get(p.name);
     if (orderInfo && !isDealer) {
@@ -1547,18 +1587,27 @@ function renderBoardAndPots(table) {
   const cardStyle = table.card_style || "classic";
   const fourColor = Boolean(table.four_color);
   const board = hand.board || [];
+  const winningCardsSet = getShowdownWinningCards(hand);
+  const winHlActive = winningCardsSet.size > 0;
   for (let i = 0; i < 5; i++) {
     const card = board[i];
-    const key = card ? `${handId}:${card}:${cardStyle}:${fourColor}` : "empty";
+    const hlTag = winHlActive && card ? (winningCardsSet.has(card) ? ":win" : ":dim") : "";
+    const key = card ? `${handId}:${card}:${cardStyle}:${fourColor}${hlTag}` : "empty";
     if (state.lastBoardKeys[i] !== key) {
       if (card) {
         const isNewDeal =
           state.lastBoardKeys[i] === "empty" ||
           !state.lastBoardKeys[i].startsWith(`${handId}:${card}:`);
+        const hlCls = winHlActive
+          ? winningCardsSet.has(card)
+            ? "card-win-highlight"
+            : "card-win-dim"
+          : "";
+        const extraClass = [isNewDeal ? "card-enter" : "", hlCls].filter(Boolean).join(" ");
         boardSlotWrappers[i].innerHTML = renderCardSVG(card, {
           style: cardStyle,
           fourColor,
-          extraClass: isNewDeal ? "card-enter" : "",
+          extraClass,
         });
       } else {
         boardSlotWrappers[i].innerHTML = `<div class="board-slot"></div>`;
