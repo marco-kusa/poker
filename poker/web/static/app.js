@@ -2126,8 +2126,15 @@ function renderBoardAndPots(table) {
           const fm = renderCardSVG(card, { style: cardStyle, fourColor });
           const fmMatch = fm.match(/<svg[\s\S]*<\/svg>/i);
           const faceSvg = fmMatch ? fmMatch[0] : fm;
+          const isFlopCard = i < 3;
           const dealDelayCls = i === 1 ? "deal-delay-1" : i === 2 ? "deal-delay-2" : "";
-          const cls = ["playing-card", "card-board-deal", dealDelayCls, hlCls]
+          const cls = [
+            "playing-card",
+            "card-board-deal",
+            isFlopCard ? "is-flop" : "",
+            dealDelayCls,
+            hlCls,
+          ]
             .filter(Boolean)
             .join(" ");
           boardSlotWrappers[i].innerHTML = `
