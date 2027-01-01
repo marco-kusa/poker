@@ -445,6 +445,24 @@ class TestMultiUserWebRoom(unittest.TestCase):
             )
             self.assertEqual(ok_rename.status_code, 200)
             self.assertEqual(ok_rename.json()["table"]["name"], "VIP Main")
+
+            # Admin can edit a player's table display name; non-admin is forbidden
+            forbid_dname = admin_client.patch(
+                "/api/admin/users/player1/display-name",
+                headers={"Authorization": f"Bearer {p1_token}"},
+                json={"display_name": "Nope"},
+            )
+            self.assertEqual(forbid_dname.status_code, 403)
+            ok_dname = admin_client.patch(
+                "/api/admin/users/player1/display-name",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                json={"display_name": "ProPlayer"},
+            )
+            self.assertEqual(ok_dname.status_code, 200)
+            p1_sync2 = admin_client.get(
+                "/api/room", headers={"Authorization": f"Bearer {p1_token}"}
+            ).json()
+            self.assertEqual(p1_sync2["room"]["display_names"]["player1"], "ProPlayer")
             # Restore original name so later assertions on "Main Table" remain valid
             self.assertEqual(
                 admin_client.patch(

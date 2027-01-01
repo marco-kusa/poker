@@ -53,6 +53,10 @@ class RenameTableBody(BaseModel):
     name: str
 
 
+class SetDisplayNameBody(BaseModel):
+    display_name: str
+
+
 class UpdateUserSettingsBody(BaseModel):
     display_name: Optional[str] = None
     default_card_style: Optional[str] = None
@@ -356,6 +360,20 @@ def create_app(
         except InvalidActionError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         return {"ok": True}
+
+    @app.patch("/api/admin/users/{username}/display-name")
+    async def api_admin_set_display_name(
+        username: str, body: SetDisplayNameBody, request: Request
+    ):
+        _require_admin(request)
+        try:
+            hub.room.update_user_settings(
+                username=username, display_name=body.display_name
+            )
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        await hub.broadcast_sync_all()
+        return {"users": hub.room.list_users_admin()}
 
     @app.delete("/api/admin/users/{username}")
     async def api_admin_delete_user(username: str, request: Request):

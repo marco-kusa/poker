@@ -1976,20 +1976,22 @@ function renderAdminScreen() {
       const roleLabel = u.is_admin ? "Admin" : "Player";
       const netCls = u.total_net > 0 ? "pos" : u.total_net < 0 ? "neg" : "muted";
       const isSelf = u.username === state.viewer;
+      const safeDname = String(u.display_name || u.username).replaceAll('"', "&quot;");
       return `
         <div class="admin-user-row">
           <div>
             <strong>${u.username}</strong>
-            ${u.display_name && u.display_name !== u.username ? `<span class="muted" style="font-size:11px;">(${u.display_name})</span>` : ""}
             <span class="role-pill ${roleCls}">${roleLabel}</span>
             <div class="muted" style="font-size:11px; margin-top:2px;">
-              Hands: ${u.hands_played} • P/L: <strong class="${netCls}">${fmtSigned(u.total_net)}</strong>
+              Wallet: <strong class="pos">${fmtMoney(u.balance)}</strong>
               • In Play: ${fmtMoney(u.chips_in_play)}
+              • Hands: ${u.hands_played}
+              • P/L: <strong class="${netCls}">${fmtSigned(u.total_net)}</strong>
             </div>
           </div>
-          <div>
-            <span class="muted" style="font-size:11px;">Wallet:</span>
-            <strong class="pos">${fmtMoney(u.balance)}</strong>
+          <div class="admin-bankroll-edit">
+            <input type="text" maxlength="20" value="${safeDname}" data-dname-input="${u.username}" placeholder="Table name" style="width:128px;" />
+            <button class="btn btn-ghost btn-sm" data-save-dname="${u.username}">Name</button>
           </div>
           <div class="admin-bankroll-edit">
             <input type="number" min="0" step="100" value="${u.balance}" data-bal-input="${u.username}" />
@@ -2003,6 +2005,29 @@ function renderAdminScreen() {
       `;
     })
     .join("");
+
+  els.adminUsersList.querySelectorAll("[data-save-dname]").forEach((btn) => {
+    btn.onclick = async () => {
+      const uname = btn.dataset.saveDname;
+      const inp = els.adminUsersList.querySelector(`[data-dname-input="${uname}"]`);
+      const display_name = (inp?.value || "").trim();
+      if (!display_name) {
+        showToast("Table name cannot be empty");
+        return;
+      }
+      const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}/display-name`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ display_name }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.detail || "Failed to update player table name");
+      } else {
+        showToast(`Table name updated to "${display_name}"`, true);
+      }
+    };
+  });
 
   els.adminUsersList.querySelectorAll("[data-save-bal]").forEach((btn) => {
     btn.onclick = async () => {
