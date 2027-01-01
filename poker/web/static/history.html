@@ -58,6 +58,40 @@
       font-size: 9px; padding: 1px 4px; border-radius: 4px;
       background: rgba(148,163,184,0.2); color: #94a3b8; margin-left: 4px;
     }
+    .tag.fold-tag {
+      background: rgba(148,163,184,0.12); color: #64748b;
+    }
+    .board-row {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px;
+    }
+    .board-label {
+      color: #8b98ab; font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.6px; margin-right: 4px;
+    }
+    .cards-inline {
+      display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    }
+    .card-chip {
+      display: inline-flex; align-items: center; justify-content: center; gap: 1px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 800; line-height: 1; border-radius: 5px;
+      background: #f8fafc; border: 1.5px solid #cbd5e1;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.35);
+      user-select: none;
+    }
+    .card-chip.board-card {
+      font-size: 15px; padding: 5px 8px; min-width: 38px;
+    }
+    .card-chip.hole-card {
+      font-size: 13px; padding: 3px 6px; min-width: 31px;
+    }
+    .card-chip.suit-heart { color: #dc2626; border-color: #fca5a5; }
+    .card-chip.suit-diamond { color: #dc2626; border-color: #fca5a5; }
+    .card-chip.suit-spade { color: #0f172a; border-color: #cbd5e1; }
+    .card-chip.suit-club { color: #0f172a; border-color: #cbd5e1; }
+    .card-chip.four-color.suit-diamond { color: #1d4ed8; border-color: #93c5fd; }
+    .card-chip.four-color.suit-club { color: #15803d; border-color: #86efac; }
+    .card-chip.is-folded { opacity: 0.58; filter: saturate(0.75); }
     .players-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
     .players-tbl th, .players-tbl td {
       text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.06);
@@ -131,12 +165,39 @@
         .replaceAll(">", "&gt;");
     }
 
+    function renderCardChip(card, { fourColor = false, variant = "hole", folded = false } = {}) {
+      const raw = String(card || "");
+      if (!raw) return "";
+      const suit = raw.slice(-1);
+      const rawRank = raw.slice(0, -1);
+      const rank = rawRank === "T" ? "10" : rawRank;
+      const suitCls =
+        suit === "♥"
+          ? "suit-heart"
+          : suit === "♦"
+          ? "suit-diamond"
+          : suit === "♣"
+          ? "suit-club"
+          : "suit-spade";
+      const cls = [
+        "card-chip",
+        variant === "board" ? "board-card" : "hole-card",
+        suitCls,
+        fourColor ? "four-color" : "",
+        folded ? "is-folded" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      return `<span class="${cls}">${esc(rank)}${esc(suit)}</span>`;
+    }
+
     function renderHistory(data) {
       document.title = `History — ${data.name} (${data.id})`;
       elName.textContent = data.name;
       elId.textContent = data.id;
       elLive.style.display = data.live ? "inline-flex" : "none";
-      elMeta.textContent = `Blinds ${data.blinds} • ${data.max_seats}-Max • Deck: ${data.card_style}${data.four_color ? " (4-color)" : ""} • ${data.hands.length} hand(s)`;
+      const fourColor = Boolean(data.four_color);
+      elMeta.textContent = `Blinds ${data.blinds} • ${data.max_seats}-Max • Deck: ${data.card_style}${fourColor ? " (4-color)" : ""} • ${data.hands.length} hand(s)`;
 
       if (!data.hands || !data.hands.length) {
         elHands.innerHTML = `<div class="hand-card muted">No hands recorded yet. Waiting for deal...</div>`;
@@ -144,7 +205,12 @@
       }
 
       elHands.innerHTML = [...data.hands].reverse().map((h) => {
-        const boardStr = (h.board || []).map(esc).join("  ") || "—";
+        const boardCards = (h.board || [])
+          .map((c) => renderCardChip(c, { fourColor, variant: "board" }))
+          .join("");
+        const boardHtml = boardCards
+          ? `<div class="board-row"><span class="board-label">Board</span>${boardCards}</div>`
+          : `<div class="board-row"><span class="board-label">Board</span><span class="muted">Pre-flop (no board)</span></div>`;
         const statusPill = h.in_progress
           ? `<span class="pill warn">Live • In Progress</span>`
           : `<span class="pill">Completed</span>`;
@@ -152,11 +218,14 @@
         const playerRows = (h.players || []).map((p) => {
           const netCls = p.net > 0 ? "pos" : p.net < 0 ? "neg" : "";
           const netSign = p.net > 0 ? "+" : "";
+          const holeHtml = (p.cards && p.cards.length)
+            ? `<span class="cards-inline">${p.cards.map((c) => renderCardChip(c, { fourColor, variant: "hole", folded: Boolean(p.folded) })).join("")}</span>`
+            : `<span class="muted">—</span>`;
           return `
             <tr>
-              <td><strong>${esc(p.name)}</strong>${p.is_bot ? '<span class="tag">BOT</span>' : ""}</td>
+              <td><strong>${esc(p.name)}</strong>${p.is_bot ? '<span class="tag">BOT</span>' : ""}${p.folded ? '<span class="tag fold-tag">FOLD</span>' : ""}</td>
               <td>${esc(p.position)}</td>
-              <td>${(p.cards || []).map(esc).join(" ") || "—"}</td>
+              <td>${holeHtml}</td>
               <td>$${Number(p.starting_stack).toLocaleString()}</td>
               <td>$${Number(p.ending_stack).toLocaleString()}</td>
               <td class="${netCls}">${netSign}$${Number(p.net).toLocaleString()}</td>
@@ -194,12 +263,12 @@
             <div class="hand-head">
               <div>
                 <h3>Hand #${h.hand_number} <span class="code">${esc(h.hand_id.slice(0, 12))}</span> ${statusPill}</h3>
-                <div class="muted" style="margin-top:3px;">Board: <strong>${boardStr}</strong></div>
+                ${boardHtml}
               </div>
               <div class="muted">Pot: <strong>$${Number(h.pot_total || 0).toLocaleString()}</strong></div>
             </div>
             <table class="players-tbl">
-              <thead><tr><th>Player</th><th>Pos</th><th>Cards</th><th>Start</th><th>End</th><th>Net</th></tr></thead>
+              <thead><tr><th>Player</th><th>Pos</th><th>Hole Cards</th><th>Start</th><th>End</th><th>Net</th></tr></thead>
               <tbody>${playerRows}</tbody>
             </table>
             <div class="actions-box">${actionRows || '<div class="muted">No actions yet.</div>'}</div>

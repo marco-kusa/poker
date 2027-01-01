@@ -999,11 +999,9 @@ class LiveTable:
         return state
 
     def _sanitize_archived_hand(self, h: dict, viewer: str, is_admin: bool = False) -> dict:
-        """Mask folded/hidden hole cards for non-admin viewers on archived hands."""
-        showdown_names = {s["player"] for s in h.get("showdown", [])}
+        """Return a concluded archived hand with all players' hole cards revealed."""
         players = []
         for p in h.get("players", []):
-            reveal = is_admin or (p["name"] == viewer) or (p["name"] in showdown_names and not p.get("folded"))
             players.append(
                 {
                     "name": p["name"],
@@ -1013,7 +1011,7 @@ class LiveTable:
                     "ending_stack": p["ending_stack"],
                     "won": p["won"],
                     "net": p["net"],
-                    "cards": p["cards"] if reveal else [],
+                    "cards": list(p.get("cards") or []),
                     "folded": p["folded"],
                 }
             )
@@ -1065,8 +1063,9 @@ class LiveTable:
                                 if (
                                     p.cards
                                     and (
-                                        p.name == viewer
-                                        or (cur.phase == "HAND_OVER" and not cur.over and p.curbet != "Fold")
+                                        cur.phase == "HAND_OVER"
+                                        or is_admin
+                                        or p.name == viewer
                                     )
                                 )
                                 else []

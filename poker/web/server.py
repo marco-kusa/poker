@@ -449,9 +449,44 @@ def create_app(
         archived_str = datetime.fromtimestamp(data["archived_at"]).strftime(
             "%Y-%m-%d %H:%M:%S"
         )
+        four_color = bool(data.get("four_color", False))
+
+        def _render_card_chip(card_str: str, variant: str = "hole", folded: bool = False) -> str:
+            if not card_str:
+                return ""
+            suit = card_str[-1]
+            raw_rank = card_str[:-1]
+            rank = "10" if raw_rank == "T" else raw_rank
+            suit_cls = (
+                "suit-heart"
+                if suit == "♥"
+                else "suit-diamond"
+                if suit == "♦"
+                else "suit-club"
+                if suit == "♣"
+                else "suit-spade"
+            )
+            cls = " ".join(
+                c
+                for c in (
+                    "card-chip",
+                    "board-card" if variant == "board" else "hole-card",
+                    suit_cls,
+                    "four-color" if four_color else "",
+                    "is-folded" if folded else "",
+                )
+                if c
+            )
+            return f'<span class="{cls}">{escape(rank)}{escape(suit)}</span>'
+
         hands_html_parts = []
         for h in reversed(data["hands"]):
-            board_str = " ".join(escape(c) for c in h["board"]) or "—"
+            board_chips = "".join(_render_card_chip(c, "board") for c in h["board"])
+            board_html = (
+                f'<div class="board-row"><span class="board-label">Board</span>{board_chips}</div>'
+                if board_chips
+                else '<div class="board-row"><span class="board-label">Board</span><span class="muted">Pre-flop (no board)</span></div>'
+            )
             status_tag = (
                 '<span class="pill warn">In Progress</span>'
                 if h.get("in_progress")
@@ -459,9 +494,11 @@ def create_app(
             )
             players_rows = "".join(
                 f"<tr>"
-                f"<td><strong>{escape(p['name'])}</strong>{' <span class=\"tag\">BOT</span>' if p['is_bot'] else ''}</td>"
+                f"<td><strong>{escape(p['name'])}</strong>"
+                f"{' <span class=\"tag\">BOT</span>' if p['is_bot'] else ''}"
+                f"{' <span class=\"tag fold-tag\">FOLD</span>' if p.get('folded') else ''}</td>"
                 f"<td>{escape(p['position'])}</td>"
-                f"<td>{' '.join(escape(c) for c in p['cards']) or '—'}</td>"
+                f"<td><span class=\"cards-inline\">{''.join(_render_card_chip(c, 'hole', bool(p.get('folded'))) for c in p['cards']) or '<span class=\"muted\">—</span>'}</span></td>"
                 f"<td>${p['starting_stack']:,}</td>"
                 f"<td>${p['ending_stack']:,}</td>"
                 f"<td class=\"{'pos' if p['net'] > 0 else 'neg' if p['net'] < 0 else ''}\">{'+' if p['net'] > 0 else ''}${p['net']:,}</td>"
@@ -481,12 +518,12 @@ def create_app(
                   <div class="hand-head">
                     <div>
                       <h3>Hand #{h['hand_number']} <span class="code">{escape(h['hand_id'][:12])}</span> {status_tag}</h3>
-                      <div class="muted">Board: <strong>{board_str}</strong></div>
+                      {board_html}
                     </div>
                     <div class="muted">Pot: <strong>${h['pot_total']:,}</strong></div>
                   </div>
                   <table class="players-tbl">
-                    <thead><tr><th>Player</th><th>Pos</th><th>Cards</th><th>Start</th><th>End</th><th>Net</th></tr></thead>
+                    <thead><tr><th>Player</th><th>Pos</th><th>Hole Cards</th><th>Start</th><th>End</th><th>Net</th></tr></thead>
                     <tbody>{players_rows}</tbody>
                   </table>
                   <div class="actions-box">{action_lines or '<div class="muted">No actions recorded.</div>'}</div>
@@ -533,6 +570,24 @@ def create_app(
       background: #121924; border: 1px solid rgba(255,255,255,0.09);
       border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;
     }}
+    .board-row {{ display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }}
+    .board-label {{ color: #8b98ab; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; margin-right: 4px; }}
+    .cards-inline {{ display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }}
+    .card-chip {{
+      display: inline-flex; align-items: center; justify-content: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 800; line-height: 1; border-radius: 5px;
+      background: #f8fafc; border: 1.5px solid #cbd5e1;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.35);
+    }}
+    .card-chip.board-card {{ font-size: 15px; padding: 5px 8px; min-width: 38px; }}
+    .card-chip.hole-card {{ font-size: 13px; padding: 3px 6px; min-width: 31px; }}
+    .card-chip.suit-heart, .card-chip.suit-diamond {{ color: #dc2626; border-color: #fca5a5; }}
+    .card-chip.suit-spade, .card-chip.suit-club {{ color: #0f172a; border-color: #cbd5e1; }}
+    .card-chip.four-color.suit-diamond {{ color: #1d4ed8; border-color: #93c5fd; }}
+    .card-chip.four-color.suit-club {{ color: #15803d; border-color: #86efac; }}
+    .card-chip.is-folded {{ opacity: 0.58; filter: saturate(0.75); }}
+    .tag.fold-tag {{ background: rgba(148,163,184,0.12); color: #64748b; }}
     .hand-head {{ display: flex; justify-content: space-between; align-items: center; gap: 12px; }}
     h3 {{ font-size: 15px; display: flex; align-items: center; gap: 8px; }}
     .pill {{

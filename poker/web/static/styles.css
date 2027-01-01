@@ -2063,24 +2063,41 @@ body.is-resizing-sidebar * {
 }
 .prev-board-line {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 1px;
   padding-left: 14px;
+  margin-top: 4px;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 5px;
 }
 .hist-card {
-  padding: 0;
-  background: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 800;
+  line-height: 1;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
-.hist-card.suit-spade { color: #eef2f7; }
-.hist-card.suit-heart { color: #f87171; }
-.hist-card.suit-diamond { color: #f87171; }
-.hist-card.suit-club { color: #eef2f7; }
-.hist-card.four-color.suit-diamond { color: #60a5fa; }
-.hist-card.four-color.suit-club { color: #34d399; }
+.hist-card.hist-card-board {
+  font-size: 12px;
+  padding: 3px 6px;
+  min-width: 28px;
+}
+.hist-card.hist-card-sm {
+  font-size: 11px;
+  padding: 2px 4px;
+  min-width: 24px;
+}
+.hist-card.suit-spade { color: #0f172a; border-color: #cbd5e1; }
+.hist-card.suit-heart { color: #dc2626; border-color: #fca5a5; }
+.hist-card.suit-diamond { color: #dc2626; border-color: #fca5a5; }
+.hist-card.suit-club { color: #0f172a; border-color: #cbd5e1; }
+.hist-card.four-color.suit-diamond { color: #1d4ed8; border-color: #93c5fd; }
+.hist-card.four-color.suit-club { color: #15803d; border-color: #86efac; }
+.hist-card.is-folded { opacity: 0.6; filter: saturate(0.75); }
 .prev-hand-body {
   padding: 5px 6px 7px;
   display: flex;
@@ -2108,16 +2125,24 @@ body.is-resizing-sidebar * {
 }
 .prev-result-row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto auto;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   font-size: 11px;
+}
+.prev-hole-cards {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 .prev-result-row .r-name {
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.prev-result-row .r-name.is-folded {
+  opacity: 0.68;
 }
 .prev-result-row .r-name.you {
   color: #7dd3fc;

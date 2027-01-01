@@ -1611,10 +1611,37 @@ function getLastStreetFromHand(ph) {
   return street;
 }
 
-function renderPrevHandResultsHtml(players) {
-  const rows = [...(players || [])]
-    .filter((p) => p.net !== 0 || p.won > 0)
-    .sort((a, b) => b.net - a.net);
+function renderHistoryCardBadge(c, fourColor, { small = false, folded = false } = {}) {
+  const raw = String(c || "");
+  if (!raw) return "";
+  const suit = raw.slice(-1);
+  const rawRank = raw.slice(0, -1);
+  const rank = rawRank === "T" ? "10" : rawRank;
+  const suitCls =
+    suit === "♥"
+      ? "suit-heart"
+      : suit === "♦"
+      ? "suit-diamond"
+      : suit === "♣"
+      ? "suit-club"
+      : "suit-spade";
+  const cls = [
+    "hist-card",
+    suitCls,
+    fourColor ? "four-color" : "",
+    small ? "hist-card-sm" : "hist-card-board",
+    folded ? "is-folded" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return `<span class="${cls}">${esc(rank)}${esc(suit)}</span>`;
+}
+
+function renderPrevHandResultsHtml(players, fourColor = false) {
+  const rows = [...(players || [])].sort((a, b) => {
+    if (b.net !== a.net) return b.net - a.net;
+    return Number(Boolean(a.folded)) - Number(Boolean(b.folded));
+  });
 
   if (!rows.length) {
     return "";
@@ -1622,15 +1649,22 @@ function renderPrevHandResultsHtml(players) {
 
   return `
     <div class="prev-results-box">
-      <div class="prev-results-title">Hand Results</div>
+      <div class="prev-results-title">Players &amp; Hole Cards</div>
       ${rows
         .map((p) => {
           const cls = p.net > 0 ? "pos" : p.net < 0 ? "neg" : "muted";
           const isYou = p.name === state.viewer;
           const label = displayNameOf(p.name);
+          const cardsHtml =
+            p.cards && p.cards.length
+              ? `<span class="prev-hole-cards">${p.cards
+                  .map((c) => renderHistoryCardBadge(c, fourColor, { small: true, folded: Boolean(p.folded) }))
+                  .join("")}</span>`
+              : `<span class="muted">—</span>`;
           return `
             <div class="prev-result-row">
-              <span class="r-name ${isYou ? "you" : ""}">${label}</span>
+              <span class="r-name ${isYou ? "you" : ""}${p.folded ? " is-folded" : ""}">${esc(label)}</span>
+              ${cardsHtml}
               <span class="r-net ${cls}">${fmtSigned(p.net)}</span>
             </div>`;
         })
@@ -1641,18 +1675,7 @@ function renderPrevHandResultsHtml(players) {
 function renderHistoryBoardHtml(board, fourColor) {
   if (!board || !board.length) return "";
   const cards = board
-    .map((c) => {
-      const suit = c.slice(1);
-      const suitCls =
-        suit === "♥"
-          ? "suit-heart"
-          : suit === "♦"
-          ? "suit-diamond"
-          : suit === "♣"
-          ? "suit-club"
-          : "suit-spade";
-      return `<span class="hist-card ${suitCls}${fourColor ? " four-color" : ""}">${c}</span>`;
-    })
+    .map((c) => renderHistoryCardBadge(c, fourColor, { small: false }))
     .join("");
   return `<div class="prev-board-line">${cards}</div>`;
 }
@@ -1704,7 +1727,7 @@ function renderHistoryAndSeatPanel(table) {
               </summary>
               <div class="prev-hand-body">
                 ${renderHistoryEntriesHtml(ph.history)}
-                ${renderPrevHandResultsHtml(ph.players)}
+                ${renderPrevHandResultsHtml(ph.players, fourColor)}
               </div>
             </details>`;
         })
