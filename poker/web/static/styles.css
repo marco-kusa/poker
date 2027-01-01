@@ -1292,6 +1292,16 @@ body.is-resizing-sidebar * {
   opacity: 0.48;
 }
 
+.seat.is-sitting-out {
+  opacity: 0.48;
+  filter: grayscale(0.92);
+}
+
+.table-stack.is-sitting-out {
+  opacity: 0.4;
+  filter: grayscale(0.88);
+}
+
 .seat.is-folded .seat-cards {
   opacity: 0.45;
   filter: saturate(0.55);
@@ -1436,6 +1446,7 @@ body.is-resizing-sidebar * {
 }
 
 .seat-badge.folded { color: var(--text-muted); }
+.seat-badge.sitting-out { color: #94a3b8; letter-spacing: 0.8px; font-weight: 800; }
 .seat-badge.allin { color: var(--red); }
 .seat-badge.won { color: var(--green); }
 

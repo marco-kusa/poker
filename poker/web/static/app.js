@@ -1118,15 +1118,17 @@ function renderSeats(table) {
   const awardTargets = [];
   const lossTargets = [];
 
-  // Compute preflop acting order badges (SB, BB, 1, 2, 3...) for every non-dealer player
+  // Compute preflop acting order badges (SB, BB, 1, 2, 3...) for every non-dealer active player
+  const sittingOutSet = new Set(table.sitting_out_players || []);
   const orderBadgeMap = new Map();
   if (inHand && seats.length > 0) {
-    const bbIdx = seats.findIndex((p) => (p.position || "").trim() === "Big Blind");
-    const dealerIdxInSeats = seats.findIndex((p) => Boolean(p.is_dealer));
+    const activeSeats = seats.filter((sp) => !(sp.sitting_out || sittingOutSet.has(sp.name)));
+    const bbIdx = activeSeats.findIndex((p) => (p.position || "").trim() === "Big Blind");
+    const dealerIdxInSeats = activeSeats.findIndex((p) => Boolean(p.is_dealer));
     let num = 1;
-    const startIdx = bbIdx >= 0 ? (bbIdx + 1) % seats.length : (dealerIdxInSeats >= 0 ? (dealerIdxInSeats + 1) % seats.length : 0);
-    for (let step = 0; step < seats.length; step++) {
-      const sp = seats[(startIdx + step) % seats.length];
+    const startIdx = bbIdx >= 0 ? (bbIdx + 1) % activeSeats.length : (dealerIdxInSeats >= 0 ? (dealerIdxInSeats + 1) % activeSeats.length : 0);
+    for (let step = 0; step < activeSeats.length; step++) {
+      const sp = activeSeats[(startIdx + step) % activeSeats.length];
       if (sp.is_dealer) continue;
       const posStr = (sp.position || "").trim();
       if (posStr === "Small Blind") {
@@ -1166,10 +1168,11 @@ function renderSeats(table) {
     const [stackLeftPct, stackTopPct] = stackLayout[i] || [50, 50];
     const [betLeftPct, betTopPct] = betLayout[i] || [stackLeftPct, stackTopPct];
     const isHero = p.name === state.viewer;
-    const isDealer = Boolean(p.is_dealer);
-    const isActive = Boolean(p.is_current && hand && hand.phase === "WAITING_FOR_ACTION");
-    const isWinner = Boolean(hand && hand.phase === "HAND_OVER" && p.hand_winnings > 0);
-    const isFolded = Boolean(p.folded);
+    const isSittingOut = Boolean(p.sitting_out || sittingOutSet.has(p.name));
+    const isDealer = Boolean(p.is_dealer) && !isSittingOut;
+    const isActive = Boolean(p.is_current && hand && hand.phase === "WAITING_FOR_ACTION") && !isSittingOut;
+    const isWinner = Boolean(hand && hand.phase === "HAND_OVER" && p.hand_winnings > 0) && !isSittingOut;
+    const isFolded = Boolean(p.folded) && !isSittingOut;
     const isDisconnected = !p.is_bot && disconnectedSet.has(p.name);
 
     if (isDealer) {
@@ -1186,6 +1189,7 @@ function renderSeats(table) {
       isActive ? "is-active" : "",
       isWinner ? "is-winner" : "",
       isFolded ? "is-folded" : "",
+      isSittingOut ? "is-sitting-out" : "",
       isDisconnected ? "is-disconnected" : "",
     ]
       .filter(Boolean)
@@ -1193,12 +1197,13 @@ function renderSeats(table) {
 
     snode.root.style.left = `${stackLeftPct}%`;
     snode.root.style.top = `${stackTopPct}%`;
+    snode.root.classList.toggle("is-sitting-out", isSittingOut);
 
     const cardStyle = table.card_style || "classic";
     const cardBackStyle = table.card_back_style || cardStyle;
     const fourColor = Boolean(table.four_color);
     let cardsKey = "empty";
-    if (inHand) {
+    if (inHand && !isSittingOut) {
       if (p.cards && p.cards.length) {
         cardsKey = `${handId}:face:${p.cards.join(",")}:${cardStyle}:${fourColor}`;
       } else if (!isFolded) {
@@ -1292,7 +1297,10 @@ function renderSeats(table) {
 
     let badgeText = "";
     let badgeClass = "seat-badge";
-    if (isWinner) {
+    if (isSittingOut) {
+      badgeText = "SITTING OUT";
+      badgeClass += " sitting-out";
+    } else if (isWinner) {
       const displayWon = handNet !== null ? handNet : p.hand_winnings;
       badgeText = displayWon > 0 ? `WON +$${displayWon}` : "SPLIT";
       badgeClass += " won";

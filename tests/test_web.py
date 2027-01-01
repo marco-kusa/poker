@@ -901,6 +901,12 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 held_stack = st["sit_out_stack"]
                 self.assertGreater(held_stack, 0)
                 self.assertIsNone(main._find_seat("alice"))
+                # Alice remains visible in table seats (grayed out / sitting_out) while not dealt cards
+                self.assertIn("alice", st["sitting_out_players"])
+                alice_seat = next((s for s in st["seats"] if s["name"] == "alice"), None)
+                self.assertIsNotNone(alice_seat)
+                self.assertTrue(alice_seat["sitting_out"])
+                self.assertEqual(alice_seat["stack"], held_stack)
 
                 # Game continues dealing hands to the other players while alice sits out
                 h_before = main.table.hand_number

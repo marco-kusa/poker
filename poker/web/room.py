@@ -410,7 +410,7 @@ class LiveTable:
             else:
                 self.get_bankroll(uname).deposit_cash_out(top_up, self.id, self.name)
 
-        # 1c. Process pending sit-outs (remove from active seats but hold stack & seat for 10 min)
+        # 1c. Process pending sit-outs (remove from active seats but hold stack & seat index for 10 min)
         for uname, info in list(self.human_seats.items()):
             if info.get("pending_sit_out") and not info.get("sitting_out"):
                 seat = self._find_seat(uname)
@@ -419,6 +419,7 @@ class LiveTable:
                 info["sit_out_until"] = time.time() + self.sit_out_timeout
                 info["sit_out_stack"] = seat.stack.value if seat is not None else int(info.get("sit_out_stack", 0))
                 if seat is not None:
+                    info["sit_out_seat_idx"] = self.table.seats.index(seat)
                     self.table.seats.remove(seat)
 
         # 1d. Process pending returns from sit-out
@@ -428,6 +429,7 @@ class LiveTable:
                 info["sitting_out"] = False
                 info["sit_out_until"] = None
                 stack_val = int(info.pop("sit_out_stack", 0))
+                saved_idx = info.pop("sit_out_seat_idx", None)
                 if stack_val > 0 and self._find_seat(uname) is None:
                     human_player = Player(
                         uname, ValueContainer(stack_val), agent=None, is_bot=False
@@ -438,6 +440,9 @@ class LiveTable:
                             self.table.seats[self.table.seats.index(bot_to_replace)] = human_player
                         else:
                             self.table.seats.append(human_player)
+                    elif saved_idx is not None:
+                        insert_at = max(0, min(int(saved_idx), len(self.table.seats)))
+                        self.table.seats.insert(insert_at, human_player)
                     else:
                         self.table.seats.append(human_player)
 
@@ -938,6 +943,40 @@ class LiveTable:
             if (seat_info and seat_info.get("sitting_out"))
             else 0
         )
+        # Keep sitting-out humans visible on the table at their reserved seat (grayed out)
+        sitting_out_names = []
+        seats_list = list(state.get("seats", []))
+        existing_seat_names = {s.get("name") for s in seats_list}
+        sit_out_entries = [
+            (int(info.get("sit_out_seat_idx", len(seats_list))), uname, info)
+            for uname, info in self.human_seats.items()
+            if info.get("sitting_out")
+        ]
+        sit_out_entries.sort(key=lambda item: item[0])
+        for idx, uname, info in sit_out_entries:
+            sitting_out_names.append(uname)
+            if uname not in existing_seat_names:
+                seat_obj = {
+                    "name": uname,
+                    "stack": int(info.get("sit_out_stack", 0)),
+                    "is_bot": False,
+                    "is_dealer": False,
+                    "position": "",
+                    "sitting_out": True,
+                    "sit_out_until": info.get("sit_out_until"),
+                    "cards": [],
+                    "folded": False,
+                    "all_in": False,
+                    "curbet": 0,
+                    "last_action": None,
+                    "is_current": False,
+                    "hand_winnings": 0,
+                }
+                insert_at = max(0, min(idx, len(seats_list)))
+                seats_list.insert(insert_at, seat_obj)
+                existing_seat_names.add(uname)
+        state["seats"] = seats_list
+        state["sitting_out_players"] = sitting_out_names
         state["human_buy_in"] = seat_info["buy_in"] if seat_info else 0
         state["paused"] = self.paused
         state["pause_reason"] = self.pause_reason
