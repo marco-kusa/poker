@@ -704,12 +704,15 @@ function renderSwissMinimalCard(rank, displayRank, suit, color, theme) {
   `;
 }
 
-// Vectorized custom Tarot de Marseille artwork registry ("<rank><suit>" -> SVG path).
-// Add new vectorized face cards here as they are created.
+// Full-card vectorized Tarot de Marseille SVGs rendered verbatim (no extra frame/indices overlaid).
+const TAROT_FULL_CARDS = {
+  "A♠": "/static/assets/tarot/AS.svg?v=2",
+  "J♦": "/static/assets/tarot/JD.svg?v=2",
+};
+
+// Figure-only vectorized Tarot artwork rendered inside the Marseille frame + indices.
 const TAROT_CUSTOM_ART = {
-  "A♠": "/static/assets/tarot/AS.svg",
   "Q♦": "/static/assets/tarot/QD.svg",
-  "J♦": "/static/assets/tarot/JD.svg",
 };
 
 /**
@@ -930,6 +933,23 @@ export function renderCardSVG(
   const gradId = `cf_${style}`;
 
   if (style === "tarot") {
+    const fullUrl = TAROT_FULL_CARDS[`${rank}${suit}`];
+    if (fullUrl) {
+      return `
+        <div class="playing-card ${extraClass}" data-card="${cardStr}" aria-label="${displayRank}${suit}">
+          <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+            <defs>
+              <clipPath id="tarot_full_clip">
+                <rect x="1" y="1" width="98" height="138" rx="9"/>
+              </clipPath>
+            </defs>
+            <rect x="1" y="1" width="98" height="138" rx="9" fill="#faf6ea"/>
+            <image href="${fullUrl}" x="1" y="1" width="98" height="138" preserveAspectRatio="xMidYMid slice" clip-path="url(#tarot_full_clip)"/>
+            <rect x="1" y="1" width="98" height="138" rx="9" fill="none" stroke="rgba(20,18,16,0.35)" stroke-width="1.2"/>
+          </svg>
+        </div>
+      `;
+    }
     return `
       <div class="playing-card ${extraClass}" data-card="${cardStr}" aria-label="${displayRank}${suit}">
         <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
