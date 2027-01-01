@@ -2031,37 +2031,57 @@ function getActionClass(action) {
 }
 
 function renderHistoryEntriesHtml(entries) {
-  return (entries || [])
-    .map((entry) => {
-      if (!entry || entry[0] === "Hand Id:") return "";
-      if (entry[0] === "New Street:") {
-        const sCls = getStreetClass(entry[1]);
-        return `<div class="history-item street-sep ${sCls}">${entry[1]}</div>`;
-      }
-      if (entry.length === 4) {
-        const [, name, action] = entry;
-        const aCls = getActionClass(action);
-        const label = displayNameOf(name);
-        return `
-          <div class="history-item">
-            <span class="h-player ${name === state.viewer ? "you" : ""}" title="${label}">${label}</span>
-            <span class="h-action ${aCls}">${action}</span>
-            <span class="h-amt"></span>
-          </div>`;
-      }
-      if (entry.length >= 5) {
-        const [, name, action, amt] = entry;
-        const aCls = getActionClass(action);
-        const amtHtml = amt ? `<span class="h-amt-box">$${amt}</span>` : "";
-        const label = displayNameOf(name);
-        return `
-          <div class="history-item">
-            <span class="h-player ${name === state.viewer ? "you" : ""}" title="${label}">${label}</span>
-            <span class="h-action ${aCls}">${action}</span>
-            <span class="h-amt">${amtHtml}</span>
-          </div>`;
-      }
-      return "";
+  const streetGroups = [];
+  let curGroup = null;
+  for (const entry of entries || []) {
+    if (!entry || entry[0] === "Hand Id:") continue;
+    if (entry[0] === "New Street:") {
+      curGroup = { street: entry[1], rows: [] };
+      streetGroups.push(curGroup);
+      continue;
+    }
+    if (!curGroup) {
+      curGroup = { street: entry[0] || "PreFlop", rows: [] };
+      streetGroups.push(curGroup);
+    }
+    curGroup.rows.push(entry);
+  }
+
+  return streetGroups
+    .reverse()
+    .map((grp) => {
+      const sCls = getStreetClass(grp.street);
+      const headerHtml = `<div class="history-item street-sep ${sCls}">${grp.street}</div>`;
+      const itemsHtml = grp.rows
+        .reverse()
+        .map((entry) => {
+          if (entry.length === 4) {
+            const [, name, action] = entry;
+            const aCls = getActionClass(action);
+            const label = displayNameOf(name);
+            return `
+              <div class="history-item">
+                <span class="h-player ${name === state.viewer ? "you" : ""}" title="${label}">${label}</span>
+                <span class="h-action ${aCls}">${action}</span>
+                <span class="h-amt"></span>
+              </div>`;
+          }
+          if (entry.length >= 5) {
+            const [, name, action, amt] = entry;
+            const aCls = getActionClass(action);
+            const amtHtml = amt ? `<span class="h-amt-box">$${amt}</span>` : "";
+            const label = displayNameOf(name);
+            return `
+              <div class="history-item">
+                <span class="h-player ${name === state.viewer ? "you" : ""}" title="${label}">${label}</span>
+                <span class="h-action ${aCls}">${action}</span>
+                <span class="h-amt">${amtHtml}</span>
+              </div>`;
+          }
+          return "";
+        })
+        .join("");
+      return headerHtml + itemsHtml;
     })
     .join("");
 }
@@ -2165,15 +2185,21 @@ function renderHistoryAndSeatPanel(table) {
   const historyKey = `${table.table_id}:${handId}:${history.length}:${prevHands.length}:${prevHands[prevHands.length - 1]?.hand_id || ""}:${fourColor}`;
 
   if (historyKey !== state.lastHistoryKey) {
-    const wasNearBottom =
-      els.historyLog.scrollHeight - els.historyLog.scrollTop - els.historyLog.clientHeight < 48;
+    const wasNearTop = els.historyLog.scrollTop < 48;
     state.lastHistoryKey = historyKey;
 
     let html = "";
 
-    // Up to 20 previous completed hands, collapsed by default (preserving open state)
+    // Current live hand always expanded at the top (newest events moving upwards)
+    if (history.length > 0) {
+      html += `<div class="live-hand-divider">Current Hand #${table.hand_number || 0} (Live)</div>`;
+      html += renderHistoryEntriesHtml(history);
+    }
+
+    // Up to 20 previous completed hands newest-first below the live hand
     if (prevHands.length > 0) {
-      html += prevHands
+      html += [...prevHands]
+        .reverse()
         .map((ph) => {
           const isOpen = state.expandedPrevHands.has(ph.hand_id);
           const lastStreet = getLastStreetFromHand(ph);
@@ -2195,19 +2221,15 @@ function renderHistoryAndSeatPanel(table) {
                 ${boardHtml}
               </summary>
               <div class="prev-hand-body">
-                ${renderHistoryEntriesHtml(ph.history)}
                 ${renderPrevHandResultsHtml(ph.players, fourColor)}
+                ${renderHistoryEntriesHtml(ph.history)}
               </div>
             </details>`;
         })
         .join("");
     }
 
-    // Current live hand always expanded at the bottom
-    if (history.length > 0) {
-      html += `<div class="live-hand-divider">Current Hand #${table.hand_number || 0} (Live)</div>`;
-      html += renderHistoryEntriesHtml(history);
-    } else if (!prevHands.length) {
+    if (!html) {
       html = `<div class="muted" style="font-size:12px;">Waiting for next hand...</div>`;
     }
 
@@ -2220,8 +2242,8 @@ function renderHistoryAndSeatPanel(table) {
       });
     });
 
-    if (wasNearBottom) {
-      els.historyLog.scrollTop = els.historyLog.scrollHeight;
+    if (wasNearTop) {
+      els.historyLog.scrollTop = 0;
     }
   }
 

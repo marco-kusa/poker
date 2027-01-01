@@ -309,34 +309,57 @@
         };
 
         const rowTsList = Array.isArray(h.history_timestamps) ? h.history_timestamps : [];
-        const actionRows = (h.history || []).map((row, idx) => {
-          if (!row || row[0] === "Hand Id:") return "";
+        // Group actions by street so newest street is on top and newest action within each street is on top
+        const streetGroups = [];
+        let curGroup = null;
+        (h.history || []).forEach((row, idx) => {
+          if (!row || row[0] === "Hand Id:") return;
           const tsStr = fmtTimeOnly(rowTsList[idx]);
           if (row[0] === "New Street:") {
-            return `<div class="act-row street">${tsStr ? `<span class="act-ts">${tsStr}</span>` : ""}<span>${esc(row[1])}</span></div>`;
+            curGroup = { street: row[1], tsStr, rows: [] };
+            streetGroups.push(curGroup);
+            return;
           }
-          if (row.length === 4) {
-            return `
-              <div class="act-row">
-                <span class="act-ts">${tsStr || "—"}</span>
-                <span class="muted">${esc(row[0])}</span>
-                <strong>${esc(row[1])}</strong>
-                <span class="muted">${esc(row[2])}</span>
-                <span class="act-amt"></span>
-              </div>`;
+          if (!curGroup) {
+            curGroup = { street: row[0] || "PreFlop", tsStr: "", rows: [] };
+            streetGroups.push(curGroup);
           }
-          if (row.length >= 5) {
-            return `
-              <div class="act-row">
-                <span class="act-ts">${tsStr || "—"}</span>
-                <span class="muted">${esc(row[0])}</span>
-                <strong>${esc(row[1])}</strong>
-                <span class="muted">${esc(row[2])}</span>
-                <span class="act-amt">${row[3] ? `$${esc(row[3])}` : ""}</span>
-              </div>`;
-          }
-          return "";
-        }).join("");
+          curGroup.rows.push({ row, tsStr });
+        });
+
+        const actionRows = streetGroups
+          .reverse()
+          .map((grp) => {
+            const headerHtml = `<div class="act-row street">${grp.tsStr ? `<span class="act-ts">${grp.tsStr}</span>` : ""}<span>${esc(grp.street)}</span></div>`;
+            const itemsHtml = grp.rows
+              .reverse()
+              .map(({ row, tsStr }) => {
+                if (row.length === 4) {
+                  return `
+                    <div class="act-row">
+                      <span class="act-ts">${tsStr || "—"}</span>
+                      <span class="muted">${esc(row[0])}</span>
+                      <strong>${esc(row[1])}</strong>
+                      <span class="muted">${esc(row[2])}</span>
+                      <span class="act-amt"></span>
+                    </div>`;
+                }
+                if (row.length >= 5) {
+                  return `
+                    <div class="act-row">
+                      <span class="act-ts">${tsStr || "—"}</span>
+                      <span class="muted">${esc(row[0])}</span>
+                      <strong>${esc(row[1])}</strong>
+                      <span class="muted">${esc(row[2])}</span>
+                      <span class="act-amt">${row[3] ? `$${esc(row[3])}` : ""}</span>
+                    </div>`;
+                }
+                return "";
+              })
+              .join("");
+            return headerHtml + itemsHtml;
+          })
+          .join("");
 
         const startStr = fmtFullTs(h.started_at);
         const endStr = fmtFullTs(h.timestamp);
