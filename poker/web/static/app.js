@@ -2553,18 +2553,7 @@ function renderHistoryAndSeatPanel(table) {
       const isTournRegistering = isTournSeat && table.tournament?.status === "registering";
       const isTournAbsent = isTournSeat && Boolean(table.human_absent);
       if (els.sitoutFloatingBanner) {
-        if (isTournAbsent) {
-          els.sitoutFloatingBanner.classList.remove("hidden");
-          els.sitoutFloatingBanner.innerHTML = `<span>Absent &bull; Passively Checking / Folding while blinds post</span>
-             <button type="button" id="btn-banner-absent-back" class="btn btn-primary btn-xs">I'm Back</button>`;
-          const bannerBackBtn = document.getElementById("btn-banner-absent-back");
-          if (bannerBackBtn) {
-            bannerBackBtn.onclick = () =>
-              sendMsg({ type: "SET_ABSENT", table_id: table.table_id, absent: false });
-          }
-        } else {
-          els.sitoutFloatingBanner.classList.add("hidden");
-        }
+        els.sitoutFloatingBanner.classList.add("hidden");
       }
       const topUpControls = isTournSeat
         ? isTournAbsent
