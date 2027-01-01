@@ -3842,7 +3842,7 @@ body.is-resizing-sidebar * {
   font-size: 13px;
   font-weight: 600;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
-  z-index: 100;
+  z-index: 260;
 }
 
 .toast.toast-ok {
@@ -4227,9 +4227,6 @@ body.is-resizing-sidebar * {
 }
 
 @media (max-width: 980px) {
-  .workspace { grid-template-columns: 1fr; }
-  .sidebar,
-  .sidebar-resizer { display: none; }
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
   .bankroll-grid { grid-template-columns: 1fr; }
 }
@@ -4547,7 +4544,7 @@ body.is-resizing-sidebar * {
     padding: 16px 14px;
   }
 
-  .auth-card {
+  .login-card {
     width: 92vw;
     padding: 22px 18px;
   }

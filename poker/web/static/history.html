@@ -394,9 +394,14 @@
     }
 
     let fetchPending = false;
+    let refreshQueued = false;
     async function refresh() {
-      if (fetchPending) return;
+      if (fetchPending) {
+        refreshQueued = true;
+        return;
+      }
       fetchPending = true;
+      refreshQueued = false;
       try {
         const headers = tabToken ? { Authorization: `Bearer ${tabToken}` } : {};
         const res = await fetch(`/api/tables/${encodeURIComponent(tableId)}/history`, { headers });
@@ -413,6 +418,10 @@
         renderHistory(data);
       } finally {
         fetchPending = false;
+        if (refreshQueued) {
+          refreshQueued = false;
+          refresh();
+        }
       }
     }
 

@@ -1,16 +1,6 @@
 import * as _cardsInit from "/static/cards.js?v=8";
 import * as _chipsInit from "/static/chips.js?v=4";
-import {
-  playCardDeal,
-  playCheck,
-  playChipAction,
-  playFold,
-  playPotSweep,
-  playWin,
-  playYourTurn,
-  setSoundEnabled,
-  unlockAudio,
-} from "/static/sounds.js?v=4";
+import * as _soundsInit from "/static/sounds.js?v=4";
 
 let renderCardBack = _cardsInit.renderCardBack;
 let renderCardSVG = _cardsInit.renderCardSVG;
@@ -19,6 +9,15 @@ let computeTableBetPositions = _chipsInit.computeTableBetPositions;
 let computeTableStackPositions = _chipsInit.computeTableStackPositions;
 let formatChipBreakdownTooltip = _chipsInit.formatChipBreakdownTooltip;
 let renderChipStackSVG = _chipsInit.renderChipStackSVG;
+let playCardDeal = _soundsInit.playCardDeal;
+let playCheck = _soundsInit.playCheck;
+let playChipAction = _soundsInit.playChipAction;
+let playFold = _soundsInit.playFold;
+let playPotSweep = _soundsInit.playPotSweep;
+let playWin = _soundsInit.playWin;
+let playYourTurn = _soundsInit.playYourTurn;
+let setSoundEnabled = _soundsInit.setSoundEnabled;
+let unlockAudio = _soundsInit.unlockAudio;
 
 const ACTION_KEYS = {
   Fold: "F",
@@ -680,6 +679,18 @@ function showLoginScreen(errorMessage = "") {
     } catch (_) {}
     state.ws = null;
   }
+  resetTableCaches();
+  state.preActions.clear();
+  state.seenDeals.clear();
+  state.urgentTableIds.clear();
+  state.openedTableIds = [];
+  state.closedTableIds.clear();
+  state.lastGameTableId = null;
+  try {
+    sessionStorage.removeItem(OPENED_TABLES_KEY);
+  } catch {}
+  if (els.createModal) els.createModal.classList.add("hidden");
+  if (els.styleModal) els.styleModal.classList.add("hidden");
   state.token = null;
   sessionStorage.removeItem(TOKEN_STORAGE_KEY);
   state.user = null;
@@ -1016,6 +1027,14 @@ function resetTableCaches() {
   if (state.timerRafId !== null) {
     cancelAnimationFrame(state.timerRafId);
     state.timerRafId = null;
+  }
+  if (state._sitOutTimerId) {
+    clearInterval(state._sitOutTimerId);
+    state._sitOutTimerId = null;
+  }
+  if (state._tournTimerId) {
+    clearInterval(state._tournTimerId);
+    state._tournTimerId = null;
   }
   for (let i = 0; i < 5; i++) {
     boardSlotWrappers[i].innerHTML = `<div class="board-slot"></div>`;
@@ -2490,18 +2509,18 @@ function renderHistoryEntriesHtml(entries, isTournament = false) {
     .reverse()
     .map((grp) => {
       const sCls = getStreetClass(grp.street);
-      const headerHtml = `<div class="history-item street-sep ${sCls}">${grp.street}</div>`;
+      const headerHtml = `<div class="history-item street-sep ${sCls}">${esc(grp.street)}</div>`;
       const itemsHtml = grp.rows
         .reverse()
         .map((entry) => {
           if (entry.length === 4) {
             const [, name, action] = entry;
             const aCls = getActionClass(action);
-            const label = displayNameOf(name);
+            const safeLabel = esc(displayNameOf(name));
             return `
               <div class="history-item">
-                <span class="h-player ${name === state.viewer ? "you" : ""}" title="${label}">${label}</span>
-                <span class="h-action ${aCls}">${action}</span>
+                <span class="h-player ${name === state.viewer ? "you" : ""}" title="${safeLabel}">${safeLabel}</span>
+                <span class="h-action ${aCls}">${esc(action)}</span>
                 <span class="h-amt"></span>
               </div>`;
           }
@@ -2509,13 +2528,13 @@ function renderHistoryEntriesHtml(entries, isTournament = false) {
             const [, name, action, amt] = entry;
             const aCls = getActionClass(action);
             const amtHtml = amt
-              ? `<span class="h-amt-box">${isTournament ? Number(amt).toLocaleString() : `$${amt}`}</span>`
+              ? `<span class="h-amt-box">${isTournament ? Number(amt).toLocaleString() : `$${esc(amt)}`}</span>`
               : "";
-            const label = displayNameOf(name);
+            const safeLabel = esc(displayNameOf(name));
             return `
               <div class="history-item">
-                <span class="h-player ${name === state.viewer ? "you" : ""}" title="${label}">${label}</span>
-                <span class="h-action ${aCls}">${action}</span>
+                <span class="h-player ${name === state.viewer ? "you" : ""}" title="${safeLabel}">${safeLabel}</span>
+                <span class="h-action ${aCls}">${esc(action)}</span>
                 <span class="h-amt">${amtHtml}</span>
               </div>`;
           }
@@ -3058,7 +3077,7 @@ function submitPlayerAction(action, turn) {
     const minLegalTotal = action === "Bet" ? turn.min_bet : heroCurbet + turn.min_raise_add;
     const rawTotal = Math.trunc(Number(els.betInput.value));
     const targetTotal =
-      !state.betAmountModified && rawTotal < minLegalTotal ? minLegalTotal : rawTotal;
+      !Number.isFinite(rawTotal) || rawTotal < minLegalTotal ? minLegalTotal : rawTotal;
     amount = action === "Raise" ? targetTotal - heroCurbet : targetTotal;
   }
   sendMsg({ type: "ACTION", table_id: state.selectedTab, action, amount });
@@ -3114,8 +3133,10 @@ function syncBetControls(turn, table = null) {
   els.betSlider.step = "1";
   els.betSlider.dataset.minAmt = String(defaultVal);
   els.betSlider.dataset.maxAmt = String(maxVal);
+  const betStep = Math.max(1, Math.min(10, Number(tbl?.small_blind || 10)));
   els.betInput.min = String(defaultVal);
   els.betInput.max = String(maxVal);
+  els.betInput.step = String(betStep);
   els.betSlider.value = String(amountToSliderPos(defaultVal, defaultVal, maxVal));
   els.betInput.value = String(defaultVal);
 
@@ -3802,7 +3823,7 @@ function renderBankrollScreen() {
         ${state.room.tables
           .map(
             (t) =>
-              `<button class="btn btn-primary btn-sm" data-quick-sit="${t.id}" data-buyin="${t.default_buy_in}">Sit at ${t.name} (${fmtMoney(t.default_buy_in)})</button>`
+              `<button class="btn btn-primary btn-sm" data-quick-sit="${esc(t.id)}" data-buyin="${t.default_buy_in}">Sit at ${esc(t.name)} (${fmtMoney(t.default_buy_in)})</button>`
           )
           .join("")}
       </div>
@@ -3838,7 +3859,7 @@ function renderBankrollScreen() {
         return `
           <div class="active-seat-row">
             <div>
-              <strong>${s.table_name}</strong> <span class="muted">(${s.blinds})</span>
+              <strong>${esc(s.table_name)}</strong> <span class="muted">(${esc(s.blinds)})</span>
               <div class="muted" style="font-size:11px;">
                 Stack: <strong style="color:var(--green)">${stackStr}</strong>
                 • ${isTourn ? "Entry" : "Buy-in"}: ${fmtMoney(s.buy_in)}
@@ -3847,7 +3868,7 @@ function renderBankrollScreen() {
               </div>
             </div>
             <div class="active-seat-actions">
-              <button class="btn btn-ghost btn-sm" data-goto="${s.table_id}">View</button>
+              <button class="btn btn-ghost btn-sm" data-goto="${esc(s.table_id)}">View</button>
               ${actionBtn}
             </div>
           </div>
@@ -3882,7 +3903,7 @@ function renderBankrollScreen() {
           return `
             <div class="ledger-row">
               <span class="pill pill-muted">Buy-In</span>
-              <span>${item.table_name}</span>
+              <span>${esc(item.table_name)}</span>
               <span class="neg">${fmtSigned(item.amount)}</span>
               <span class="muted">Wallet ${fmtMoney(item.balance)}</span>
             </div>`;
@@ -3891,7 +3912,7 @@ function renderBankrollScreen() {
           return `
             <div class="ledger-row">
               <span class="pill pill-muted">Cash-Out</span>
-              <span>${item.table_name}</span>
+              <span>${esc(item.table_name)}</span>
               <span class="pos">${fmtSigned(item.amount)}</span>
               <span class="muted">Wallet ${fmtMoney(item.balance)}</span>
             </div>`;
@@ -3901,7 +3922,7 @@ function renderBankrollScreen() {
           return `
             <div class="ledger-row">
               <span class="pill pill-muted">Admin</span>
-              <span>${item.table_name}</span>
+              <span>${esc(item.table_name)}</span>
               <span class="${cls}">${fmtSigned(item.amount)}</span>
               <span class="muted">Wallet ${fmtMoney(item.balance)}</span>
             </div>`;
@@ -3910,7 +3931,7 @@ function renderBankrollScreen() {
         return `
           <div class="ledger-row">
             <span class="pill pill-muted">Hand #${item.hand}</span>
-            <span>${item.table_name}</span>
+            <span>${esc(item.table_name)}</span>
             <span class="${cls}">${fmtSigned(item.net)}</span>
             <span class="muted">Stack ${fmtMoney(item.stack)}</span>
           </div>`;
@@ -3969,10 +3990,11 @@ async function applyHotAssetReload(assetVersion, mode = "soft") {
       });
     }
 
-    // 2. Dynamically re-import cards.js and chips.js
-    const [newCards, newChips] = await Promise.all([
+    // 2. Dynamically re-import cards.js, chips.js, and sounds.js
+    const [newCards, newChips, newSounds] = await Promise.all([
       import(`/static/cards.js?v=${encodeURIComponent(v)}`),
       import(`/static/chips.js?v=${encodeURIComponent(v)}`),
+      import(`/static/sounds.js?v=${encodeURIComponent(v)}`),
     ]);
     if (newCards.renderCardSVG) renderCardSVG = newCards.renderCardSVG;
     if (newCards.renderCardBack) renderCardBack = newCards.renderCardBack;
@@ -3989,6 +4011,18 @@ async function applyHotAssetReload(assetVersion, mode = "soft") {
     if (newChips.computeDealerButtonPosition) {
       computeDealerButtonPosition = newChips.computeDealerButtonPosition;
     }
+    if (newSounds.playCardDeal) playCardDeal = newSounds.playCardDeal;
+    if (newSounds.playCheck) playCheck = newSounds.playCheck;
+    if (newSounds.playChipAction) playChipAction = newSounds.playChipAction;
+    if (newSounds.playFold) playFold = newSounds.playFold;
+    if (newSounds.playPotSweep) playPotSweep = newSounds.playPotSweep;
+    if (newSounds.playWin) playWin = newSounds.playWin;
+    if (newSounds.playYourTurn) playYourTurn = newSounds.playYourTurn;
+    if (newSounds.setSoundEnabled) {
+      setSoundEnabled = newSounds.setSoundEnabled;
+      setSoundEnabled(state.room?.settings?.sound_enabled !== false);
+    }
+    if (newSounds.unlockAudio) unlockAudio = newSounds.unlockAudio;
 
     // 3. Invalidate card/chip render caches and re-render in place
     state.lastBoardKeys = ["", "", "", "", ""];
@@ -4036,11 +4070,12 @@ function renderAdminScreen() {
         const roleLabel = u.is_admin ? "Admin" : "Player";
         const netCls = u.total_net > 0 ? "pos" : u.total_net < 0 ? "neg" : "muted";
         const isSelf = u.username === state.viewer;
-        const safeDname = String(u.display_name || u.username).replaceAll('"', "&quot;");
+        const safeDname = esc(u.display_name || u.username);
+        const safeUname = esc(u.username);
         return `
           <div class="admin-user-row">
             <div>
-              <strong>${u.username}</strong>
+              <strong>${safeUname}</strong>
               <span class="role-pill ${roleCls}">${roleLabel}</span>
               <div class="muted" style="font-size:11px; margin-top:2px;">
                 Wallet: <strong class="pos">${fmtMoney(u.balance)}</strong>
@@ -4050,16 +4085,16 @@ function renderAdminScreen() {
               </div>
             </div>
             <div class="admin-bankroll-edit">
-              <input type="text" maxlength="20" value="${safeDname}" data-dname-input="${u.username}" placeholder="Table name" style="width:128px;" />
-              <button class="btn btn-ghost btn-sm" data-save-dname="${u.username}">Update</button>
+              <input type="text" maxlength="20" value="${safeDname}" data-dname-input="${safeUname}" placeholder="Table name" style="width:128px;" />
+              <button class="btn btn-ghost btn-sm" data-save-dname="${safeUname}">Update</button>
             </div>
             <div class="admin-bankroll-edit">
-              <input type="number" min="0" step="100" value="${u.balance}" data-bal-input="${u.username}" />
-              <button class="btn btn-primary btn-sm" data-save-bal="${u.username}">Set</button>
+              <input type="number" min="0" step="100" value="${u.balance}" data-bal-input="${safeUname}" />
+              <button class="btn btn-primary btn-sm" data-save-bal="${safeUname}">Set</button>
             </div>
             <div style="display:flex; gap:6px;">
-              <button class="btn btn-ghost btn-sm" data-reset-pw="${u.username}">Password</button>
-              <button class="btn btn-danger btn-sm" data-del-user="${u.username}" ${isSelf ? "disabled" : ""}>Delete</button>
+              <button class="btn btn-ghost btn-sm" data-reset-pw="${safeUname}">Password</button>
+              <button class="btn btn-danger btn-sm" data-del-user="${safeUname}" ${isSelf ? "disabled" : ""}>Delete</button>
             </div>
           </div>
         `;
@@ -4157,12 +4192,22 @@ function renderAdminScreen() {
         const balCls = b.balance === 0 ? "neg" : "pos";
         const seatedTxt =
           b.seated_tables && b.seated_tables.length
-            ? b.seated_tables.map((t) => `${t.table_name} (${fmtMoney(t.stack)})`).join(", ")
+            ? b.seated_tables
+                .map(
+                  (t) =>
+                    `${esc(t.table_name)} (${
+                      t.game_type === "tournament"
+                        ? Number(t.stack || 0).toLocaleString()
+                        : fmtMoney(t.stack)
+                    })`
+                )
+                .join(", ")
             : "Not seated";
+        const safeBname = esc(b.name);
         return `
           <div class="admin-user-row">
             <div>
-              <strong>${b.name}</strong>
+              <strong>${safeBname}</strong>
               <span class="role-pill user">Bot</span>
               <div class="muted" style="font-size:11px; margin-top:2px;">
                 Wallet: <strong class="${balCls}">${fmtMoney(b.balance)}</strong>
@@ -4173,8 +4218,8 @@ function renderAdminScreen() {
             </div>
             <div class="muted" style="font-size:11px;">${seatedTxt}</div>
             <div class="admin-bankroll-edit">
-              <input type="number" min="0" step="500" value="${b.balance}" data-bot-bal-input="${b.name}" />
-              <button type="button" class="btn btn-primary btn-sm" data-save-bot-bal="${b.name}">Set</button>
+              <input type="number" min="0" step="500" value="${b.balance}" data-bot-bal-input="${safeBname}" />
+              <button type="button" class="btn btn-primary btn-sm" data-save-bot-bal="${safeBname}">Set</button>
             </div>
             <div></div>
           </div>
@@ -4249,29 +4294,29 @@ function renderAdminScreen() {
           ? `<span class="role-pill tournament-pill">TOURN</span>`
           : `<span class="role-pill cash-pill">CASH</span>`;
         const winnerInfo = t.tournament_winner
-          ? ` • Winner: <strong>${displayNameOf(t.tournament_winner)}</strong>`
+          ? ` • Winner: <strong>${esc(displayNameOf(t.tournament_winner))}</strong>`
           : "";
         return `
           <div class="admin-user-row">
             <div>
               <a class="history-link" href="${historyUrl}" target="_blank" rel="noopener" title="Open full table history in a new tab">
-                <strong>${t.name}</strong>
+                <strong>${esc(t.name)}</strong>
                 ${typePill}
-                <span class="table-id-code">${t.id}</span>
+                <span class="table-id-code">${esc(t.id)}</span>
                 <span class="muted" style="font-size:11px;">↗</span>
               </a>
               <div class="muted" style="font-size:11px; margin-top:2px;">
-                Blinds ${t.blinds} • ${t.max_seats}-Max • ${t.hand_number} hand(s)${winnerInfo}
+                Blinds ${esc(t.blinds)} • ${t.max_seats}-Max • ${t.hand_number} hand(s)${winnerInfo}
               </div>
             </div>
             <div class="muted" style="font-size:11px;">
-              Archived ${dt}${t.deleted_by ? ` by ${t.deleted_by}` : ""}
+              Archived ${esc(dt)}${t.deleted_by ? ` by ${esc(t.deleted_by)}` : ""}
             </div>
             <div></div>
             <div style="display:flex; gap:6px;">
               <a class="btn btn-ghost btn-sm" href="${historyUrl}" target="_blank" rel="noopener">History ↗</a>
-              ${t.tournament_winner ? "" : `<button class="btn btn-primary btn-sm" data-resume-table="${t.id}">Resume</button>`}
-              <button class="btn btn-danger btn-sm" data-purge-table="${t.id}">Purge</button>
+              ${t.tournament_winner ? "" : `<button class="btn btn-primary btn-sm" data-resume-table="${esc(t.id)}">Resume</button>`}
+              <button class="btn btn-danger btn-sm" data-purge-table="${esc(t.id)}">Purge</button>
             </div>
           </div>
         `;
@@ -4571,6 +4616,16 @@ function renderAll() {
     Boolean(state.tableStates[state.selectedTab]);
   const isEmpty = isGameViewTab(state.selectedTab) && !hasTable;
 
+  if (!hasTable) {
+    if (state._sitOutTimerId) {
+      clearInterval(state._sitOutTimerId);
+      state._sitOutTimerId = null;
+    }
+    if (state._tournTimerId) {
+      clearInterval(state._tournTimerId);
+      state._tournTimerId = null;
+    }
+  }
   if (!hasTable && els.tableView) {
     els.tableView
       .querySelectorAll(
@@ -5086,12 +5141,13 @@ document.querySelectorAll(".btn-preset").forEach((btn) => {
     const basePot = isRaise ? pot + (turn.to_call || 0) : pot;
     const baseOffset = isRaise ? turn.prev_highest || 0 : 0;
 
+    const step = Math.max(1, Math.min(10, Number(table?.small_blind || 10)));
     let target = minVal;
     const preset = btn.dataset.preset;
-    if (preset === "half") target = baseOffset + Math.round((basePot * 0.5) / 10) * 10;
-    else if (preset === "pot") target = baseOffset + Math.round(basePot / 10) * 10;
-    else if (preset === "pot15") target = baseOffset + Math.round((basePot * 1.5) / 10) * 10;
-    else if (preset === "pot2") target = baseOffset + Math.round((basePot * 2.0) / 10) * 10;
+    if (preset === "half") target = baseOffset + Math.round((basePot * 0.5) / step) * step;
+    else if (preset === "pot") target = baseOffset + Math.round(basePot / step) * step;
+    else if (preset === "pot15") target = baseOffset + Math.round((basePot * 1.5) / step) * step;
+    else if (preset === "pot2") target = baseOffset + Math.round((basePot * 2.0) / step) * step;
     else if (preset === "max") target = maxVal;
 
     const clamped = Math.max(minVal, Math.min(maxVal, target));
@@ -5758,13 +5814,20 @@ function setupDraggableStyleModal() {
   let offsetX = 0;
   let offsetY = 0;
 
+  const getCardZoom = () => {
+    const z = parseFloat(getComputedStyle(card).zoom);
+    return Number.isFinite(z) && z > 0 ? z : 1;
+  };
+
   const clampPos = (x, y) => {
+    const z = getCardZoom();
     const rect = card.getBoundingClientRect();
-    const maxX = Math.max(8, window.innerWidth - rect.width - 8);
-    const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+    const maxX = Math.max(8, window.innerWidth - rect.width - 8) / z;
+    const maxY = Math.max(8, window.innerHeight - rect.height - 8) / z;
+    const minP = 8 / z;
     return [
-      Math.max(8, Math.min(maxX, x)),
-      Math.max(8, Math.min(maxY, y)),
+      Math.max(minP, Math.min(maxX, x)),
+      Math.max(minP, Math.min(maxY, y)),
     ];
   };
 
@@ -5772,21 +5835,25 @@ function setupDraggableStyleModal() {
     if (e.button !== 0) return;
     if (e.target && e.target.closest("button")) return;
     e.preventDefault();
+    const z = getCardZoom();
     const rect = card.getBoundingClientRect();
+    const curLeft = rect.left / z;
+    const curTop = rect.top / z;
     card.style.position = "fixed";
-    card.style.left = `${rect.left}px`;
-    card.style.top = `${rect.top}px`;
+    card.style.left = `${curLeft}px`;
+    card.style.top = `${curTop}px`;
     card.style.margin = "0";
     dragging = true;
     pointerId = e.pointerId;
-    offsetX = e.clientX - rect.left;
-    offsetY = e.clientY - rect.top;
+    offsetX = e.clientX / z - curLeft;
+    offsetY = e.clientY / z - curTop;
     try { handle.setPointerCapture(e.pointerId); } catch (_) {}
   });
 
   handle.addEventListener("pointermove", (e) => {
     if (!dragging) return;
-    const [nx, ny] = clampPos(e.clientX - offsetX, e.clientY - offsetY);
+    const z = getCardZoom();
+    const [nx, ny] = clampPos(e.clientX / z - offsetX, e.clientY / z - offsetY);
     card.style.left = `${nx}px`;
     card.style.top = `${ny}px`;
   });
@@ -5805,8 +5872,9 @@ function setupDraggableStyleModal() {
 
   window.addEventListener("resize", () => {
     if (card.style.position === "fixed" && !els.styleModal.classList.contains("hidden")) {
+      const z = getCardZoom();
       const rect = card.getBoundingClientRect();
-      const [nx, ny] = clampPos(rect.left, rect.top);
+      const [nx, ny] = clampPos(rect.left / z, rect.top / z);
       card.style.left = `${nx}px`;
       card.style.top = `${ny}px`;
     }
