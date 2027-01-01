@@ -659,8 +659,9 @@ html, body {
 }
 
 .app-shell {
+  position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) calc(56px * var(--ui-zoom, 1));
   height: 100vh;
   width: 100vw;
   overflow: hidden;
@@ -3681,14 +3682,18 @@ body.is-resizing-sidebar * {
 .pos { color: var(--green); }
 .neg { color: var(--red); }
 
-/* Action Dock — auto-sized grid row + wraps cleanly so nothing is cut off at any UI zoom */
+/* Action Dock — fixed to bottom over a constant-height reserved row so showing/wrapping bet controls never shifts the game area */
 .action-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px 10px;
-  min-height: 51px;
+  min-height: 56px;
   height: auto;
   width: 100%;
   max-width: 100%;
@@ -3696,8 +3701,7 @@ body.is-resizing-sidebar * {
   padding: 6px 14px;
   background: var(--bg-bar);
   border-top: 1px solid var(--border-subtle);
-  position: relative;
-  z-index: 40;
+  z-index: 45;
   overflow: visible;
 }
 
