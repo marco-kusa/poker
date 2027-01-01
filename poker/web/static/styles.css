@@ -301,11 +301,25 @@ html, body {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   overflow-x: auto;
-  scrollbar-width: none;
+  overflow-y: hidden;
+  padding: 2px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
 }
 .table-tabs::-webkit-scrollbar {
-  display: none;
+  height: 5px;
+}
+.table-tabs::-webkit-scrollbar-track {
+  background: transparent;
+}
+.table-tabs::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 999px;
+}
+.table-tabs::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
 }
 
 .tab-btn {
@@ -445,6 +459,17 @@ html, body {
 .nav-pill-btn.active {
   background: rgba(46, 204, 113, 0.22);
   border-color: var(--green);
+}
+
+.nav-pill-btn.nav-tables {
+  border-color: rgba(229, 193, 108, 0.38);
+  background: rgba(229, 193, 108, 0.1);
+  color: #fde68a;
+}
+.nav-pill-btn.nav-tables:hover,
+.nav-pill-btn.nav-tables.active {
+  background: rgba(229, 193, 108, 0.24);
+  border-color: var(--gold);
 }
 
 .nav-pill-btn.nav-options {

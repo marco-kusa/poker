@@ -45,7 +45,7 @@ function initTabTokenFromUrl() {
 
 function getInitialTabFromUrl() {
   const seg = decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, ""));
-  if (!seg || seg.includes("/")) return "main";
+  if (!seg || seg.includes("/")) return "tables";
   return seg;
 }
 
@@ -92,6 +92,8 @@ const els = {
   appShell: document.getElementById("app-shell"),
   currentUserBadge: document.getElementById("current-user-badge"),
   btnLogout: document.getElementById("btn-logout"),
+  btnNavTables: document.getElementById("btn-nav-tables"),
+  activeTablesCount: document.getElementById("active-tables-count"),
   btnNavBankroll: document.getElementById("btn-nav-bankroll"),
   btnNavOptions: document.getElementById("btn-nav-options"),
   btnNavAdmin: document.getElementById("btn-nav-admin"),
@@ -103,6 +105,10 @@ const els = {
   emptyRoomView: document.getElementById("empty-room-view"),
   btnEmptyNewTable: document.getElementById("btn-empty-new-table"),
   btnEmptyHistory: document.getElementById("btn-empty-history"),
+  tablesView: document.getElementById("tables-view"),
+  btnTablesNewTable: document.getElementById("btn-tables-new-table"),
+  tablesLobbyCount: document.getElementById("tables-lobby-count"),
+  tablesLobbyList: document.getElementById("tables-lobby-list"),
   bankrollView: document.getElementById("bankroll-view"),
   optionsView: document.getElementById("options-view"),
   adminView: document.getElementById("admin-view"),
@@ -327,12 +333,16 @@ function connect() {
       state.tableStates = msg.table_states || {};
       applyUiShape(state.room?.settings?.squared_ui !== false);
       if (
+        state.selectedTab !== "tables" &&
         state.selectedTab !== "bankroll" &&
         state.selectedTab !== "options" &&
         state.selectedTab !== "admin" &&
         !state.tableStates[state.selectedTab]
       ) {
-        state.selectedTab = state.room.tables.length > 0 ? state.room.tables[0].id : null;
+        const joined = (state.room.tables || []).find(
+          (t) => t.human_seated || t.pending_sit_in !== null
+        );
+        state.selectedTab = joined ? joined.id : "tables";
       }
       renderAll();
     } else if (msg.type === "ROOM_EVENT") {
@@ -341,6 +351,8 @@ function connect() {
       renderTopTabs();
       if (state.selectedTab === msg.table_id) {
         renderActiveTable();
+      } else if (state.selectedTab === "tables") {
+        renderTablesLobby();
       } else if (state.selectedTab === "bankroll") {
         renderBankrollScreen();
       } else if (state.selectedTab === "admin") {
@@ -348,12 +360,18 @@ function connect() {
       }
     } else if (msg.type === "TABLE_CREATED") {
       closeCreateTableModal();
-      if (msg.table_id) {
-        selectTab(msg.table_id);
+      showToast("Table created — open it as spectator from Active Tables", true);
+      if (state.selectedTab === "tables") {
+        renderTablesLobby();
+      } else {
+        selectTab("tables");
       }
     } else if (msg.type === "TABLE_DELETED") {
       if (state.selectedTab === msg.table_id) {
-        state.selectedTab = state.room?.tables?.[0]?.id || null;
+        const joined = (state.room?.tables || []).find(
+          (t) => t.id !== msg.table_id && (t.human_seated || t.pending_sit_in !== null)
+        );
+        state.selectedTab = joined ? joined.id : "tables";
         resetTableCaches();
         renderAll();
       }
@@ -370,7 +388,13 @@ function selectTab(tabId) {
   if (location.pathname !== newPath) {
     history.replaceState(null, "", newPath);
   }
-  if (tabId !== "bankroll" && tabId !== "options" && tabId !== "admin" && state.renderedTableId !== tabId) {
+  if (
+    tabId !== "tables" &&
+    tabId !== "bankroll" &&
+    tabId !== "options" &&
+    tabId !== "admin" &&
+    state.renderedTableId !== tabId
+  ) {
     resetTableCaches();
   }
   renderAll();
@@ -412,23 +436,9 @@ function resetTableCaches() {
   }
 }
 
-/* ==================== TOP TABS (Tables only; Bankroll & Admin are separate) ==================== */
+/* ==================== TOP TABS (Joined tables only; scrollable) ==================== */
 
-const tabNodes = new Map(); // table_id -> { btn, dotEl, joiningEl, nameEl, subEl, actEl, closeEl, tableName }
-let newTableTabBtn = null;
-
-function ensureNewTableBtn() {
-  if (!newTableTabBtn) {
-    const btn = document.createElement("button");
-    btn.className = "tab-btn tab-new";
-    btn.id = "btn-open-new-table";
-    btn.title = "Create a custom table";
-    btn.textContent = "+ New Table";
-    btn.addEventListener("click", openCreateTableModal);
-    newTableTabBtn = btn;
-    els.tableTabs.appendChild(btn);
-  }
-}
+const tabNodes = new Map(); // table_id -> { btn, dotEl, joiningEl, nameEl, subEl, actEl, popoutEl, closeEl, tableName }
 
 function createTableTabNode(t) {
   const btn = document.createElement("button");
@@ -492,16 +502,18 @@ function createTableTabNode(t) {
   });
 
   btn.append(dotEl, joiningEl, nameEl, subEl, actEl, popoutEl, closeEl);
-  els.tableTabs.insertBefore(btn, newTableTabBtn);
+  els.tableTabs.appendChild(btn);
   return node;
 }
 
 function renderTopTabs() {
   if (!state.room) return;
-  ensureNewTableBtn();
 
   const bankroll = state.room.bankroll;
+  const tables = state.room.tables || [];
   els.walletBalance.textContent = fmtMoney(bankroll.balance);
+  els.activeTablesCount.textContent = String(tables.length);
+  els.btnNavTables.classList.toggle("active", state.selectedTab === "tables");
   els.btnNavBankroll.classList.toggle("active", state.selectedTab === "bankroll");
   els.btnNavOptions.classList.toggle("active", state.selectedTab === "options");
   els.btnNavAdmin.classList.toggle("active", state.selectedTab === "admin");
@@ -512,17 +524,18 @@ function renderTopTabs() {
       : label;
   }
 
-  const tables = state.room.tables || [];
-  const activeIds = new Set(tables.map((t) => t.id));
+  // Only show tables the user has currently joined (seated or queued to join)
+  const joinedTables = tables.filter((t) => t.human_seated || t.pending_sit_in !== null);
+  const joinedIds = new Set(joinedTables.map((t) => t.id));
 
   for (const [tid, node] of tabNodes.entries()) {
-    if (!activeIds.has(tid)) {
+    if (!joinedIds.has(tid)) {
       node.btn.remove();
       tabNodes.delete(tid);
     }
   }
 
-  for (const t of tables) {
+  for (const t of joinedTables) {
     let node = tabNodes.get(t.id);
     if (!node) {
       node = createTableTabNode(t);
@@ -2116,7 +2129,11 @@ function renderAdminScreen() {
               <button class="btn btn-primary btn-sm" data-save-table-name="${t.id}">Rename</button>
             </div>
             <div>
-              <button class="btn btn-ghost btn-sm" data-open-table="${t.id}">Open</button>
+              ${
+                t.human_seated || t.pending_sit_in !== null
+                  ? `<button class="btn btn-ghost btn-sm" data-open-table="${t.id}">Open</button>`
+                  : `<a class="btn btn-ghost btn-sm" href="${withTokenUrl(`/${encodeURIComponent(t.id)}`)}" target="_blank" rel="noopener">Spectate ↗</a>`
+              }
             </div>
           </div>`
         )
@@ -2239,24 +2256,97 @@ function renderOptionsScreen() {
   els.optApplyAll.checked = false;
 }
 
+function renderTablesLobby() {
+  if (!state.room) return;
+  const tables = state.room.tables || [];
+  const isAdmin = Boolean(state.user?.is_admin);
+  els.tablesLobbyCount.textContent = `${tables.length} active`;
+
+  if (!tables.length) {
+    els.tablesLobbyList.innerHTML = `<div class="muted" style="font-size:12px;">No active tables right now. Click "+ New Table" to start one.</div>`;
+    return;
+  }
+
+  els.tablesLobbyList.innerHTML = tables
+    .map((t) => {
+      const joined = Boolean(t.human_seated || t.pending_sit_in !== null);
+      const statusBadge = t.human_seated
+        ? `<span class="role-pill user" style="background:rgba(46,204,113,0.18);color:#6ee7b7;">Seated</span>`
+        : t.pending_sit_in !== null
+        ? `<span class="role-pill user">Joining</span>`
+        : t.paused
+        ? `<span class="role-pill" style="background:rgba(245,158,11,0.18);color:#fcd34d;">Paused</span>`
+        : "";
+      const spectateUrl = withTokenUrl(`/${encodeURIComponent(t.id)}`);
+      return `
+        <div class="admin-user-row">
+          <div>
+            <strong>${t.name}</strong>
+            <span class="table-id-code">${t.id}</span>
+            ${statusBadge}
+            <div class="muted" style="font-size:11px; margin-top:2px;">
+              Blinds ${t.blinds} • ${t.max_seats}-Max • Buy-in ${fmtMoney(t.min_buy_in)} – ${fmtMoney(t.max_buy_in)} • Hand #${t.hand_number}
+            </div>
+          </div>
+          <div class="muted" style="font-size:12px;">
+            ${t.human_seated && t.human_stack !== null ? `Stack: <strong class="pos">${fmtMoney(t.human_stack)}</strong>` : `${t.street || "Live"}`}
+          </div>
+          <div></div>
+          <div style="display:flex; gap:6px; justify-content:flex-end;">
+            ${
+              joined
+                ? `<button class="btn btn-primary btn-sm" data-lobby-open="${t.id}">Open</button>
+                   <a class="btn btn-ghost btn-sm" href="${spectateUrl}" target="_blank" rel="noopener">New Tab ↗</a>`
+                : `<a class="btn btn-primary btn-sm" href="${spectateUrl}" target="_blank" rel="noopener">Spectate ↗</a>`
+            }
+            ${
+              isAdmin
+                ? `<button class="btn btn-danger btn-sm" data-lobby-del="${t.id}" data-lobby-name="${t.name.replaceAll('"', "&quot;")}">Delete</button>`
+                : ""
+            }
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  els.tablesLobbyList.querySelectorAll("[data-lobby-open]").forEach((btn) => {
+    btn.onclick = () => selectTab(btn.dataset.lobbyOpen);
+  });
+
+  els.tablesLobbyList.querySelectorAll("[data-lobby-del]").forEach((btn) => {
+    btn.onclick = () => {
+      const tid = btn.dataset.lobbyDel;
+      const tname = btn.dataset.lobbyName || tid;
+      if (confirm(`Delete "${tname}"? Any seated players will have their chips returned to their wallet.`)) {
+        sendMsg({ type: "DELETE_TABLE", table_id: tid });
+      }
+    };
+  });
+}
+
 function renderAll() {
   renderTopTabs();
+  const isTables = state.selectedTab === "tables";
   const isBankroll = state.selectedTab === "bankroll";
   const isOptions = state.selectedTab === "options";
   const isAdmin = state.selectedTab === "admin";
   const hasTable =
-    !isBankroll && !isOptions && !isAdmin && Boolean(state.tableStates[state.selectedTab]);
-  const isEmpty = !isBankroll && !isOptions && !isAdmin && !hasTable;
+    !isTables && !isBankroll && !isOptions && !isAdmin && Boolean(state.tableStates[state.selectedTab]);
+  const isEmpty = !isTables && !isBankroll && !isOptions && !isAdmin && !hasTable;
 
   els.tableView.classList.toggle("hidden", !hasTable);
   els.emptyRoomView.classList.toggle("hidden", !isEmpty);
   els.actionDock.classList.toggle("hidden", !hasTable);
+  els.tablesView.classList.toggle("hidden", !isTables);
   els.bankrollView.classList.toggle("hidden", !isBankroll);
   els.optionsView.classList.toggle("hidden", !isOptions);
   els.adminView.classList.toggle("hidden", !isAdmin);
 
   if (isEmpty) {
     els.btnEmptyHistory.classList.toggle("hidden", !state.user?.is_admin);
+  } else if (isTables) {
+    renderTablesLobby();
   } else if (isBankroll) {
     renderBankrollScreen();
   } else if (isOptions) {
@@ -2270,9 +2360,25 @@ function renderAll() {
 
 /* ==================== GLOBAL UI LISTENERS ==================== */
 
+els.btnNavTables.addEventListener("click", () => selectTab("tables"));
 els.btnNavBankroll.addEventListener("click", () => selectTab("bankroll"));
 els.btnNavOptions.addEventListener("click", () => selectTab("options"));
 els.btnNavAdmin.addEventListener("click", () => selectTab("admin"));
+if (els.btnTablesNewTable) {
+  els.btnTablesNewTable.addEventListener("click", openCreateTableModal);
+}
+if (els.tableTabs) {
+  els.tableTabs.addEventListener(
+    "wheel",
+    (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        els.tableTabs.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+}
 
 els.optionsForm.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -2542,6 +2648,7 @@ window.addEventListener(
     }
     if (isTextEntryTarget(e.target)) return;
     if (
+      state.selectedTab === "tables" ||
       state.selectedTab === "bankroll" ||
       state.selectedTab === "options" ||
       state.selectedTab === "admin"
