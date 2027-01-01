@@ -1121,6 +1121,15 @@ function createSeatNode(name) {
   root.className = "seat";
   root.dataset.player = name;
 
+  const turnMarkerEl = document.createElement("div");
+  turnMarkerEl.className = "seat-turn-marker";
+  turnMarkerEl.setAttribute("aria-hidden", "true");
+  turnMarkerEl.innerHTML = `
+    <svg viewBox="0 0 24 16" width="22" height="15" xmlns="http://www.w3.org/2000/svg">
+      <polygon points="2,2 22,2 12,14" fill="#facc15" stroke="#1e1b0a" stroke-width="1.6" stroke-linejoin="round"/>
+      <polygon points="6,4 18,4 12,11" fill="#fef08a" opacity="0.65"/>
+    </svg>`;
+
   const cardsEl = document.createElement("div");
   cardsEl.className = "seat-cards";
 
@@ -1204,7 +1213,7 @@ function createSeatNode(name) {
   timerTrackEl.appendChild(timerFillEl);
 
   belowEl.append(timerTrackEl);
-  root.append(cardsEl, boxEl, belowEl);
+  root.append(turnMarkerEl, cardsEl, boxEl, belowEl);
   els.seatsLayer.appendChild(root);
 
   return {

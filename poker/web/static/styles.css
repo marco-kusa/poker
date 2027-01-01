@@ -1278,6 +1278,33 @@ body.is-resizing-sidebar * {
     inset 0 0 12px rgba(253, 230, 138, 0.16);
 }
 
+/* Crisp yellow downward pointer marker above the currently acting player */
+.seat-turn-marker {
+  position: absolute;
+  top: -19px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 20;
+  filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.85)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.75));
+  transition: opacity 0.18s ease;
+}
+
+.seat.is-active .seat-turn-marker {
+  opacity: 1;
+  animation: turnMarkerBob 1.15s ease-in-out infinite;
+}
+
+@keyframes turnMarkerBob {
+  0%, 100% {
+    transform: translate(-50%, 0);
+  }
+  50% {
+    transform: translate(-50%, 4px);
+  }
+}
+
 .seat.is-dealer.is-active .seat-box {
   border-color: #fde68a;
   background: rgba(26, 33, 46, 0.96);
