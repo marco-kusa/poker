@@ -1031,6 +1031,7 @@ function createSeatNode(name) {
 
   return {
     root,
+    boxEl,
     cardsEl,
     cardsKey: "",
     thinkingDotEl,
@@ -1095,8 +1096,7 @@ function renderSeats(table) {
     }
   }
 
-  let dealerStackCoord = null;
-  let dealerStackNode = null;
+  let dealerSeatNode = null;
   let anyBetSwept = false;
   const awardTargets = [];
   const lossTargets = [];
@@ -1130,8 +1130,7 @@ function renderSeats(table) {
     const isDisconnected = !p.is_bot && disconnectedSet.has(p.name);
 
     if (isDealer) {
-      dealerStackCoord = [stackLeftPct, stackTopPct];
-      dealerStackNode = snode;
+      dealerSeatNode = node;
     }
 
     node.root.style.left = `${leftPct}%`;
@@ -1368,18 +1367,13 @@ function renderSeats(table) {
   state.lastHandId = handId;
   state.lastStreet = curStreet;
 
-  // Position the Dealer button on the felt well clear of the dealer's chip stack
-  if (dealerStackCoord) {
-    const measuredW = dealerStackNode
-      ? dealerStackNode.root.offsetWidth || dealerStackNode.root.getBoundingClientRect().width
-      : 0;
-    const [dxPct, dyPct] = computeDealerButtonPosition(dealerStackCoord, {
-      canvasWidth: canvasW,
-      canvasHeight: canvasH,
-      stackWidthPx: measuredW > 0 ? measuredW : 116,
-    });
-    els.tableDealerBtn.style.left = `${dxPct}%`;
-    els.tableDealerBtn.style.top = `${dyPct}%`;
+  // Anchor the Dealer button to the bottom-left corner of the dealer's player box
+  if (dealerSeatNode && dealerSeatNode.boxEl) {
+    if (els.tableDealerBtn.parentElement !== dealerSeatNode.boxEl) {
+      dealerSeatNode.boxEl.appendChild(els.tableDealerBtn);
+    }
+    els.tableDealerBtn.style.left = "";
+    els.tableDealerBtn.style.top = "";
     els.tableDealerBtn.classList.remove("hidden");
   } else {
     els.tableDealerBtn.classList.add("hidden");
