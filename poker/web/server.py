@@ -1112,6 +1112,7 @@ def create_app(
                             allow_rebuy=allow_rebuy,
                             late_reg_levels=late_reg_levels,
                             bot_count=bot_count,
+                            full_gpu=bool(msg.get("full_gpu", False)),
                             created_by=username,
                         )
                         await hub.broadcast_sync_all()

@@ -292,6 +292,8 @@ const els = {
   newTableMaxBuyin: document.getElementById("new-table-max-buyin"),
   newTableBuyinRange: document.getElementById("new-table-buyin-range"),
   newTableHumanOnly: document.getElementById("new-table-human-only"),
+  newTableFullGpu: document.getElementById("new-table-full-gpu"),
+  tableGpuField: document.getElementById("table-gpu-field"),
   blindPresets: document.getElementById("blind-presets"),
   seatCountPills: document.getElementById("seat-count-pills"),
   tournBuyinPresets: document.getElementById("tourn-buyin-presets"),
@@ -1964,17 +1966,14 @@ function renderSeats(table) {
       node.gpuBtnEl.dataset.nextGpu = String(!effectiveTarget);
       node.gpuBtnEl.classList.toggle("is-on", isEnabled && (pending === null || pending === undefined));
       node.gpuBtnEl.classList.toggle("is-pending", pending !== null && pending !== undefined);
+      node.gpuBtnEl.textContent = "GPU";
       if (pending === true) {
-        node.gpuBtnEl.textContent = "GPU…";
         node.gpuBtnEl.title = "GPU optimization queued for next hand — click to cancel";
       } else if (pending === false) {
-        node.gpuBtnEl.textContent = "CPU…";
         node.gpuBtnEl.title = "Returning to CPU on next hand — click to cancel";
       } else if (isEnabled) {
-        node.gpuBtnEl.textContent = "GPU";
         node.gpuBtnEl.title = "RTX GPU optimization active — click to switch to CPU next hand";
       } else {
-        node.gpuBtnEl.textContent = "GPU";
         node.gpuBtnEl.title = table.gpu_available
           ? "Standard CPU — click to enable RTX GPU optimization next hand"
           : "GPU unavailable on server — click to queue GPU if enabled";
@@ -5267,6 +5266,19 @@ function syncTournamentModalDerived() {
   }
 }
 
+function syncTableGpuOptionAvailability() {
+  if (!els.newTableFullGpu) return;
+  const noBots =
+    selectedGameType === "tournament"
+      ? Math.max(0, Math.trunc(Number(els.newTournBots?.value ?? 0))) === 0
+      : Boolean(els.newTableHumanOnly?.checked);
+  els.newTableFullGpu.disabled = noBots;
+  if (noBots) els.newTableFullGpu.checked = false;
+  if (els.tableGpuField) {
+    els.tableGpuField.style.opacity = noBots ? "0.5" : "";
+  }
+}
+
 function setModalGameType(type) {
   selectedGameType = type === "tournament" ? "tournament" : "cash";
   if (els.gameTypePills) {
@@ -5286,6 +5298,7 @@ function setModalGameType(type) {
   if (selectedGameType === "tournament") {
     syncTournamentModalDerived();
   }
+  syncTableGpuOptionAvailability();
 }
 
 function openCreateTableModal() {
@@ -5311,6 +5324,7 @@ function openCreateTableModal() {
   if (els.newTournRebuy) els.newTournRebuy.checked = false;
   if (els.newTournBots) els.newTournBots.value = "5";
   if (els.newTableHumanOnly) els.newTableHumanOnly.checked = false;
+  if (els.newTableFullGpu) els.newTableFullGpu.checked = false;
   selectedSeatCount = 6;
   els.blindPresets.querySelectorAll(".choice-pill").forEach((b) => {
     b.classList.toggle("active", b.dataset.sb === "10");
@@ -5335,6 +5349,7 @@ function openCreateTableModal() {
   }
   syncModalBlindDerived(10);
   syncTournamentModalDerived();
+  syncTableGpuOptionAvailability();
   els.createModal.classList.remove("hidden");
   requestAnimationFrame(() => {
     els.newTableName.focus();
@@ -5384,8 +5399,15 @@ if (els.tournSpeedPresets) {
   });
 }
 [els.newTournBuyin, els.newTournChips, els.newTournSb, els.newTournBots].forEach((inp) => {
-  if (inp) inp.addEventListener("input", syncTournamentModalDerived);
+  if (inp)
+    inp.addEventListener("input", () => {
+      syncTournamentModalDerived();
+      syncTableGpuOptionAvailability();
+    });
 });
+if (els.newTableHumanOnly) {
+  els.newTableHumanOnly.addEventListener("change", syncTableGpuOptionAvailability);
+}
 
 els.blindPresets.querySelectorAll(".choice-pill").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -5446,6 +5468,7 @@ els.createForm.addEventListener("submit", (e) => {
       late_reg_levels: lateReg,
       allow_rebuy: Boolean(els.newTournRebuy?.checked),
       human_only: bots === 0,
+      full_gpu: bots > 0 && Boolean(els.newTableFullGpu?.checked),
     });
     return;
   }
@@ -5456,6 +5479,7 @@ els.createForm.addEventListener("submit", (e) => {
     showToast("Maximum buy-in must be at least the default buy-in");
     return;
   }
+  const isHumanOnly = Boolean(els.newTableHumanOnly?.checked);
   sendMsg({
     type: "CREATE_TABLE",
     name,
@@ -5464,7 +5488,8 @@ els.createForm.addEventListener("submit", (e) => {
     max_seats: selectedSeatCount,
     default_buy_in: buyIn,
     max_buy_in: maxBuyIn,
-    human_only: Boolean(els.newTableHumanOnly?.checked),
+    human_only: isHumanOnly,
+    full_gpu: !isHumanOnly && Boolean(els.newTableFullGpu?.checked),
   });
 });
 

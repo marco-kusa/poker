@@ -1973,8 +1973,25 @@ body.is-resizing-sidebar * {
 
 .gpu-toggle-btn.is-pending {
   background: #3d2808;
-  border-color: rgba(251, 191, 36, 0.85);
+  border-color: rgba(251, 191, 36, 0.9);
   color: #fde68a;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.45), 0 3px 10px rgba(0, 0, 0, 0.5);
+  animation: gpuPendingFlash 2.2s ease-in-out infinite;
+}
+
+@keyframes gpuPendingFlash {
+  0%, 100% {
+    opacity: 1;
+    background: #4a3109;
+    border-color: rgba(251, 191, 36, 0.95);
+    box-shadow: 0 0 11px rgba(251, 191, 36, 0.65), 0 3px 10px rgba(0, 0, 0, 0.5);
+  }
+  50% {
+    opacity: 0.45;
+    background: #241805;
+    border-color: rgba(251, 191, 36, 0.45);
+    box-shadow: 0 0 3px rgba(251, 191, 36, 0.2), 0 3px 10px rgba(0, 0, 0, 0.5);
+  }
 }
 
 .disconnected-tag {

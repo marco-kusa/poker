@@ -2281,6 +2281,7 @@ class PokerRoom:
         allow_rebuy: bool = False,
         late_reg_levels: int = 2,
         bot_count: Optional[int] = None,
+        full_gpu: bool = False,
         created_by: Optional[str] = None,
     ) -> LiveTable:
         if created_by:
@@ -2372,6 +2373,9 @@ class PokerRoom:
             "card_style": card_style,
             "four_color": bool(four_color),
             "human_only": bool(human_only) if game_type == "cash" else (resolved_bots == 0),
+            "full_gpu": bool(full_gpu) and not (
+                bool(human_only) if game_type == "cash" else (resolved_bots == 0)
+            ),
             "tournament_buy_in": tourn_buy_in,
             "starting_chips": tourn_chips,
             "blind_level_minutes": lvl_mins,
