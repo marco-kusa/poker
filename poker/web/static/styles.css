@@ -1049,12 +1049,38 @@ html, body {
 }
 
 .workspace.sidebar-collapsed {
-  grid-template-columns: 1fr;
+  grid-template-columns: 1fr calc(52px * var(--ui-zoom, 1));
 }
 
-.workspace.sidebar-collapsed .sidebar,
 .workspace.sidebar-collapsed .sidebar-resizer {
   display: none;
+}
+
+.workspace.sidebar-collapsed .sidebar {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.workspace.sidebar-collapsed .sidebar .sidebar-seat-controls,
+.workspace.sidebar-collapsed .sidebar .sidebar-admin-section,
+.workspace.sidebar-collapsed .sidebar .history-popup,
+.workspace.sidebar-collapsed .sidebar #sidebar-table-title,
+.workspace.sidebar-collapsed .sidebar #street-badge,
+.workspace.sidebar-collapsed .sidebar #btn-live-history,
+.workspace.sidebar-collapsed .sidebar #btn-toggle-history {
+  display: none;
+}
+
+.workspace.sidebar-collapsed .sidebar .sidebar-header {
+  justify-content: flex-end;
+  gap: 0;
+}
+
+#btn-collapse-sidebar {
+  width: 24px;
+  min-width: 24px;
+  padding: 3px 0;
+  text-align: center;
+  justify-content: center;
 }
 
 .tournament-hud {
@@ -1115,7 +1141,7 @@ html, body {
 }
 
 .workspace.sidebar-collapsed .table-stage-top-right {
-  right: 28px;
+  right: calc(52px * var(--ui-zoom, 1) + 24px);
 }
 
 .table-zoom-stack {

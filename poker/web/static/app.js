@@ -5675,7 +5675,17 @@ function setupSidebarResizer() {
 
   const setCollapsed = (collapsed, persist = false) => {
     workspace.classList.toggle("sidebar-collapsed", collapsed);
-    if (expandBtn) expandBtn.classList.toggle("hidden", !collapsed);
+    if (collapsed) {
+      setHistoryPopupOpen(false);
+    }
+    if (collapseBtn) {
+      collapseBtn.textContent = collapsed ? "«" : "»";
+      collapseBtn.title = collapsed ? "Expand right panel" : "Collapse right panel";
+      collapseBtn.setAttribute("aria-expanded", String(!collapsed));
+    }
+    if (expandBtn) {
+      expandBtn.classList.toggle("hidden", !collapsed || !isMobileViewport());
+    }
     if (persist) {
       try {
         localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
@@ -5690,7 +5700,10 @@ function setupSidebarResizer() {
   };
 
   if (collapseBtn) {
-    collapseBtn.addEventListener("click", () => setCollapsed(true, !isMobileViewport()));
+    collapseBtn.addEventListener("click", () => {
+      const next = !workspace.classList.contains("sidebar-collapsed");
+      setCollapsed(next, !isMobileViewport());
+    });
   }
   if (expandBtn) {
     expandBtn.addEventListener("click", () => setCollapsed(false, !isMobileViewport()));
