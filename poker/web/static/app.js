@@ -5429,15 +5429,18 @@ function setupSidebarResizer() {
     expandBtn.addEventListener("click", () => setCollapsed(false, !isMobileViewport()));
   }
 
-  // On mobile, tapping the table stage while the slide-over drawer is open closes the drawer
-  const tableStageEl = workspace.querySelector(".table-stage");
-  if (tableStageEl) {
-    tableStageEl.addEventListener("pointerdown", () => {
-      if (isMobileViewport() && !workspace.classList.contains("sidebar-collapsed")) {
-        setCollapsed(true, false);
-      }
-    });
-  }
+  // On mobile, tapping anywhere outside the open slide-over drawer closes it immediately
+  const sidebarEl = workspace.querySelector(".sidebar");
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!isMobileViewport() || workspace.classList.contains("sidebar-collapsed")) return;
+      if (sidebarEl && sidebarEl.contains(e.target)) return;
+      if (expandBtn && expandBtn.contains(e.target)) return;
+      setCollapsed(true, false);
+    },
+    true
+  );
 
   const applyInitialSidebarState = () => {
     syncExpandLabel();
