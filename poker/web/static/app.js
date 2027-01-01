@@ -314,6 +314,15 @@ const els = {
   newTournBots: document.getElementById("new-tourn-bots"),
   newTournSeatsSummary: document.getElementById("new-tourn-seats-summary"),
   cashHumanOnlyField: document.getElementById("cash-human-only-field"),
+  appDialogModal: document.getElementById("app-dialog-modal"),
+  appDialogTitle: document.getElementById("app-dialog-title"),
+  appDialogMessage: document.getElementById("app-dialog-message"),
+  appDialogInputWrap: document.getElementById("app-dialog-input-wrap"),
+  appDialogInput: document.getElementById("app-dialog-input"),
+  appDialogForm: document.getElementById("app-dialog-form"),
+  appDialogClose: document.getElementById("app-dialog-close"),
+  appDialogCancel: document.getElementById("app-dialog-cancel"),
+  appDialogOk: document.getElementById("app-dialog-ok"),
   toast: document.getElementById("toast"),
 };
 
@@ -648,6 +657,91 @@ function showToast(message, isSuccess = false) {
   state.toastTimer = setTimeout(() => {
     els.toast.classList.add("hidden");
   }, 3200);
+}
+
+let activeDialogResolver = null;
+
+function openAppDialog({
+  title = "Confirm",
+  message = "",
+  confirmText = "Confirm",
+  danger = false,
+  prompt = false,
+  defaultValue = "",
+  placeholder = "",
+  inputType = "text",
+  maxLength = 64,
+}) {
+  if (!els.appDialogModal) {
+    return Promise.resolve(prompt ? window.prompt(message, defaultValue) : window.confirm(message));
+  }
+  if (activeDialogResolver) {
+    activeDialogResolver(prompt ? null : false);
+    activeDialogResolver = null;
+  }
+  const opener = document.activeElement;
+  els.appDialogTitle.textContent = title;
+  els.appDialogMessage.textContent = message;
+  els.appDialogOk.textContent = confirmText;
+  els.appDialogOk.className = `btn ${danger ? "btn-danger" : "btn-primary"}`;
+  els.appDialogInputWrap.classList.toggle("hidden", !prompt);
+  if (prompt) {
+    els.appDialogInput.type = inputType;
+    els.appDialogInput.maxLength = maxLength;
+    els.appDialogInput.placeholder = placeholder;
+    els.appDialogInput.value = defaultValue;
+  }
+  els.appDialogModal.classList.remove("hidden");
+
+  return new Promise((resolve) => {
+    const finish = (val) => {
+      if (activeDialogResolver !== finish) return;
+      activeDialogResolver = null;
+      els.appDialogModal.classList.add("hidden");
+      if (opener && typeof opener.focus === "function") {
+        try { opener.focus(); } catch (_) {}
+      }
+      resolve(val);
+    };
+    activeDialogResolver = finish;
+
+    els.appDialogForm.onsubmit = (e) => {
+      e.preventDefault();
+      finish(prompt ? els.appDialogInput.value : true);
+    };
+    els.appDialogCancel.onclick = () => finish(prompt ? null : false);
+    els.appDialogClose.onclick = () => finish(prompt ? null : false);
+    els.appDialogModal.onclick = (e) => {
+      if (e.target === els.appDialogModal) finish(prompt ? null : false);
+    };
+
+    requestAnimationFrame(() => {
+      if (prompt) {
+        els.appDialogInput.focus();
+        els.appDialogInput.select();
+      } else {
+        els.appDialogOk.focus();
+      }
+    });
+  });
+}
+
+function appConfirm(message, { title = "Confirm Action", confirmText = "Confirm", danger = true } = {}) {
+  return openAppDialog({ title, message, confirmText, danger, prompt: false });
+}
+
+function appPrompt(message, defaultValue = "", { title = "Enter Value", confirmText = "Save", placeholder = "", inputType = "text", maxLength = 64 } = {}) {
+  return openAppDialog({
+    title,
+    message,
+    confirmText,
+    danger: false,
+    prompt: true,
+    defaultValue,
+    placeholder,
+    inputType,
+    maxLength,
+  });
 }
 
 function sendMsg(payload) {
@@ -4169,7 +4263,12 @@ function renderAdminScreen() {
     els.adminUsersList.querySelectorAll("[data-reset-pw]").forEach((btn) => {
       btn.onclick = async () => {
         const uname = btn.dataset.resetPw;
-        const pw = prompt(`Enter new password for "${uname}" (min 3 chars):`);
+        const pw = await appPrompt(`Enter new password for "${uname}" (min 3 chars):`, "", {
+          title: "Reset Password",
+          confirmText: "Update Password",
+          inputType: "password",
+          placeholder: "New password",
+        });
         if (!pw) return;
         const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}/password`, {
           method: "PATCH",
@@ -4186,7 +4285,7 @@ function renderAdminScreen() {
     els.adminUsersList.querySelectorAll("[data-del-user]").forEach((btn) => {
       btn.onclick = async () => {
         const uname = btn.dataset.delUser;
-        if (!confirm(`Delete user "${uname}"?`)) return;
+        if (!(await appConfirm(`Delete user "${uname}"?`, { title: "Delete User", confirmText: "Delete" }))) return;
         const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}`, {
           method: "DELETE",
         });
@@ -4363,7 +4462,7 @@ function renderAdminScreen() {
     els.adminHistoryList.querySelectorAll("[data-purge-table]").forEach((btn) => {
       btn.onclick = async () => {
         const tid = btn.dataset.purgeTable;
-        if (!confirm(`Permanently purge archived table "${tid}" from history?`)) return;
+        if (!(await appConfirm(`Permanently purge archived table "${tid}" from history?`, { title: "Purge Table History", confirmText: "Purge" }))) return;
         const res = await apiFetch(`/api/admin/table-history/${encodeURIComponent(tid)}`, {
           method: "DELETE",
         });
@@ -4561,10 +4660,10 @@ function renderTablesLobby() {
   });
 
   els.tablesLobbyList.querySelectorAll("[data-lobby-del]").forEach((btn) => {
-    btn.onclick = () => {
+    btn.onclick = async () => {
       const tid = btn.dataset.lobbyDel;
       const tname = btn.dataset.lobbyName || tid;
-      if (confirm(`Delete "${tname}"? Any seated players will have their chips returned to their wallet.`)) {
+      if (await appConfirm(`Delete "${tname}"? Any seated players will have their chips returned to their wallet.`, { title: "Delete Table", confirmText: "Delete" })) {
         sendMsg({ type: "DELETE_TABLE", table_id: tid });
       }
     };
@@ -4705,9 +4804,10 @@ async function handleDeleteAllTables() {
   const count = (state.room?.tables || []).length;
   if (!count) return;
   if (
-    !confirm(
-      `Delete ALL ${count} active table(s)? Any seated players will have their chips returned to their wallets, and all tables will be archived in Table History.`
-    )
+    !(await appConfirm(
+      `Delete ALL ${count} active table(s)? Any seated players will have their chips returned to their wallets, and all tables will be archived in Table History.`,
+      { title: "Delete All Tables", confirmText: "Delete All" }
+    ))
   ) {
     return;
   }
@@ -4797,7 +4897,7 @@ if (els.btnAdminPurgeAllHistory) {
   els.btnAdminPurgeAllHistory.addEventListener("click", async () => {
     const count = (state.room?.archived_tables || []).length;
     if (count === 0) return;
-    if (!confirm(`Permanently purge all ${count} archived table(s) from history? This cannot be undone.`)) {
+    if (!(await appConfirm(`Permanently purge all ${count} archived table(s) from history? This cannot be undone.`, { title: "Purge All History", confirmText: "Purge All" }))) {
       return;
     }
     const res = await apiFetch("/api/admin/table-history", { method: "DELETE" });
@@ -4811,7 +4911,7 @@ if (els.btnAdminPurgeAllHistory) {
 }
 if (els.btnAdminResetBots) {
   els.btnAdminResetBots.addEventListener("click", async () => {
-    if (!confirm("Reset all bot bankrolls back to $50,000?")) return;
+    if (!(await appConfirm("Reset all bot bankrolls back to $50,000?", { title: "Reset Bot Bankrolls", confirmText: "Reset All", danger: false }))) return;
     const res = await apiFetch("/api/admin/bots/reset-bankrolls", { method: "POST" });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -5055,7 +5155,11 @@ window.addEventListener("keydown", unlockAudio, { once: true });
 els.btnRenameTableInline.addEventListener("click", async () => {
   const table = state.tableStates[state.selectedTab];
   if (!table || !state.user?.is_admin) return;
-  const next = prompt("Enter new table title (max 32 chars):", table.table_name);
+  const next = await appPrompt("Enter new table title (max 32 chars):", table.table_name, {
+    title: "Rename Table",
+    confirmText: "Rename",
+    maxLength: 32,
+  });
   if (next === null) return;
   const name = next.trim();
   if (!name) return;
@@ -5102,10 +5206,10 @@ if (els.tableFullGpuToggle) {
 }
 
 if (els.btnKickBots) {
-  els.btnKickBots.addEventListener("click", () => {
+  els.btnKickBots.addEventListener("click", async () => {
     const tid = state.selectedTab;
     if (!tid || !state.tableStates[tid] || !state.user?.is_admin) return;
-    if (confirm("Kick all bots from this table on the next hand and make it human-only?")) {
+    if (await appConfirm("Kick all bots from this table on the next hand and make it human-only?", { title: "Kick Bots", confirmText: "Kick Bots" })) {
       sendMsg({ type: "KICK_BOTS", table_id: tid });
     }
   });
@@ -5217,6 +5321,10 @@ window.addEventListener(
   "keydown",
   (e) => {
     if (e.key === "Escape") {
+      if (els.appDialogModal && !els.appDialogModal.classList.contains("hidden")) {
+        els.appDialogCancel?.click();
+        return;
+      }
       if (els.createModal && !els.createModal.classList.contains("hidden")) {
         closeCreateTableModal();
         return;
@@ -5237,7 +5345,8 @@ window.addEventListener(
     if (!els.loginScreen.classList.contains("hidden")) return;
     if (
       !els.createModal.classList.contains("hidden") ||
-      !els.styleModal.classList.contains("hidden")
+      !els.styleModal.classList.contains("hidden") ||
+      (els.appDialogModal && !els.appDialogModal.classList.contains("hidden"))
     ) {
       return;
     }

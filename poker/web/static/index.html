@@ -958,6 +958,26 @@
     </div>
   </div>
 
+  <!-- Reusable Confirm / Prompt Modal -->
+  <div id="app-dialog-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title">
+    <div class="modal-card" style="width: min(420px, 100%);">
+      <div class="modal-header">
+        <h2 id="app-dialog-title">Confirm</h2>
+        <button type="button" id="app-dialog-close" class="btn btn-ghost btn-sm" aria-label="Close">✕</button>
+      </div>
+      <form id="app-dialog-form" class="modal-form">
+        <p id="app-dialog-message" class="muted" style="font-size:13px; line-height:1.45;"></p>
+        <div id="app-dialog-input-wrap" class="form-field hidden">
+          <input id="app-dialog-input" type="text" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="app-dialog-cancel" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="app-dialog-ok" class="btn btn-primary">Confirm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Error / Info Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
