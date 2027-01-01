@@ -1014,7 +1014,10 @@ function createSeatNode(name) {
   const handRankEl = document.createElement("div");
   handRankEl.className = "hero-hand-badge hidden";
 
-  boxEl.append(thinkingDotEl, headerEl, metaRowEl, badgeEl, handRankEl);
+  const orderBadgeEl = document.createElement("div");
+  orderBadgeEl.className = "seat-order-badge hidden";
+
+  boxEl.append(thinkingDotEl, headerEl, metaRowEl, badgeEl, handRankEl, orderBadgeEl);
 
   const belowEl = document.createElement("div");
   belowEl.className = "seat-below";
@@ -1043,6 +1046,7 @@ function createSeatNode(name) {
     stackEl,
     badgeEl,
     handRankEl,
+    orderBadgeEl,
     timerTrackEl,
     timerFillEl,
   };
@@ -1101,6 +1105,32 @@ function renderSeats(table) {
   let anyBetSwept = false;
   const awardTargets = [];
   const lossTargets = [];
+
+  // Compute preflop acting order badges (SB, BB, 1, 2, 3...) for every non-dealer player
+  const orderBadgeMap = new Map();
+  if (inHand && seats.length > 0) {
+    const bbIdx = seats.findIndex((p) => (p.position || "").trim() === "Big Blind");
+    const dealerIdxInSeats = seats.findIndex((p) => Boolean(p.is_dealer));
+    let num = 1;
+    const startIdx = bbIdx >= 0 ? (bbIdx + 1) % seats.length : (dealerIdxInSeats >= 0 ? (dealerIdxInSeats + 1) % seats.length : 0);
+    for (let step = 0; step < seats.length; step++) {
+      const sp = seats[(startIdx + step) % seats.length];
+      if (sp.is_dealer) continue;
+      const posStr = (sp.position || "").trim();
+      if (posStr === "Small Blind") {
+        orderBadgeMap.set(sp.name, { label: "SB", cls: "order-sb", title: "Small Blind" });
+      } else if (posStr === "Big Blind") {
+        orderBadgeMap.set(sp.name, { label: "BB", cls: "order-bb", title: "Big Blind" });
+      } else {
+        orderBadgeMap.set(sp.name, {
+          label: String(num),
+          cls: "order-num",
+          title: posStr ? `${posStr} (Order #${num})` : `Acting Order #${num}`,
+        });
+        num += 1;
+      }
+    }
+  }
   const disconnectedSet = new Set(table.disconnected_players || []);
 
   seats.forEach((p, i) => {
@@ -1220,6 +1250,15 @@ function renderSeats(table) {
     node.stackEl.textContent = fmtMoney(p.stack);
     node.stackEl.className = `seat-stack${p.stack === 0 ? " zero" : ""}`;
     node.thinkingDotEl.classList.toggle("hidden", !(isActive && p.is_bot));
+
+    const orderInfo = orderBadgeMap.get(p.name);
+    if (orderInfo && !isDealer) {
+      node.orderBadgeEl.textContent = orderInfo.label;
+      node.orderBadgeEl.title = orderInfo.title;
+      node.orderBadgeEl.className = `seat-order-badge ${orderInfo.cls}${leftPct > 55 ? " order-badge-right" : ""}`;
+    } else {
+      node.orderBadgeEl.className = "seat-order-badge hidden";
+    }
 
     const showHandRank = Boolean(
       (isHero || table.reveal_cards) && inHand && !isFolded && p.hand_name

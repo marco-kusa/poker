@@ -1499,6 +1499,50 @@ body.is-resizing-sidebar * {
   right: -36px;
 }
 
+/* Integrated player acting-order badges (SB, BB, 1, 2, 3...) in the same external corner as the Dealer puck */
+.seat-order-badge {
+  position: absolute;
+  left: -32px;
+  right: auto;
+  bottom: -11px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--bg-elevated) 90%, var(--bg-deep) 10%);
+  border: 1.5px solid color-mix(in srgb, var(--text-muted) 45%, transparent);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.2px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  z-index: 14;
+}
+
+.seat-order-badge.order-badge-right {
+  left: auto;
+  right: -32px;
+}
+
+.seat-order-badge.order-sb {
+  font-size: 10.5px;
+  letter-spacing: 0.2px;
+  border-color: color-mix(in srgb, var(--gold) 75%, transparent);
+  color: var(--gold);
+  background: color-mix(in srgb, var(--bg-elevated) 84%, var(--gold) 16%);
+}
+
+.seat-order-badge.order-bb {
+  font-size: 10.5px;
+  letter-spacing: 0.2px;
+  border-color: rgba(251, 146, 60, 0.78);
+  color: #fdba74;
+  background: color-mix(in srgb, var(--bg-elevated) 84%, #f97316 16%);
+}
+
 .table-dealer-btn svg {
   display: block;
   width: 100%;
@@ -2795,7 +2839,7 @@ body.is-resizing-sidebar * {
 }
 
 /* Squared UI Mode (sharp corners for all UI controls/panels/buttons, preserving cards) */
-:root[data-ui-shape="square"] *:not(.playing-card):not(.board-slot):not(.table-dealer-btn):not(.ws-dot):not(.tab-seated-dot):not(.seat-thinking-dot):not(.swatch-dot) {
+:root[data-ui-shape="square"] *:not(.playing-card):not(.board-slot):not(.table-dealer-btn):not(.seat-order-badge):not(.ws-dot):not(.tab-seated-dot):not(.seat-thinking-dot):not(.swatch-dot) {
   border-radius: 0 !important;
 }
 
