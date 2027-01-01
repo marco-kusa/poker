@@ -16,8 +16,30 @@ from poker.web.persistence import StateStore
 
 VALID_CARD_STYLES = ("classic", "vintage", "modern", "noir")
 VALID_CARD_BACK_STYLES = ("classic", "vintage", "modern", "noir")
-VALID_BG_THEMES = ("midnight", "obsidian", "emerald_dark", "burgundy", "navy", "mahogany")
-VALID_TABLE_THEMES = ("emerald", "royal_blue", "crimson", "amethyst", "charcoal", "teal")
+VALID_BG_THEMES = (
+    "midnight",
+    "obsidian",
+    "emerald_dark",
+    "burgundy",
+    "navy",
+    "mahogany",
+    "ivory",
+    "alabaster",
+    "sage_light",
+    "sand",
+)
+VALID_TABLE_THEMES = (
+    "emerald",
+    "royal_blue",
+    "crimson",
+    "amethyst",
+    "charcoal",
+    "teal",
+    "mint",
+    "sky",
+    "sandstone",
+    "silver",
+)
 
 DEFAULT_TABLES = [
     {

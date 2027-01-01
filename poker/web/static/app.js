@@ -141,6 +141,8 @@ const els = {
   btnKickBots: document.getElementById("btn-kick-bots"),
   // Style Options modal
   styleModal: document.getElementById("table-style-modal"),
+  styleModalCard: document.getElementById("style-modal-card"),
+  styleModalDragHandle: document.getElementById("style-modal-drag-handle"),
   btnCloseStyleModal: document.getElementById("btn-close-style-modal"),
   btnDoneStyleModal: document.getElementById("btn-done-style-modal"),
   stylePreviewFront: document.getElementById("style-preview-front"),
@@ -3112,5 +3114,71 @@ window.addEventListener("resize", () => {
   if (table) renderSeats(table);
 });
 
+function setupDraggableStyleModal() {
+  const card = els.styleModalCard;
+  const handle = els.styleModalDragHandle;
+  if (!card || !handle) return;
+
+  let dragging = false;
+  let pointerId = null;
+  let offsetX = 0;
+  let offsetY = 0;
+
+  const clampPos = (x, y) => {
+    const rect = card.getBoundingClientRect();
+    const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+    const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+    return [
+      Math.max(8, Math.min(maxX, x)),
+      Math.max(8, Math.min(maxY, y)),
+    ];
+  };
+
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    if (e.target && e.target.closest("button")) return;
+    e.preventDefault();
+    const rect = card.getBoundingClientRect();
+    card.style.position = "fixed";
+    card.style.left = `${rect.left}px`;
+    card.style.top = `${rect.top}px`;
+    card.style.margin = "0";
+    dragging = true;
+    pointerId = e.pointerId;
+    offsetX = e.clientX - rect.left;
+    offsetY = e.clientY - rect.top;
+    try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  handle.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const [nx, ny] = clampPos(e.clientX - offsetX, e.clientY - offsetY);
+    card.style.left = `${nx}px`;
+    card.style.top = `${ny}px`;
+  });
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    if (pointerId !== null) {
+      try { handle.releasePointerCapture(pointerId); } catch (_) {}
+      pointerId = null;
+    }
+  };
+
+  handle.addEventListener("pointerup", endDrag);
+  handle.addEventListener("pointercancel", endDrag);
+
+  window.addEventListener("resize", () => {
+    if (card.style.position === "fixed" && !els.styleModal.classList.contains("hidden")) {
+      const rect = card.getBoundingClientRect();
+      const [nx, ny] = clampPos(rect.left, rect.top);
+      card.style.left = `${nx}px`;
+      card.style.top = `${ny}px`;
+    }
+  });
+}
+
 setupSidebarResizer();
+setupDraggableStyleModal();
 bootstrapAuth();

@@ -419,6 +419,10 @@
                 <option value="amethyst">Amethyst</option>
                 <option value="charcoal">Charcoal</option>
                 <option value="teal">Ocean Teal</option>
+                <option value="mint">Mint Felt (Light)</option>
+                <option value="sky">Sky Felt (Light)</option>
+                <option value="sandstone">Champagne (Light)</option>
+                <option value="silver">Silver Felt (Light)</option>
               </select>
             </div>
 
@@ -431,6 +435,10 @@
                 <option value="burgundy">Burgundy</option>
                 <option value="navy">Royal Navy</option>
                 <option value="mahogany">Espresso</option>
+                <option value="ivory">Warm Ivory (Light)</option>
+                <option value="alabaster">Alabaster (Light)</option>
+                <option value="sage_light">Morning Sage (Light)</option>
+                <option value="sand">Champagne Sand (Light)</option>
               </select>
             </div>
 
@@ -569,10 +577,10 @@
     </div>
   </div>
 
-  <!-- Table Style Options Pop-up Modal -->
-  <div id="table-style-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="style-modal-title">
-    <div class="modal-card style-modal-card">
-      <div class="modal-header">
+  <!-- Table Style Options Pop-up Modal (draggable) -->
+  <div id="table-style-modal" class="modal-backdrop hidden" role="dialog" aria-modal="false" aria-labelledby="style-modal-title">
+    <div id="style-modal-card" class="modal-card style-modal-card">
+      <div id="style-modal-drag-handle" class="modal-header style-modal-drag-handle" title="Drag to move">
         <h2 id="style-modal-title">Table Style Options</h2>
         <button id="btn-close-style-modal" type="button" class="btn btn-ghost btn-sm" aria-label="Close">✕</button>
       </div>
@@ -636,6 +644,22 @@
               <span class="swatch-dot" style="background: radial-gradient(circle at 35% 35%, #1b6d70, #092f31);"></span>
               <span>Ocean Teal</span>
             </button>
+            <button type="button" class="color-swatch" data-table-theme="mint">
+              <span class="swatch-dot" style="background: radial-gradient(circle at 35% 35%, #7fd1ae, #378f6c);"></span>
+              <span>Mint</span>
+            </button>
+            <button type="button" class="color-swatch" data-table-theme="sky">
+              <span class="swatch-dot" style="background: radial-gradient(circle at 35% 35%, #7cb8e8, #3371a8);"></span>
+              <span>Sky Blue</span>
+            </button>
+            <button type="button" class="color-swatch" data-table-theme="sandstone">
+              <span class="swatch-dot" style="background: radial-gradient(circle at 35% 35%, #dfd3b8, #9c8965);"></span>
+              <span>Champagne</span>
+            </button>
+            <button type="button" class="color-swatch" data-table-theme="silver">
+              <span class="swatch-dot" style="background: radial-gradient(circle at 35% 35%, #cfd7e2, #7e8ca0);"></span>
+              <span>Silver</span>
+            </button>
           </div>
         </div>
 
@@ -665,6 +689,22 @@
             <button type="button" class="color-swatch" data-bg-theme="mahogany">
               <span class="swatch-dot" style="background: radial-gradient(circle at 35% 35%, #2d1e17, #120c09);"></span>
               <span>Espresso</span>
+            </button>
+            <button type="button" class="color-swatch" data-bg-theme="ivory">
+              <span class="swatch-dot" style="background: radial-gradient(circle at 35% 35%, #faf8f3, #dfd8c8);"></span>
+              <span>Warm Ivory</span>
+            </button>
+            <button type="button" class="color-swatch" data-bg-theme="alabaster">
+              <span class="swatch-dot" style="background: radial-gradient(circle at 35% 35%, #f7f9fc, #d8e0eb);"></span>
+              <span>Alabaster</span>
+            </button>
+            <button type="button" class="color-swatch" data-bg-theme="sage_light">
+              <span class="swatch-dot" style="background: radial-gradient(circle at 35% 35%, #eef5f0, #c7dbcf);"></span>
+              <span>Morning Sage</span>
+            </button>
+            <button type="button" class="color-swatch" data-bg-theme="sand">
+              <span class="swatch-dot" style="background: radial-gradient(circle at 35% 35%, #f6f0e6, #dacab5);"></span>
+              <span>Sand</span>
             </button>
           </div>
         </div>
