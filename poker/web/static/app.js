@@ -730,7 +730,7 @@ function renderSeats(table) {
       snode.key = stackChipsKey;
       if (p.stack > 0) {
         snode.root.innerHTML = renderChipStackSVG(p.stack, { variant: "stack" });
-        snode.root.title = `${p.name}: ${formatChipBreakdownTooltip(p.stack)}`;
+        snode.root.title = `${p.name}: ${formatChipBreakdownTooltip(p.stack, { realistic: true })}`;
         snode.root.classList.remove("hidden");
       } else {
         snode.root.innerHTML = "";

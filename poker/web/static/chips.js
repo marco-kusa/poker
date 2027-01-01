@@ -84,16 +84,57 @@ export const CASINO_DENOMINATIONS = [
 
 /**
  * Break an integer dollar amount into authentic casino chip denominations.
+ * When `realistic` is true (used for player stacks), breaks down larger chips
+ * into practical working denominations (e.g. $2,000 -> 1×$1K, 1×$500, 4×$100,
+ * 3×$25, 5×$5) so a player always has change for real bets like $165.
  * Returns an array of `{ denom, count }` ordered highest-to-lowest denomination.
  */
-export function breakDownChips(amount) {
+export function breakDownChips(amount, { realistic = false } = {}) {
   let rem = Math.max(0, Math.floor(Number(amount) || 0));
   if (rem === 0) return [];
-  const breakdown = [];
+
+  const counts = new Map();
   for (const denom of CASINO_DENOMINATIONS) {
     if (rem >= denom.value) {
       const count = Math.floor(rem / denom.value);
       rem -= count * denom.value;
+      counts.set(denom.value, count);
+    }
+  }
+
+  if (realistic && amount >= 25) {
+    // Working denomination floor scales with stack size
+    const floorValue =
+      amount >= 100000 ? 500 : amount >= 25000 ? 100 : amount >= 10000 ? 25 : 5;
+
+    for (let i = 0; i < CASINO_DENOMINATIONS.length - 1; i++) {
+      const cur = CASINO_DENOMINATIONS[i];
+      const next = CASINO_DENOMINATIONS[i + 1];
+      if (cur.value <= floorValue) break;
+
+      const curCount = counts.get(cur.value) || 0;
+      if (curCount <= 0) continue;
+
+      // Sum value currently held in all denominations strictly smaller than `cur`
+      let lowerTotal = 0;
+      for (let j = i + 1; j < CASINO_DENOMINATIONS.length; j++) {
+        const d = CASINO_DENOMINATIONS[j];
+        lowerTotal += (counts.get(d.value) || 0) * d.value;
+      }
+
+      // If smaller denominations are sparse (< 35% of `cur`), break 1 chip into `next`
+      if (lowerTotal < cur.value * 0.35) {
+        counts.set(cur.value, curCount - 1);
+        const ratio = Math.floor(cur.value / next.value);
+        counts.set(next.value, (counts.get(next.value) || 0) + ratio);
+      }
+    }
+  }
+
+  const breakdown = [];
+  for (const denom of CASINO_DENOMINATIONS) {
+    const count = counts.get(denom.value) || 0;
+    if (count > 0) {
       breakdown.push({ denom, count });
     }
   }
@@ -103,8 +144,8 @@ export function breakDownChips(amount) {
 /**
  * Format a human-readable tooltip describing the exact casino chip breakdown.
  */
-export function formatChipBreakdownTooltip(amount) {
-  const groups = breakDownChips(amount);
+export function formatChipBreakdownTooltip(amount, { realistic = false } = {}) {
+  const groups = breakDownChips(amount, { realistic });
   if (!groups.length) return "$0";
   const parts = groups.map(
     ({ denom, count }) => `${count}×${denom.label}`
@@ -140,7 +181,7 @@ const VARIANT_CONFIG = {
     ry: 4.2,
     thickness: 3.4,
     colStep: 21.0,
-    maxColumns: 4,
+    maxColumns: 5,
     maxPerColumn: 7,
     padX: 3,
     padTop: 3,
@@ -216,7 +257,8 @@ function renderSingleChip(cx, cy, rx, ry, thickness, denom, isTop) {
  * `variant` is one of `"stack"` (next to a player), `"pot"` (center pot), or `"bet"` (street bet).
  */
 export function renderChipStackSVG(amount, { variant = "stack" } = {}) {
-  const breakdown = breakDownChips(amount);
+  const realistic = variant === "stack";
+  const breakdown = breakDownChips(amount, { realistic });
   if (!breakdown.length) return "";
 
   const cfg = VARIANT_CONFIG[variant] || VARIANT_CONFIG.stack;
@@ -245,7 +287,7 @@ export function renderChipStackSVG(amount, { variant = "stack" } = {}) {
     }
   });
 
-  const tooltip = formatChipBreakdownTooltip(amount);
+  const tooltip = formatChipBreakdownTooltip(amount, { realistic });
   return `
     <svg class="chip-stack-svg chip-stack-${variant}" width="${width}" height="${height}"
          viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg"
