@@ -16,10 +16,12 @@ class AsyncTableController(object):
       auto-checking if possible or auto-folding when time expires.
     """
 
-    def __init__(self, table, turn_timeout=60.0, runout_delay=1.7):
+    def __init__(self, table, turn_timeout=60.0, runout_delay=1.7, is_player_absent=None, absent_delay=0.65):
         self.table = table
         self.turn_timeout = turn_timeout
         self.runout_delay = float(runout_delay or 0.0)
+        self.is_player_absent = is_player_absent
+        self.absent_delay = float(absent_delay)
         if self.runout_delay > 0:
             self.table.paced_runout = True
         self.lock = asyncio.Lock()
@@ -61,24 +63,31 @@ class AsyncTableController(object):
         self._cancel_turn_timer()
         hand = self.table.current_hand
         if (
-            self.turn_timeout is None
-            or self.turn_timeout <= 0
-            or hand is None
+            hand is None
             or hand.phase != "WAITING_FOR_ACTION"
             or hand.current_actor is None
         ):
             return
 
         actor = hand.current_actor
+        is_absent = (
+            not actor.is_bot
+            and self.is_player_absent is not None
+            and bool(self.is_player_absent(actor.name))
+        )
+        if not is_absent and (self.turn_timeout is None or self.turn_timeout <= 0):
+            return
+
         self._turn_token += 1
         token = self._turn_token
         self._turn_player = actor.name
-        self._turn_deadline = time.monotonic() + self.turn_timeout
+        effective_timeout = self.absent_delay if is_absent else self.turn_timeout
+        self._turn_deadline = time.monotonic() + effective_timeout
 
         # Enforce timeout auto-action for human players; bots keep their own delay pacing
         if not actor.is_bot:
             self._timeout_task = asyncio.create_task(
-                self._handle_turn_timeout(hand.id, actor.name, token, self.turn_timeout)
+                self._handle_turn_timeout(hand.id, actor.name, token, effective_timeout)
             )
 
     async def _handle_turn_timeout(self, hand_id, player_name, token, timeout_sec):

@@ -408,6 +408,8 @@ class LiveTable:
             self.table,
             turn_timeout=turn_timeout,
             runout_delay=1.7 if bot_delay else 0.0,
+            is_player_absent=self.is_user_absent,
+            absent_delay=0.65 if bot_delay else 0.05,
         )
         self.controller.subscribe(self._on_engine_event)
 
@@ -1122,6 +1124,11 @@ class LiveTable:
             if username not in self.human_seats:
                 raise InvalidActionError(f"Not seated at {self.name}")
 
+            if self.game_type == "tournament" and self.tournament_status != "registering":
+                raise InvalidActionError(
+                    "You cannot leave a running tournament — mark yourself Absent to passively Check/Fold while blinds are posted."
+                )
+
             hand = self.table.current_hand
             me_in_hand = self._find_in_hand(username)
             can_leave_now = (
@@ -1137,6 +1144,29 @@ class LiveTable:
 
         if await self._maybe_emit_tournament_finished():
             return
+
+        await self.on_broadcast(
+            self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
+        )
+
+    def is_user_absent(self, username: str) -> bool:
+        if self.game_type != "tournament":
+            return False
+        info = self.human_seats.get(username)
+        return bool(info and info.get("absent"))
+
+    async def set_absent(self, username: str, absent: bool, auto: bool = False):
+        """Toggle passive Absent mode in a tournament (always posts blinds, passively checks/folds turns)."""
+        if self.game_type != "tournament":
+            raise InvalidActionError("Absent mode is only used in tournaments")
+        async with self.controller.lock:
+            info = self.human_seats.get(username)
+            if info is None:
+                raise InvalidActionError(f"Not seated at {self.name}")
+            desired = bool(absent)
+            info["absent"] = desired
+            info["auto_absent"] = bool(auto) if desired else False
+            self.controller._sync_turn_timer()
 
         await self.on_broadcast(
             self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
@@ -1363,6 +1393,10 @@ class LiveTable:
         state["pending_sit_in"] = self.pending_sit_ins.get(viewer)
         state["pending_top_up"] = self.pending_top_ups.get(viewer, 0)
         state["pending_leave"] = seat_info["pending_leave"] if seat_info else False
+        state["human_absent"] = bool(seat_info.get("absent")) if seat_info else False
+        state["absent_players"] = sorted(
+            u for u, info in self.human_seats.items() if info.get("absent")
+        )
         state["sitting_out"] = bool(seat_info.get("sitting_out")) if seat_info else False
         state["pending_sit_out"] = bool(seat_info.get("pending_sit_out")) if seat_info else False
         state["pending_return"] = bool(seat_info.get("pending_return")) if seat_info else False
@@ -1922,6 +1956,10 @@ class PokerRoom:
         for lt in self.tables.values():
             if username in lt.all_human_usernames():
                 affected.append(lt.id)
+                if lt.game_type == "tournament":
+                    info = lt.human_seats.get(username)
+                    if info and info.get("auto_absent"):
+                        await lt.set_absent(username, False, auto=False)
                 if lt.paused and not lt.admin_frozen:
                     if lt.all_human_usernames().issubset(self.connected_users):
                         await lt.resume()
@@ -1977,6 +2015,15 @@ class PokerRoom:
             for lt in self.tables.values()
             if username in lt.all_human_usernames()
         ]
+        for tid in affected:
+            lt = self.tables.get(tid)
+            if (
+                lt is not None
+                and lt.game_type == "tournament"
+                and username in lt.human_seats
+                and not lt.human_seats[username].get("absent")
+            ):
+                await lt.set_absent(username, True, auto=True)
         self._log("USER_DISCONNECTED", username=username, affected_tables=affected)
         for tid in affected:
             await self._external_broadcast(

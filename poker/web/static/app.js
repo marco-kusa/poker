@@ -1537,6 +1537,7 @@ function renderSeats(table) {
     }
   }
   const disconnectedSet = new Set(table.disconnected_players || []);
+  const absentSet = new Set(table.absent_players || []);
   const streetBetActions = computeStreetBetActions(hand);
   let streetAggressorName = null;
   if (inHand && Array.isArray(hand.history)) {
@@ -1585,6 +1586,7 @@ function renderSeats(table) {
     const isOpponentLive = Boolean(hasActingPlayer && !isActive && !isFolded && !isSittingOut);
     const isAggressor = Boolean(isOpponentLive && streetAggressorName && p.name === streetAggressorName);
     const isDisconnected = !p.is_bot && disconnectedSet.has(p.name);
+    const isAbsent = !p.is_bot && absentSet.has(p.name);
 
     if (isDealer) {
       dealerSeatNode = node;
@@ -1739,7 +1741,17 @@ function renderSeats(table) {
           : "GPU unavailable on server — click to queue GPU if enabled";
       }
     }
-    node.discTagEl.classList.toggle("hidden", !isDisconnected);
+    if (isAbsent) {
+      node.discTagEl.textContent = "ABSENT";
+      node.discTagEl.title = "Player is absent — blinds are posted and turns passively Check/Fold";
+      node.discTagEl.className = "disconnected-tag is-absent";
+    } else if (isDisconnected) {
+      node.discTagEl.textContent = "⚠ DC";
+      node.discTagEl.title = "Player disconnected — turn timer is still running";
+      node.discTagEl.className = "disconnected-tag";
+    } else {
+      node.discTagEl.className = "disconnected-tag hidden";
+    }
     node.posEl.textContent = p.position || "";
     node.stackEl.textContent = fmtTableChip(p.stack, table);
     node.stackEl.className = `seat-stack${p.stack === 0 ? " zero" : ""}`;
@@ -2473,8 +2485,26 @@ function renderHistoryAndSeatPanel(table) {
         ? `<div style="font-size:11.5px; color:var(--gold);">Sitting out after this hand (held 10 min).</div>`
         : "";
       const isTournSeat = table.game_type === "tournament";
+      const isTournRegistering = isTournSeat && table.tournament?.status === "registering";
+      const isTournAbsent = isTournSeat && Boolean(table.human_absent);
+      if (els.sitoutFloatingBanner) {
+        if (isTournAbsent) {
+          els.sitoutFloatingBanner.classList.remove("hidden");
+          els.sitoutFloatingBanner.innerHTML = `<span>Absent &bull; Passively Checking / Folding while blinds post</span>
+             <button type="button" id="btn-banner-absent-back" class="btn btn-primary btn-xs">I'm Back</button>`;
+          const bannerBackBtn = document.getElementById("btn-banner-absent-back");
+          if (bannerBackBtn) {
+            bannerBackBtn.onclick = () =>
+              sendMsg({ type: "SET_ABSENT", table_id: table.table_id, absent: false });
+          }
+        } else {
+          els.sitoutFloatingBanner.classList.add("hidden");
+        }
+      }
       const topUpControls = isTournSeat
-        ? `<div class="muted" style="font-size:11px;">No sit-out or top-ups in tournaments — blinds are always posted and timed-out turns auto-fold.</div>`
+        ? isTournAbsent
+          ? `<div style="font-size:11.5px; color:var(--gold); font-weight:700;">Absent — blinds are posted and turns passively Check/Fold.</div>`
+          : `<div class="muted" style="font-size:11px;">Tournament chips (no sit-out or top-ups). Use Absent to passively Check/Fold.</div>`
         : maxAdd > 0
         ? `
             <div class="muted" style="font-size:11px;">Add chips next hand (up to ${fmtMoney(maxAdd)})</div>
@@ -2487,19 +2517,25 @@ function renderHistoryAndSeatPanel(table) {
         : `<div class="muted" style="font-size:11px;">${
             wallet <= 0 ? "Wallet empty — cannot add chips." : `At table max (${fmtMoney(table.max_buy_in)}).`
           }</div>`;
-      const sitOutBtnHtml = isTournSeat
-        ? ""
-        : table.pending_sit_out
-        ? `<button id="btn-cancel-sitout" class="btn btn-ghost btn-sm" style="flex:1;">Cancel Sit Out</button>`
-        : `<button id="btn-sit-out" class="btn btn-ghost btn-sm" style="flex:1;" title="Sit out for up to 10 minutes while keeping your seat">Sit Out</button>`;
+      const actionRowHtml = isTournSeat
+        ? isTournRegistering
+          ? `<button id="btn-leave-table" class="btn btn-danger btn-sm" style="flex:1;">Unregister (Refund)</button>`
+          : isTournAbsent
+          ? `<button id="btn-absent-toggle" class="btn btn-primary btn-sm" style="flex:1;">I'm Back</button>`
+          : `<button id="btn-absent-toggle" class="btn btn-ghost btn-sm" style="flex:1;" title="Passively Check or Fold turns while blinds continue to post">Absent</button>`
+        : `${
+            table.pending_sit_out
+              ? `<button id="btn-cancel-sitout" class="btn btn-ghost btn-sm" style="flex:1;">Cancel Sit Out</button>`
+              : `<button id="btn-sit-out" class="btn btn-ghost btn-sm" style="flex:1;" title="Sit out for up to 10 minutes while keeping your seat">Sit Out</button>`
+          }
+          <button id="btn-leave-table" class="btn btn-danger btn-sm">Leave</button>`;
       els.seatPanel.innerHTML = `
         <div class="muted">${isTournSeat ? `Registered (${fmtMoney(table.human_buy_in)} entry).` : `Seated with buy-in <strong>${fmtMoney(table.human_buy_in)}</strong>.`}</div>
         ${isTournSeat ? "" : sitOutNotice}
         ${isTournSeat ? "" : topUpNotice}
         ${topUpControls}
         <div style="display:flex; gap:6px; margin-top:2px;">
-          ${sitOutBtnHtml}
-          <button id="btn-leave-table" class="btn btn-danger btn-sm" ${isTournSeat ? 'style="flex:1;"' : ""}>${isTournSeat ? "Forfeit" : "Leave"}</button>
+          ${actionRowHtml}
         </div>
       `;
       const btnAdd = document.getElementById("btn-add-chips");
@@ -2517,9 +2553,17 @@ function renderHistoryAndSeatPanel(table) {
       if (btnCancelSitOut) {
         btnCancelSitOut.onclick = () => sendMsg({ type: "SIT_BACK_IN", table_id: table.table_id });
       }
-      document.getElementById("btn-leave-table").onclick = () => {
-        sendMsg({ type: "LEAVE_TABLE", table_id: table.table_id });
-      };
+      const btnAbsentToggle = document.getElementById("btn-absent-toggle");
+      if (btnAbsentToggle) {
+        btnAbsentToggle.onclick = () =>
+          sendMsg({ type: "SET_ABSENT", table_id: table.table_id, absent: !isTournAbsent });
+      }
+      const btnLeave = document.getElementById("btn-leave-table");
+      if (btnLeave) {
+        btnLeave.onclick = () => {
+          sendMsg({ type: "LEAVE_TABLE", table_id: table.table_id });
+        };
+      }
     }
   } else if (table.pending_sit_in !== null) {
     if (els.sitoutFloatingBanner) els.sitoutFloatingBanner.classList.add("hidden");

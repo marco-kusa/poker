@@ -1808,6 +1808,12 @@ body.is-resizing-sidebar * {
   white-space: nowrap;
 }
 
+.disconnected-tag.is-absent {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #fde68a;
+}
+
 .seat.is-disconnected:not(.is-active):not(.is-winner) .seat-box {
   border-color: rgba(248, 113, 113, 0.55);
 }

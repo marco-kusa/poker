@@ -447,6 +447,9 @@ def create_app(
             response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
         if user is not None:
             hub.room._log("USER_LOGOUT", username=user.username)
+            await hub.room.on_user_disconnected(
+                user.username, hub.connected_usernames() - {user.username}
+            )
         return {"authenticated": False}
 
     # --- Protected Room Endpoint ---
@@ -960,6 +963,10 @@ def create_app(
                     elif mtype == "SIT_BACK_IN":
                         lt = hub.room.get_table(table_id)
                         await lt.sit_back_in(username)
+                        hub.room.save_state()
+                    elif mtype == "SET_ABSENT":
+                        lt = hub.room.get_table(table_id)
+                        await lt.set_absent(username, bool(msg.get("absent", True)))
                         hub.room.save_state()
                     elif mtype == "SET_SHOW_CARDS":
                         lt = hub.room.get_table(table_id)
