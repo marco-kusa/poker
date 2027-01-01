@@ -715,6 +715,9 @@ const TAROT_FULL_CARDS = {
   "8♠": "/static/assets/tarot/8S.svg",
   "9♠": "/static/assets/tarot/9S.svg",
   "T♠": "/static/assets/tarot/TS.svg",
+  "J♠": "/static/assets/tarot/JS.svg",
+  "Q♠": "/static/assets/tarot/QS.svg",
+  "K♠": "/static/assets/tarot/KS.svg",
   "A♠": "/static/assets/tarot/AS.svg?v=2",
   "A♦": "/static/assets/tarot/AD.svg",
   "2♦": "/static/assets/tarot/2D.svg",
@@ -739,6 +742,9 @@ const TAROT_FULL_CARDS = {
   "8♣": "/static/assets/tarot/8C.svg",
   "9♣": "/static/assets/tarot/9C.svg",
   "T♣": "/static/assets/tarot/TC.svg",
+  "J♣": "/static/assets/tarot/JC.svg",
+  "Q♣": "/static/assets/tarot/QC.svg",
+  "K♣": "/static/assets/tarot/KC.svg",
   "A♥": "/static/assets/tarot/AH.svg",
   "2♥": "/static/assets/tarot/2H.svg",
   "3♥": "/static/assets/tarot/3H.svg",
@@ -749,6 +755,9 @@ const TAROT_FULL_CARDS = {
   "8♥": "/static/assets/tarot/8H.svg",
   "9♥": "/static/assets/tarot/9H.svg",
   "T♥": "/static/assets/tarot/TH.svg",
+  "J♥": "/static/assets/tarot/JH.svg",
+  "Q♥": "/static/assets/tarot/QH.svg",
+  "K♥": "/static/assets/tarot/KH.svg",
 };
 
 // 4-color deck overrides for full-card Tarot SVGs (blue Diamonds, green Clubs).
@@ -776,6 +785,9 @@ const TAROT_FULL_CARDS_4C = {
   "8♣": "/static/assets/tarot/4c/8C.svg",
   "9♣": "/static/assets/tarot/4c/9C.svg",
   "T♣": "/static/assets/tarot/4c/TC.svg",
+  "J♣": "/static/assets/tarot/4c/JC.svg",
+  "Q♣": "/static/assets/tarot/4c/QC.svg",
+  "K♣": "/static/assets/tarot/4c/KC.svg",
 };
 
 // Figure-only vectorized Tarot artwork rendered inside the Marseille frame + indices.
