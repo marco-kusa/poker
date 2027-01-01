@@ -3473,28 +3473,38 @@ function renderBankrollScreen() {
   } else {
     els.activeSeatsList.innerHTML = b.active_seats
       .map((s) => {
+        const tState = state.tableStates[s.table_id];
+        const isTourn = tState?.game_type === "tournament";
+        const isTournRunning = isTourn && tState?.tournament?.status !== "registering";
+        const isAbsent = isTourn && Boolean(tState?.human_absent);
         const pCls = s.session_net > 0 ? "pos" : s.session_net < 0 ? "neg" : "muted";
-        const statusTxt = s.pending_sit_in
+        const statusTxt = isAbsent
+          ? "Absent (Auto Check/Fold)"
+          : s.pending_sit_in
           ? "Joining next hand"
           : s.pending_leave
           ? "Leaving after hand"
           : s.is_human_turn
           ? "YOUR TURN"
           : "Seated";
+        const stackStr = isTourn ? Number(s.stack || 0).toLocaleString() : fmtMoney(s.stack);
+        const actionBtn = isTournRunning
+          ? `<button class="btn ${isAbsent ? "btn-primary" : "btn-ghost"} btn-sm" data-absent="${s.table_id}" data-absent-next="${isAbsent ? "false" : "true"}">${isAbsent ? "I'm Back" : "Absent"}</button>`
+          : `<button class="btn btn-danger btn-sm" data-leave="${s.table_id}" ${s.pending_leave ? "disabled" : ""}>${isTourn ? "Unregister" : "Leave"}</button>`;
         return `
           <div class="active-seat-row">
             <div>
               <strong>${s.table_name}</strong> <span class="muted">(${s.blinds})</span>
               <div class="muted" style="font-size:11px;">
-                Stack: <strong style="color:var(--green)">${fmtMoney(s.stack)}</strong>
-                • Buy-in: ${fmtMoney(s.buy_in)}
-                • P/L: <strong class="${pCls}">${fmtSigned(s.session_net)}</strong>
+                Stack: <strong style="color:var(--green)">${stackStr}</strong>
+                • ${isTourn ? "Entry" : "Buy-in"}: ${fmtMoney(s.buy_in)}
+                ${isTourn ? "" : `• P/L: <strong class="${pCls}">${fmtSigned(s.session_net)}</strong>`}
                 • ${statusTxt}
               </div>
             </div>
             <div class="active-seat-actions">
               <button class="btn btn-ghost btn-sm" data-goto="${s.table_id}">View</button>
-              <button class="btn btn-danger btn-sm" data-leave="${s.table_id}" ${s.pending_leave ? "disabled" : ""}>Leave</button>
+              ${actionBtn}
             </div>
           </div>
         `;
@@ -3506,6 +3516,14 @@ function renderBankrollScreen() {
     });
     els.activeSeatsList.querySelectorAll("button[data-leave]").forEach((btn) => {
       btn.onclick = () => sendMsg({ type: "LEAVE_TABLE", table_id: btn.dataset.leave });
+    });
+    els.activeSeatsList.querySelectorAll("button[data-absent]").forEach((btn) => {
+      btn.onclick = () =>
+        sendMsg({
+          type: "SET_ABSENT",
+          table_id: btn.dataset.absent,
+          absent: btn.dataset.absentNext === "true",
+        });
     });
   }
 

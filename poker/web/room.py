@@ -1838,6 +1838,13 @@ class PokerRoom:
                     get_bot_bankroll=self.get_bot_bankroll,
                 )
                 self.tables[lt.id] = lt
+            # On server restart, humans seated in live tournaments start auto-absent until they reconnect
+            for lt in self.tables.values():
+                if lt.game_type == "tournament" and lt.tournament_status == "running":
+                    for uname, info in lt.human_seats.items():
+                        if not info.get("absent"):
+                            info["absent"] = True
+                            info["auto_absent"] = True
             # Migrate legacy snapshots that predate bot_bankrolls: deduct bots' in-play table stacks
             if not had_saved_bot_bankrolls:
                 for lt in self.tables.values():
