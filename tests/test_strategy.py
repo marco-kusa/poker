@@ -130,7 +130,22 @@ class TestStrategyAndStrongBots(unittest.TestCase):
         self.assertLess(rfold, 0.2)
 
     def test_bayesian_range_and_fast_phevaluator_equity(self):
+        from poker.core.bot import _extract_action_log
         from poker.core.ranges import fast_range_equity, format_solver_range, infer_player_range
+
+        # Verify _extract_action_log reads real Hand.history entries (excluding blind posts)
+        p1 = Player("Negreanu", ValueContainer(2000), is_bot=True)
+        p2 = Player("Ivey", ValueContainer(2000), is_bot=True)
+        p3 = Player("Jungleman", ValueContainer(2000), is_bot=True)
+        live_hand = Hand([p1, p2, p3], dealer_idx=0, small_blind=10, clear_screen=False)
+        live_hand.start()
+        actor_name = live_hand.current_actor.name
+        live_hand.apply_action(actor_name, "Raise", amount=60)
+        extracted = _extract_action_log(live_hand)
+        self.assertEqual(len(extracted), 1)
+        self.assertEqual(extracted[0]["player"], actor_name)
+        self.assertEqual(extracted[0]["action"], "Raise")
+        self.assertEqual(extracted[0]["street"], "PreFlop")
 
         log = [
             {"street": "PreFlop", "player": "Villain", "position": "UTG", "action": "Raise"},

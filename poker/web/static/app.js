@@ -257,6 +257,15 @@ function fmtMoney(n) {
   return n < 0 ? `-$${abs}` : `$${abs}`;
 }
 
+function esc(s) {
+  return String(s ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 function fmtSigned(n) {
   if (n > 0) return `+$${n.toLocaleString()}`;
   if (n < 0) return `-$${Math.abs(n).toLocaleString()}`;
@@ -2707,19 +2716,19 @@ function renderTablesLobby() {
         <div class="lobby-table-row">
           <div style="min-width:0;">
             <div>
-              <strong>${t.name}</strong>
-              <span class="table-id-code">${t.id}</span>
+              <strong>${esc(t.name)}</strong>
+              <span class="table-id-code">${esc(t.id)}</span>
               ${openedBadge}
               ${fullGpuBadge}
               ${humanOnlyBadge}
               ${statusBadge}
             </div>
             <div class="muted lobby-table-meta">
-              Blinds ${t.blinds} • ${t.max_seats}-Max • ${t.seat_count ?? 0}/${t.max_seats} seated • Buy-in ${fmtMoney(t.min_buy_in)} – ${fmtMoney(t.max_buy_in)} • Hand #${t.hand_number}
+              Blinds ${esc(t.blinds)} • ${t.max_seats}-Max • ${t.seat_count ?? 0}/${t.max_seats} seated • Buy-in ${fmtMoney(t.min_buy_in)} – ${fmtMoney(t.max_buy_in)} • Hand #${t.hand_number}
             </div>
           </div>
           <div class="muted" style="font-size:12px; white-space:nowrap;">
-            ${t.human_seated && t.human_stack !== null ? `Stack: <strong class="pos">${fmtMoney(t.human_stack)}</strong>` : `${t.street || "Live"}`}
+            ${t.human_seated && t.human_stack !== null ? `Stack: <strong class="pos">${fmtMoney(t.human_stack)}</strong>` : `${esc(t.street || "Live")}`}
           </div>
           <div style="display:flex; gap:8px; align-items:center; justify-content:flex-end;">
             ${
@@ -2729,7 +2738,7 @@ function renderTablesLobby() {
                       ? "Admin: enable RTX GPU optimizations for all bots at this table on the next hand"
                       : "CUDA GPU unavailable on server"
                   }">
-                    <input type="checkbox" data-lobby-gpu="${t.id}" ${t.full_gpu ? "checked" : ""} />
+                    <input type="checkbox" data-lobby-gpu="${esc(t.id)}" ${t.full_gpu ? "checked" : ""} />
                     <span>Full GPU</span>
                   </label>`
                 : ""
@@ -2737,12 +2746,12 @@ function renderTablesLobby() {
             ${
               isOpened
                 ? `<button class="btn btn-ghost btn-sm" disabled>Open</button>
-                   <button class="btn btn-ghost btn-sm" data-lobby-close="${t.id}">Close</button>`
-                : `<button class="btn btn-primary btn-sm" data-lobby-open="${t.id}">Open</button>`
+                   <button class="btn btn-ghost btn-sm" data-lobby-close="${esc(t.id)}">Close</button>`
+                : `<button class="btn btn-primary btn-sm" data-lobby-open="${esc(t.id)}">Open</button>`
             }
             ${
               isAdmin
-                ? `<button class="btn btn-danger btn-sm" data-lobby-del="${t.id}" data-lobby-name="${t.name.replaceAll('"', "&quot;")}">Delete</button>`
+                ? `<button class="btn btn-danger btn-sm" data-lobby-del="${esc(t.id)}" data-lobby-name="${esc(t.name)}">Delete</button>`
                 : ""
             }
           </div>

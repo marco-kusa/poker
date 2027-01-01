@@ -127,6 +127,34 @@ def _pick_default_style() -> str:
     return random.choices(styles, weights=weights, k=1)[0]
 
 
+def _extract_action_log(hand):
+    """
+    Convert `hand.history` rows (`[street, player, action, ... , position]`) into
+    normalized action dicts for Bayesian range inference and preflop opener detection.
+    """
+    out = []
+    for entry in getattr(hand, "history", []) or []:
+        if not isinstance(entry, (list, tuple)) or len(entry) < 3:
+            continue
+        if entry[0] in ("Hand Id:", "New Street:"):
+            continue
+        street = entry[0]
+        player = entry[1]
+        action = entry[2]
+        if action == "Post":
+            continue
+        pos = entry[4] if len(entry) >= 5 else (entry[3] if len(entry) == 4 else "")
+        out.append(
+            {
+                "street": street,
+                "player": player,
+                "action": action,
+                "position": (pos or "").strip(),
+            }
+        )
+    return out
+
+
 def _parse_hand_narrative(hand):
     """
     Extract key narrative context from `hand.history`:
@@ -436,7 +464,7 @@ class PokerBot(object):
             return None
         villain = opps[0]
         hero_is_ip = is_in_position(hand, player)
-        action_log = getattr(hand, "action_log", []) or []
+        action_log = _extract_action_log(hand)
         hero_canon = canonical_hand(player.cards)
 
         v_vpip = None
@@ -481,7 +509,7 @@ class PokerBot(object):
 
     def _build_opponent_ranges(self, hand, player):
         """Reconstruct 169-hand weighted Bayesian ranges for all remaining opponents."""
-        action_log = getattr(hand, "action_log", []) or []
+        action_log = _extract_action_log(hand)
         ranges = []
         for opp in hand.players:
             if opp is player or opp.curbet == "Fold":
@@ -528,7 +556,7 @@ class PokerBot(object):
             return None
 
         hero_is_ip = is_in_position(hand, player)
-        action_log = getattr(hand, "action_log", []) or []
+        action_log = _extract_action_log(hand)
         hero_canon = canonical_hand(player.cards)
 
         v_vpip = None
@@ -698,7 +726,7 @@ class PokerBot(object):
 
         # Identify opener position from preflop action log for accurate vs-RFI GTO chart
         opener_pos = "CO"
-        for entry in getattr(hand, "action_log", []) or []:
+        for entry in _extract_action_log(hand):
             if entry.get("street") == "PreFlop" and entry.get("action") in (
                 "Raise",
                 "Bet",
