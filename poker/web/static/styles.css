@@ -1003,7 +1003,7 @@ body.is-resizing-sidebar * {
 
 .table-stage {
   display: flex;
-  padding: 96px 28px 64px;
+  padding: 155px 76px 115px;
   position: relative;
   min-height: 0;
   min-width: 0;
