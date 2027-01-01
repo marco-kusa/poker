@@ -846,8 +846,13 @@ html, body {
   display: none;
 }
 .admin-collapse-chevron {
-  display: inline-block;
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1em;
+  height: 1.1em;
+  font-size: 1.6em;
+  line-height: 1;
   color: var(--gold);
   transition: transform 0.16s ease;
 }
@@ -4223,8 +4228,14 @@ body.is-resizing-sidebar * {
   transform: rotate(-90deg);
 }
 .admin-caret {
-  font-size: 11px;
-  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1em;
+  height: 1.1em;
+  font-size: 1.55em;
+  line-height: 1;
+  color: var(--gold);
   transition: transform 0.15s ease;
 }
 .sidebar-admin-body {
