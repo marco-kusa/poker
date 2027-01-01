@@ -10,6 +10,7 @@
 
 export const CARD_STYLES = [
   { id: "classic", label: "Classic French" },
+  { id: "classic_jumbo", label: "Classic French Jumbo" },
   { id: "vintage", label: "Vintage Parchment" },
   { id: "modern", label: "Modern Jumbo" },
   { id: "noir", label: "Noir Gold" },
@@ -1097,6 +1098,42 @@ export function renderCardSVG(
             <path d="${suitPath}" fill="${color}"/>
           </g>
           ${renderCenterArt(rank, suit, color, style, theme)}
+        </svg>
+      </div>
+    `;
+  }
+
+  if (style === "classic_jumbo") {
+    const rankFontSize = displayRank === "10" ? 18.5 : 21;
+    const rankLetterSpacing = displayRank === "10" ? "-1.7" : "-0.5";
+    return `
+      <div class="playing-card ${extraClass}" data-card="${cardStr}" aria-label="${displayRank}${suit}">
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${theme.bgTop}"/>
+              <stop offset="100%" stop-color="${theme.bgBottom}"/>
+            </linearGradient>
+          </defs>
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="url(#${gradId})" stroke="${theme.stroke}" stroke-width="1.5"/>
+          <!-- Top-left jumbo classic serif index -->
+          <text x="14.5" y="25.5" text-anchor="middle" font-family="${theme.font}"
+                font-size="${rankFontSize}" font-weight="800" fill="${color}" letter-spacing="${rankLetterSpacing}">${displayRank}</text>
+          <g transform="translate(14.5, 40) scale(0.76)">
+            <path d="${suitPath}" fill="${color}"/>
+          </g>
+          <!-- Bottom-right jumbo classic serif index -->
+          <g transform="rotate(180, 50, 70)">
+            <text x="14.5" y="25.5" text-anchor="middle" font-family="${theme.font}"
+                  font-size="${rankFontSize}" font-weight="800" fill="${color}" letter-spacing="${rankLetterSpacing}">${displayRank}</text>
+            <g transform="translate(14.5, 40) scale(0.76)">
+              <path d="${suitPath}" fill="${color}"/>
+            </g>
+          </g>
+          <!-- Proportionally scaled Classic French center artwork -->
+          <g transform="translate(50, 70) scale(0.74) translate(-50, -70)">
+            ${renderCenterArt(rank, suit, color, "classic", theme)}
+          </g>
         </svg>
       </div>
     `;
