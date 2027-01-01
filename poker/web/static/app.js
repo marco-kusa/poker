@@ -696,8 +696,10 @@ function animateBetMergeToPot(leftPct, topPct, amount) {
   flyer.innerHTML = `<span class="table-bet-chips">${renderChipStackSVG(amount, { variant: "bet" })}</span>`;
   els.betsLayer.appendChild(flyer);
 
-  const dxPx = ((targetLeftPct - leftPct) / 100) * layerRect.width;
-  const dyPx = ((targetTopPct - topPct) / 100) * layerRect.height;
+  const localW = els.betsLayer.clientWidth || layerRect.width;
+  const localH = els.betsLayer.clientHeight || layerRect.height;
+  const dxPx = ((targetLeftPct - leftPct) / 100) * localW;
+  const dyPx = ((targetTopPct - topPct) / 100) * localH;
 
   const anim = flyer.animate(
     [
@@ -747,9 +749,11 @@ function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl
   els.betsLayer.appendChild(flyer);
 
   // Target slightly above the bottom-anchored stack base
-  const destTopPct = targetTopPct - (16 / layerRect.height) * 100;
-  const dxPx = ((targetLeftPct - startLeftPct) / 100) * layerRect.width;
-  const dyPx = ((destTopPct - startTopPct) / 100) * layerRect.height;
+  const localW = els.betsLayer.clientWidth || layerRect.width;
+  const localH = els.betsLayer.clientHeight || layerRect.height;
+  const destTopPct = targetTopPct - (16 / localH) * 100;
+  const dxPx = ((targetLeftPct - startLeftPct) / 100) * localW;
+  const dyPx = ((destTopPct - startTopPct) / 100) * localH;
 
   const anim = flyer.animate(
     [
@@ -780,10 +784,11 @@ function animatePlayerLoss(stackLeftPct, stackTopPct, lossAmount, seatEl, delayM
   const layerRect = els.betsLayer.getBoundingClientRect();
   if (!layerRect.width || !layerRect.height) return;
 
+  const localH = els.betsLayer.clientHeight || layerRect.height;
   const badge = document.createElement("div");
   badge.className = "flying-loss-badge";
   badge.style.left = `${stackLeftPct}%`;
-  badge.style.top = `${stackTopPct - (18 / layerRect.height) * 100}%`;
+  badge.style.top = `${stackTopPct - (18 / localH) * 100}%`;
   badge.style.opacity = "0";
   badge.textContent = `-$${lossAmount.toLocaleString()}`;
   els.betsLayer.appendChild(badge);
@@ -892,17 +897,18 @@ function renderSeats(table) {
   const handId = hand ? hand.hand_id : "none";
   const seats = getOrderedSeats(table);
   const layout = SEAT_LAYOUTS[seats.length] || SEAT_LAYOUTS[6];
-  const canvasRect = els.stacksLayer.getBoundingClientRect();
+  const canvasW = els.stacksLayer.clientWidth || 1100;
+  const canvasH = els.stacksLayer.clientHeight || 620;
   const stackLayout = computeTableStackPositions(
     seats.map((_, idx) => layout[idx] || [50, 50]),
     {
-      canvasWidth: canvasRect.width || 1100,
-      canvasHeight: canvasRect.height || 620,
+      canvasWidth: canvasW,
+      canvasHeight: canvasH,
     }
   );
   const betLayout = computeTableBetPositions(stackLayout, {
-    canvasWidth: canvasRect.width || 1100,
-    canvasHeight: canvasRect.height || 620,
+    canvasWidth: canvasW,
+    canvasHeight: canvasH,
   });
   const inHand = hand !== null;
   const curStreet = hand ? hand.street : null;
@@ -1184,11 +1190,11 @@ function renderSeats(table) {
   // Position the Dealer button on the felt well clear of the dealer's chip stack
   if (dealerStackCoord) {
     const measuredW = dealerStackNode
-      ? dealerStackNode.root.getBoundingClientRect().width
+      ? dealerStackNode.root.offsetWidth || dealerStackNode.root.getBoundingClientRect().width
       : 0;
     const [dxPct, dyPct] = computeDealerButtonPosition(dealerStackCoord, {
-      canvasWidth: canvasRect.width || 1100,
-      canvasHeight: canvasRect.height || 620,
+      canvasWidth: canvasW,
+      canvasHeight: canvasH,
       stackWidthPx: measuredW > 0 ? measuredW : 116,
     });
     els.tableDealerBtn.style.left = `${dxPct}%`;
