@@ -4783,3 +4783,32 @@ body.is-resizing-sidebar * {
     padding: 22px 18px;
   }
 }
+
+/* Global keyboard focus visibility & input focus borders */
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.admin-create-form input:focus,
+.admin-bankroll-edit input:focus,
+.buyin-input:focus {
+  border-color: var(--gold);
+}
+
+.action-buttons .btn.is-submitting {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+/* Respect user reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

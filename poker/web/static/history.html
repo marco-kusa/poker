@@ -92,7 +92,12 @@
     .card-chip.four-color.suit-diamond { color: #1d4ed8; border-color: #93c5fd; }
     .card-chip.four-color.suit-club { color: #15803d; border-color: #86efac; }
     .card-chip.is-folded { opacity: 0.58; filter: saturate(0.75); }
-    .players-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .players-tbl-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .players-tbl { width: 100%; min-width: 440px; border-collapse: collapse; font-size: 12px; }
     .players-tbl th, .players-tbl td {
       text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.06);
     }
@@ -117,6 +122,20 @@
     .act-ts {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 10.5px; color: #8b98ab; white-space: nowrap;
+    }
+    @media (max-width: 700px) {
+      body { padding: 14px 10px 48px; }
+      .top { flex-direction: column; padding: 14px; }
+      .hand-head { flex-direction: column; align-items: flex-start; }
+      .act-row {
+        grid-template-columns: 76px 1fr auto;
+        gap: 4px 8px;
+      }
+      .act-row .act-street,
+      .act-row .act-pos { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .live-dot { animation: none !important; }
     }
     .hand-ts {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -384,10 +403,12 @@
               </div>
               <div class="muted">Pot: <strong>${fmtChip(h.pot_total || 0)}</strong></div>
             </div>
-            <table class="players-tbl">
-              <thead><tr><th>Player</th><th>Pos</th><th>Hole Cards</th><th>Start</th><th>End</th><th>Net</th></tr></thead>
-              <tbody>${playerRows}</tbody>
-            </table>
+            <div class="players-tbl-wrap">
+              <table class="players-tbl">
+                <thead><tr><th>Player</th><th>Pos</th><th>Hole Cards</th><th>Start</th><th>End</th><th>Net</th></tr></thead>
+                <tbody>${playerRows}</tbody>
+              </table>
+            </div>
             <div class="actions-box">${actionRows || '<div class="muted">No actions yet.</div>'}</div>
           </section>`;
       }).join("");

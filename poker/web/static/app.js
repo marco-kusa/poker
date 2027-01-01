@@ -3069,6 +3069,8 @@ function updateDefaultActionHighlight() {
   });
 }
 
+let actionSubmitLockTimer = null;
+
 function submitPlayerAction(action, turn) {
   if (!turn || state.selectedTab === "bankroll") return;
   const table = state.tableStates[state.selectedTab];
@@ -3081,6 +3083,22 @@ function submitPlayerAction(action, turn) {
       !Number.isFinite(rawTotal) || rawTotal < minLegalTotal ? minLegalTotal : rawTotal;
     amount = action === "Raise" ? targetTotal - heroCurbet : targetTotal;
   }
+  // Prevent accidental double-submits under network latency
+  const btns = els.actionButtons ? [...els.actionButtons.querySelectorAll("button[data-action]")] : [];
+  if (btns.some((b) => b.dataset.submitting === "1")) return;
+  btns.forEach((b) => {
+    b.disabled = true;
+    b.dataset.submitting = "1";
+    if (b.dataset.action === action) b.classList.add("is-submitting");
+  });
+  clearTimeout(actionSubmitLockTimer);
+  actionSubmitLockTimer = setTimeout(() => {
+    btns.forEach((b) => {
+      b.disabled = false;
+      delete b.dataset.submitting;
+      b.classList.remove("is-submitting");
+    });
+  }, 1500);
   sendMsg({ type: "ACTION", table_id: state.selectedTab, action, amount });
 }
 
@@ -3335,7 +3353,7 @@ function renderActionDock(table) {
     <span class="table-specs-pill">${specsText}</span>
     <button type="button" id="btn-toggle-bb-mode" class="btn btn-ghost btn-xs dock-util-btn${state.displayInBB ? " is-active" : ""}" title="Toggle chip display between ${isTournDock ? "Chips" : "Dollars ($)"} and Big Blinds (BB)">${chipUnitLabel}</button>
     <div class="shortcuts-wrap">
-      <button type="button" id="btn-shortcuts-help" class="btn btn-ghost btn-xs dock-util-btn${state.shortcutsOpen ? " is-active" : ""}" title="Keyboard shortcuts">?</button>
+      <button type="button" id="btn-shortcuts-help" class="btn btn-ghost btn-xs dock-util-btn${state.shortcutsOpen ? " is-active" : ""}" title="Keyboard shortcuts" aria-haspopup="true" aria-expanded="${state.shortcutsOpen}">?</button>
       <div class="shortcuts-popover${state.shortcutsOpen ? "" : " hidden"}">
         <div class="shortcuts-title">Action Shortcuts</div>
         <div class="shortcut-row"><span class="kbd">F</span><span>Fold</span></div>
@@ -5186,12 +5204,34 @@ function syncBetInputFromKey(nextStr) {
   }
 }
 
+document.addEventListener("click", (e) => {
+  if (!state.shortcutsOpen) return;
+  if (e.target && e.target.closest(".shortcuts-wrap")) return;
+  state.shortcutsOpen = false;
+  state.lastActionKey = "";
+  const tbl = state.tableStates[state.selectedTab];
+  if (tbl) renderActionDock(tbl);
+});
+
 window.addEventListener(
   "keydown",
   (e) => {
-    if (e.key === "Escape" && !els.styleModal.classList.contains("hidden")) {
-      closeStyleModal();
-      return;
+    if (e.key === "Escape") {
+      if (els.createModal && !els.createModal.classList.contains("hidden")) {
+        closeCreateTableModal();
+        return;
+      }
+      if (els.styleModal && !els.styleModal.classList.contains("hidden")) {
+        closeStyleModal();
+        return;
+      }
+      if (state.shortcutsOpen) {
+        state.shortcutsOpen = false;
+        state.lastActionKey = "";
+        const tbl = state.tableStates[state.selectedTab];
+        if (tbl) renderActionDock(tbl);
+        return;
+      }
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (!els.loginScreen.classList.contains("hidden")) return;
