@@ -727,6 +727,8 @@ const TAROT_FULL_CARDS = {
   "9♦": "/static/assets/tarot/9D.svg",
   "T♦": "/static/assets/tarot/TD.svg",
   "J♦": "/static/assets/tarot/JD.svg?v=2",
+  "Q♦": "/static/assets/tarot/QD.svg?v=2",
+  "K♦": "/static/assets/tarot/KD.svg",
   "A♣": "/static/assets/tarot/AC.svg",
   "2♣": "/static/assets/tarot/2C.svg",
   "3♣": "/static/assets/tarot/3C.svg",
@@ -762,6 +764,8 @@ const TAROT_FULL_CARDS_4C = {
   "9♦": "/static/assets/tarot/4c/9D.svg",
   "T♦": "/static/assets/tarot/4c/TD.svg",
   "J♦": "/static/assets/tarot/4c/JD.svg",
+  "Q♦": "/static/assets/tarot/4c/QD.svg",
+  "K♦": "/static/assets/tarot/4c/KD.svg",
   "A♣": "/static/assets/tarot/4c/AC.svg",
   "2♣": "/static/assets/tarot/4c/2C.svg",
   "3♣": "/static/assets/tarot/4c/3C.svg",
@@ -775,9 +779,7 @@ const TAROT_FULL_CARDS_4C = {
 };
 
 // Figure-only vectorized Tarot artwork rendered inside the Marseille frame + indices.
-const TAROT_CUSTOM_ART = {
-  "Q♦": "/static/assets/tarot/QD.svg",
-};
+const TAROT_CUSTOM_ART = {};
 
 /**
  * Jodorowsky's Tarot (Tarot de Marseille / Jodorowsky–Camoin woodcut aesthetic):
