@@ -1,9 +1,10 @@
 /**
  * Crisp inline SVG vector playing card renderer for all 52 cards.
  * Features double-headed classic French court card illustrations (J, Q, K),
- * an ornate Ace of Spades medallion, and 4 per-table deck styles:
+ * an ornate Ace of Spades medallion, and 6 per-table deck styles:
  *   "classic" (Classic French), "vintage" (Vintage Parchment),
- *   "modern" (Modern Jumbo), "noir" (Noir Gold)
+ *   "modern" (Modern Jumbo), "noir" (Noir Gold),
+ *   "deco" (Art Deco), "minimal" (Swiss Minimal)
  * all supporting independent 4-color tournament suits.
  */
 
@@ -12,6 +13,8 @@ export const CARD_STYLES = [
   { id: "vintage", label: "Vintage Parchment" },
   { id: "modern", label: "Modern Jumbo" },
   { id: "noir", label: "Noir Gold" },
+  { id: "deco", label: "Art Deco" },
+  { id: "minimal", label: "Swiss Minimal" },
 ];
 
 const SUIT_PATHS = {
@@ -42,6 +45,26 @@ function getSuitColor(suit, fourColor, style) {
       return "#f0e6cc";
     }
     return suit === "♥" || suit === "♦" ? "#fb5865" : "#f0e6cc";
+  }
+
+  if (style === "minimal") {
+    if (fourColor) {
+      if (suit === "♥") return "#d61f33";
+      if (suit === "♦") return "#0f62fe";
+      if (suit === "♣") return "#0e8a45";
+      return "#111827";
+    }
+    return suit === "♥" || suit === "♦" ? "#d61f33" : "#111827";
+  }
+
+  if (style === "deco") {
+    if (fourColor) {
+      if (suit === "♥") return "#b51f2f";
+      if (suit === "♦") return "#1a56b8";
+      if (suit === "♣") return "#137a46";
+      return "#161a22";
+    }
+    return suit === "♥" || suit === "♦" ? "#b51f2f" : "#161a22";
   }
 
   if (fourColor) {
@@ -89,6 +112,40 @@ function getCardTheme(style) {
       skin: "#dfc4a2",
       hair: "#c9a86a",
       ink: "#0f1219",
+    };
+  }
+  if (style === "deco") {
+    return {
+      bgTop: "#fcf8ef",
+      bgBottom: "#efe4cc",
+      stroke: "#c5a059",
+      innerBorder: "",
+      font: "'Futura', 'Century Gothic', 'Trebuchet MS', system-ui, sans-serif",
+      courtFrame: "#c5a059",
+      courtBg: "#f6ecd6",
+      gold: "#c99a3b",
+      crimson: "#b51f2f",
+      royalBlue: "#1a3c6e",
+      skin: "#f3d5b5",
+      hair: "#3c281c",
+      ink: "#161a22",
+    };
+  }
+  if (style === "minimal") {
+    return {
+      bgTop: "#ffffff",
+      bgBottom: "#f8fafc",
+      stroke: "#d1d9e4",
+      innerBorder: "",
+      font: "'Helvetica Neue', 'Inter', Arial, system-ui, sans-serif",
+      courtFrame: "#d1d9e4",
+      courtBg: "#f8fafc",
+      gold: "#d4a745",
+      crimson: "#d61f33",
+      royalBlue: "#0f62fe",
+      skin: "#f6d7b8",
+      hair: "#1f2937",
+      ink: "#111827",
     };
   }
   if (style === "modern") {
@@ -334,6 +391,161 @@ function renderCenterArt(rank, suit, color, style, theme) {
     .join("");
 }
 
+function renderArtDecoCard(rank, displayRank, suit, color, theme) {
+  const suitPath = SUIT_PATHS[suit] || SUIT_PATHS["♠"];
+  const rankSize = displayRank === "10" ? 13.5 : 15.5;
+  const g = theme.gold;
+
+  // Stepped Gatsby corner brackets
+  const decoFrame = `
+    <path d="M22,6 L78,6 M78,6 L78,12 L94,12 L94,128 L78,128 L78,134 L22,134 L22,128 L6,128 L6,12 L22,12 Z"
+          fill="none" stroke="${g}" stroke-width="0.9" stroke-opacity="0.72"/>
+    <path d="M26,9.5 L74,9.5 M26,130.5 L74,130.5" stroke="${g}" stroke-width="0.65" stroke-opacity="0.5"/>
+  `;
+
+  let centerArt = "";
+  if (rank === "J" || rank === "Q" || rank === "K") {
+    const crownMark =
+      rank === "K"
+        ? `<path d="M38,34 L41,25 L46,30 L50,23 L54,30 L59,25 L62,34 Z" fill="${g}" stroke="${color}" stroke-width="0.75"/>`
+        : rank === "Q"
+          ? `<path d="M40,34 L43,27 L47,31 L50,25 L53,31 L57,27 L60,34 Z" fill="${g}" stroke="${color}" stroke-width="0.7"/>
+             <circle cx="50" cy="24.5" r="1.4" fill="${color}"/>`
+          : `<path d="M50,24 L58,31 L50,35 L42,31 Z" fill="${g}" stroke="${color}" stroke-width="0.75"/>`;
+
+    centerArt = `
+      <!-- Stepped Art Deco court sanctuary -->
+      <path d="M26,20 L74,20 L78,24 L78,116 L74,120 L26,120 L22,116 L22,24 Z"
+            fill="${theme.courtBg}" stroke="${g}" stroke-width="1.2"/>
+      <!-- Sunburst rays -->
+      <g stroke="${g}" stroke-width="0.7" stroke-opacity="0.45">
+        <line x1="50" y1="70" x2="26" y2="26"/>
+        <line x1="50" y1="70" x2="74" y2="26"/>
+        <line x1="50" y1="70" x2="26" y2="114"/>
+        <line x1="50" y1="70" x2="74" y2="114"/>
+        <line x1="50" y1="70" x2="22" y2="70"/>
+        <line x1="50" y1="70" x2="78" y2="70"/>
+      </g>
+      <!-- Top & bottom mirrored geometric royal emblems -->
+      ${crownMark}
+      <g transform="rotate(180, 50, 70)">${crownMark}</g>
+      <!-- Central octagonal medallion with bold suit -->
+      <polygon points="50,43 69,55 69,85 50,97 31,85 31,55"
+               fill="${theme.bgTop}" stroke="${g}" stroke-width="1.4"/>
+      <polygon points="50,47 65,57 65,83 50,93 35,83 35,57"
+               fill="none" stroke="${color}" stroke-width="0.8" stroke-opacity="0.35"/>
+      <g transform="translate(50, 70) scale(1.65)">
+        <path d="${suitPath}" fill="${color}"/>
+      </g>
+      <circle cx="50" cy="40" r="2" fill="${g}"/>
+      <circle cx="50" cy="100" r="2" fill="${g}"/>
+    `;
+  } else if (rank === "A") {
+    const rays =
+      suit === "♠"
+        ? `<g stroke="${g}" stroke-width="0.95" stroke-opacity="0.65">
+             <line x1="50" y1="30" x2="50" y2="110"/>
+             <line x1="20" y1="70" x2="80" y2="70"/>
+             <line x1="28" y1="42" x2="72" y2="98"/>
+             <line x1="72" y1="42" x2="28" y2="98"/>
+           </g>
+           <polygon points="50,35 76,70 50,105 24,70" fill="none" stroke="${g}" stroke-width="1.2"/>`
+        : `<polygon points="50,40 73,70 50,100 27,70" fill="none" stroke="${g}" stroke-width="1.05" stroke-opacity="0.7"/>`;
+    centerArt = `
+      ${rays}
+      <g transform="translate(50, 70) scale(${suit === "♠" ? 2.25 : 2.0})">
+        <path d="${suitPath}" fill="${color}"/>
+      </g>
+      ${suit === "♠" ? `<polygon points="50,64 53,70 50,76 47,70" fill="${g}"/>` : ""}
+    `;
+  } else {
+    const pips = PIP_LAYOUTS[rank] || [];
+    centerArt = `
+      <rect x="23" y="18" width="54" height="104" rx="2" fill="none" stroke="${g}" stroke-width="0.7" stroke-opacity="0.38"/>
+      ${pips
+        .map(([x, y, flip]) => {
+          const rot = flip ? " rotate(180)" : "";
+          return `<g transform="translate(${x}, ${y})${rot} scale(0.84)"><path d="${suitPath}" fill="${color}"/></g>`;
+        })
+        .join("")}
+    `;
+  }
+
+  return `
+    ${decoFrame}
+    <!-- Top-left Art Deco index -->
+    <text x="12.5" y="24" text-anchor="middle" font-family="${theme.font}"
+          font-size="${rankSize}" font-weight="800" fill="${color}" letter-spacing="-0.4">${displayRank}</text>
+    <g transform="translate(12.5, 34.5) scale(0.52)">
+      <path d="${suitPath}" fill="${color}"/>
+    </g>
+    <!-- Bottom-right Art Deco index -->
+    <g transform="rotate(180, 50, 70)">
+      <text x="12.5" y="24" text-anchor="middle" font-family="${theme.font}"
+            font-size="${rankSize}" font-weight="800" fill="${color}" letter-spacing="-0.4">${displayRank}</text>
+      <g transform="translate(12.5, 34.5) scale(0.52)">
+        <path d="${suitPath}" fill="${color}"/>
+      </g>
+    </g>
+    ${centerArt}
+  `;
+}
+
+function renderSwissMinimalCard(rank, displayRank, suit, color, theme) {
+  const suitPath = SUIT_PATHS[suit] || SUIT_PATHS["♠"];
+  const topFont = displayRank === "10" ? 24 : 27;
+  const isCourt = rank === "J" || rank === "Q" || rank === "K";
+  const courtNames = { J: "JACK", Q: "QUEEN", K: "KING" };
+
+  let lowerBody = "";
+  if (isCourt) {
+    // High-contrast color-blocked Swiss editorial panel for instant court recognition
+    const courtGlyph =
+      rank === "K"
+        ? `<path d="M41,72 L43.5,65 L47.5,69 L50,63.5 L52.5,69 L56.5,65 L59,72 Z" fill="#ffffff"/>`
+        : rank === "Q"
+          ? `<path d="M42,72 L45,66 L50,69.5 L55,66 L58,72 Z" fill="#ffffff"/>
+             <circle cx="50" cy="64" r="1.5" fill="#ffffff"/>`
+          : `<polygon points="50,64 56,70 50,73 44,70" fill="#ffffff"/>`;
+
+    lowerBody = `
+      <rect x="9" y="54" width="82" height="77" rx="5" fill="${color}"/>
+      ${courtGlyph}
+      <g transform="translate(50, 96) scale(1.75)">
+        <path d="${suitPath}" fill="#ffffff"/>
+      </g>
+      <text x="50" y="124" text-anchor="middle" font-family="${theme.font}"
+            font-size="8.5" font-weight="800" fill="#ffffff" fill-opacity="0.9" letter-spacing="2.2">${courtNames[rank]}</text>
+    `;
+  } else if (rank === "A") {
+    lowerBody = `
+      <circle cx="50" cy="91" r="28" fill="none" stroke="${color}" stroke-width="1.4" stroke-opacity="0.22"/>
+      <g transform="translate(50, 91) scale(2.15)">
+        <path d="${suitPath}" fill="${color}"/>
+      </g>
+    `;
+  } else {
+    // Ultra-clean large central suit with crisp hairline architectural frame
+    lowerBody = `
+      <rect x="13" y="56" width="74" height="71" rx="4" fill="none" stroke="${color}" stroke-width="0.9" stroke-opacity="0.16"/>
+      <g transform="translate(50, 91.5) scale(2.1)">
+        <path d="${suitPath}" fill="${color}"/>
+      </g>
+    `;
+  }
+
+  return `
+    <!-- Editorial top header: oversized rank + sharp suit separated by a Swiss rule -->
+    <text x="12" y="37" text-anchor="start" font-family="${theme.font}"
+          font-size="${topFont}" font-weight="800" fill="${color}" letter-spacing="-1.2">${displayRank}</text>
+    <g transform="translate(76, 27.5) scale(1.02)">
+      <path d="${suitPath}" fill="${color}"/>
+    </g>
+    <line x1="11" y1="47" x2="89" y2="47" stroke="${color}" stroke-width="1.15" stroke-opacity="0.22"/>
+    ${lowerBody}
+  `;
+}
+
 export function renderCardSVG(
   cardStr,
   { fourColor = false, style = "classic", extraClass = "" } = {}
@@ -348,6 +560,40 @@ export function renderCardSVG(
   const theme = getCardTheme(style);
   const suitPath = SUIT_PATHS[suit] || SUIT_PATHS["♠"];
   const gradId = `cf_${style}`;
+
+  if (style === "deco") {
+    return `
+      <div class="playing-card ${extraClass}" data-card="${cardStr}" aria-label="${displayRank}${suit}">
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${theme.bgTop}"/>
+              <stop offset="100%" stop-color="${theme.bgBottom}"/>
+            </linearGradient>
+          </defs>
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="url(#${gradId})" stroke="${theme.stroke}" stroke-width="1.5"/>
+          ${renderArtDecoCard(rank, displayRank, suit, color, theme)}
+        </svg>
+      </div>
+    `;
+  }
+
+  if (style === "minimal") {
+    return `
+      <div class="playing-card ${extraClass}" data-card="${cardStr}" aria-label="${displayRank}${suit}">
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${theme.bgTop}"/>
+              <stop offset="100%" stop-color="${theme.bgBottom}"/>
+            </linearGradient>
+          </defs>
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="url(#${gradId})" stroke="${theme.stroke}" stroke-width="1.4"/>
+          ${renderSwissMinimalCard(rank, displayRank, suit, color, theme)}
+        </svg>
+      </div>
+    `;
+  }
 
   if (style === "modern") {
     const jumboFont = displayRank === "10" ? 24 : 28;
@@ -410,9 +656,60 @@ export function renderCardBack({ style = "classic", extraClass = "" } = {}) {
     vintage: { rim: "#f5ebd6", bg1: "#6e1d26", bg2: "#421016", accent: "#e0be75" },
     modern: { rim: "#f1f5f9", bg1: "#253042", bg2: "#131924", accent: "#60a5fa" },
     noir: { rim: "#1c202a", bg1: "#12151d", bg2: "#090b10", accent: "#e5c16c" },
+    deco: { rim: "#faf5e8", bg1: "#114234", bg2: "#072119", accent: "#d4af57" },
+    minimal: { rim: "#ffffff", bg1: "#c82333", bg2: "#991624", accent: "#ffffff" },
   };
   const pal = palettes[style] || palettes.classic;
   const uid = `cb_${style}`;
+
+  if (style === "deco") {
+    return `
+      <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+          <defs>
+            <linearGradient id="${uid}_bg" x1="0" y1="0" x2="100" y2="140" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="${pal.bg1}"/>
+              <stop offset="100%" stop-color="${pal.bg2}"/>
+            </linearGradient>
+            <pattern id="${uid}_fan" width="20" height="16" patternUnits="userSpaceOnUse">
+              <path d="M0,16 A10,10 0 0,1 20,16 M10,16 L10,6 M10,16 L3,9 M10,16 L17,9"
+                    stroke="${pal.accent}" stroke-opacity="0.34" stroke-width="0.85" fill="none"/>
+            </pattern>
+          </defs>
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="${pal.rim}" stroke="${pal.accent}" stroke-opacity="0.55" stroke-width="1.5"/>
+          <rect x="7" y="7" width="86" height="126" rx="4" fill="url(#${uid}_bg)" stroke="${pal.accent}" stroke-width="1.4"/>
+          <rect x="11" y="11" width="78" height="118" rx="2" fill="url(#${uid}_fan)" stroke="${pal.accent}" stroke-opacity="0.55" stroke-width="0.9"/>
+          <polygon points="50,48 66,70 50,92 34,70" fill="${pal.bg2}" stroke="${pal.accent}" stroke-width="1.4"/>
+          <polygon points="50,55 60,70 50,85 40,70" fill="none" stroke="${pal.accent}" stroke-opacity="0.7" stroke-width="0.9"/>
+          <polygon points="50,63 54.5,70 50,77 45.5,70" fill="${pal.accent}"/>
+        </svg>
+      </div>
+    `;
+  }
+
+  if (style === "minimal") {
+    return `
+      <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
+        <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+          <defs>
+            <linearGradient id="${uid}_bg" x1="0" y1="0" x2="0" y2="140" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="${pal.bg1}"/>
+              <stop offset="100%" stop-color="${pal.bg2}"/>
+            </linearGradient>
+            <pattern id="${uid}_grid" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <line x1="0" y1="0" x2="0" y2="10" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.2"/>
+            </pattern>
+          </defs>
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="${pal.rim}" stroke="#d1d9e4" stroke-width="1.4"/>
+          <rect x="8" y="8" width="84" height="124" rx="5" fill="url(#${uid}_bg)"/>
+          <rect x="8" y="8" width="84" height="124" rx="5" fill="url(#${uid}_grid)"/>
+          <rect x="36" y="56" width="28" height="28" rx="2" fill="none" stroke="#ffffff" stroke-width="1.8" transform="rotate(45 50 70)"/>
+          <rect x="46.5" y="62" width="7" height="16" rx="1" fill="#ffffff"/>
+          <rect x="42" y="66.5" width="16" height="7" rx="1" fill="#ffffff"/>
+        </svg>
+      </div>
+    `;
+  }
   return `
     <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
       <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">

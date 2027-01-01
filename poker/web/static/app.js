@@ -1,4 +1,4 @@
-import { renderCardBack, renderCardSVG } from "/static/cards.js?v=4";
+import { renderCardBack, renderCardSVG } from "/static/cards.js?v=5";
 import {
   computeDealerButtonPosition,
   computeTableBetPositions,
