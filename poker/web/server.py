@@ -964,10 +964,16 @@ def create_app(
                         if not user.is_admin:
                             raise InvalidActionError("Only admins can create tables")
                         name = msg.get("name", "")
-                        sb = msg.get("small_blind", 10)
+                        game_type = str(msg.get("game_type", "cash") or "cash")
+                        sb = msg.get("small_blind", 25 if game_type == "tournament" else 10)
                         max_seats = msg.get("max_seats", 6)
                         default_buy_in = msg.get("default_buy_in")
                         max_buy_in = msg.get("max_buy_in")
+                        starting_chips = msg.get("starting_chips")
+                        blind_level_minutes = msg.get("blind_level_minutes")
+                        late_reg_levels = msg.get("late_reg_levels", 2)
+                        payout_structure = str(msg.get("payout_structure", "standard") or "standard")
+                        allow_rebuy = bool(msg.get("allow_rebuy", False))
                         try:
                             if isinstance(sb, bool):
                                 raise ValueError
@@ -983,6 +989,17 @@ def create_app(
                                 if isinstance(max_buy_in, bool):
                                     raise ValueError
                                 max_buy_in = int(max_buy_in)
+                            if starting_chips is not None:
+                                if isinstance(starting_chips, bool):
+                                    raise ValueError
+                                starting_chips = int(starting_chips)
+                            if blind_level_minutes is not None:
+                                if isinstance(blind_level_minutes, bool):
+                                    raise ValueError
+                                blind_level_minutes = int(blind_level_minutes)
+                            if isinstance(late_reg_levels, bool):
+                                raise ValueError
+                            late_reg_levels = int(late_reg_levels)
                         except (TypeError, ValueError):
                             raise InvalidActionError("Invalid table numeric parameters")
 
@@ -993,6 +1010,12 @@ def create_app(
                             default_buy_in=default_buy_in,
                             max_buy_in=max_buy_in,
                             human_only=bool(msg.get("human_only", False)),
+                            game_type=game_type,
+                            starting_chips=starting_chips,
+                            blind_level_minutes=blind_level_minutes,
+                            payout_structure=payout_structure,
+                            allow_rebuy=allow_rebuy,
+                            late_reg_levels=late_reg_levels,
                         )
                         await hub.broadcast_sync_all()
                         await hub._send_safe(

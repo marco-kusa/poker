@@ -1057,6 +1057,67 @@ class TestMultiUserWebRoom(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_tournament_table_blinds_eliminations_and_payouts(self):
+        async def run():
+            room = PokerRoom(
+                table_configs=[],
+                bot_delay=None,
+                turn_timeout=60.0,
+                between_hand_delay=0.05,
+                state_store=None,
+            )
+            room.create_user("alice", "alicepw", balance=5000)
+            try:
+                lt = room.create_table(
+                    name="Sunday Major",
+                    game_type="tournament",
+                    small_blind=25,
+                    max_seats=4,
+                    default_buy_in=100,
+                    starting_chips=5000,
+                    blind_level_minutes=5,
+                    payout_structure="top_2",
+                    allow_rebuy=False,
+                    late_reg_levels=2,
+                )
+                self.assertEqual(lt.game_type, "tournament")
+                self.assertEqual(lt._blinds_label(), "25 / 50")
+                self.assertEqual(lt.prize_pool, 400)
+                self.assertEqual(len(lt.table.seats), 4)
+                self.assertTrue(all(p.stack.value == 5000 for p in lt.table.seats))
+
+                # Top-ups are rejected in tournaments
+                await lt.sit_in("alice")
+                self.assertEqual(room.get_bankroll("alice").balance, 4900)
+                self.assertEqual(lt._find_seat("alice").stack.value, 5000)
+                with self.assertRaises(InvalidActionError):
+                    await lt.add_chips("alice", 500)
+
+                # Timed blind level increment advances 25/50 -> 50/100
+                lt.next_level_at = 0.0
+                async with lt.controller.lock:
+                    lt._prepare_seats_for_next_hand()
+                self.assertEqual(lt.blind_level, 2)
+                self.assertEqual(lt.small_blind, 50)
+                self.assertEqual(lt.big_blind, 100)
+                self.assertEqual(lt._blinds_label(), "50 / 100")
+
+                # Eliminate 3 bots -> alice wins 1st place (65% of $400 = $260)
+                lt.table.hand_number = 5
+                bots = [p for p in lt.table.seats if p.is_bot]
+                for b in bots:
+                    b.stack.value = 0
+                alice_br_before = room.get_bankroll("alice").balance
+                async with lt.controller.lock:
+                    lt._prepare_seats_for_next_hand()
+                self.assertEqual(lt.tournament_status, "finished")
+                self.assertEqual(lt.tournament_winner, "alice")
+                self.assertEqual(room.get_bankroll("alice").balance, alice_br_before + 260)
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

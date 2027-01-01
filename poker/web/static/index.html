@@ -77,6 +77,7 @@
     <!-- View 1: Live Poker Table Workspace -->
     <main id="table-view" class="workspace">
       <div class="table-stage-wrap">
+        <div id="tournament-hud" class="tournament-hud hidden"></div>
         <div id="admin-reveal-warning" class="admin-reveal-warning hidden" role="alert"></div>
         <div id="sitout-floating-banner" class="sitout-floating-banner hidden"></div>
         <div class="table-stage-top-right">
@@ -603,23 +604,123 @@
 
       <form id="create-table-form" class="modal-form">
         <div class="form-field">
-          <label for="new-table-name">Table Title</label>
-          <input id="new-table-name" type="text" maxlength="32" placeholder="e.g. Friday Night Cash" required />
+          <label>Game Type</label>
+          <div class="choice-pills" id="game-type-pills">
+            <button type="button" class="choice-pill active" data-game-type="cash">Cash Game ($)</button>
+            <button type="button" class="choice-pill" data-game-type="tournament">Tournament (Chips)</button>
+          </div>
         </div>
 
         <div class="form-field">
-          <label>Blinds (Small / Big)</label>
-          <div class="choice-pills" id="blind-presets">
-            <button type="button" class="choice-pill" data-sb="5">$5 / $10</button>
-            <button type="button" class="choice-pill active" data-sb="10">$10 / $20</button>
-            <button type="button" class="choice-pill" data-sb="25">$25 / $50</button>
-            <button type="button" class="choice-pill" data-sb="50">$50 / $100</button>
-            <button type="button" class="choice-pill" data-sb="100">$100 / $200</button>
+          <label for="new-table-name">Table Title</label>
+          <input id="new-table-name" type="text" maxlength="32" placeholder="e.g. Monte Carlo" required />
+        </div>
+
+        <div id="cash-table-fields">
+          <div class="form-field">
+            <label>Blinds (Small / Big)</label>
+            <div class="choice-pills" id="blind-presets">
+              <button type="button" class="choice-pill" data-sb="5">$5 / $10</button>
+              <button type="button" class="choice-pill active" data-sb="10">$10 / $20</button>
+              <button type="button" class="choice-pill" data-sb="25">$25 / $50</button>
+              <button type="button" class="choice-pill" data-sb="50">$50 / $100</button>
+              <button type="button" class="choice-pill" data-sb="100">$100 / $200</button>
+            </div>
+            <div class="inline-field">
+              <span class="muted">Custom Small Blind: $</span>
+              <input id="new-table-sb" type="number" min="1" max="10000" step="1" value="10" required />
+              <span id="new-table-bb-label" class="muted">Big Blind: $20</span>
+            </div>
           </div>
-          <div class="inline-field">
-            <span class="muted">Custom Small Blind: $</span>
-            <input id="new-table-sb" type="number" min="1" max="10000" step="1" value="10" required />
-            <span id="new-table-bb-label" class="muted">Big Blind: $20</span>
+
+          <div class="form-field">
+            <label>Buy-In Limits</label>
+            <div class="buyin-grid">
+              <div class="inline-field">
+                <span class="muted">Default: $</span>
+                <input id="new-table-buyin" type="number" min="40" max="500000" step="50" value="2000" required />
+              </div>
+              <div class="inline-field">
+                <span class="muted">Max: $</span>
+                <input id="new-table-max-buyin" type="number" min="40" max="1000000" step="100" value="6000" required />
+              </div>
+            </div>
+            <span id="new-table-buyin-range" class="muted" style="font-size:11px;">Min $400 (20 BB)</span>
+          </div>
+        </div>
+
+        <div id="tournament-table-fields" class="hidden">
+          <div class="form-field">
+            <label>Entry Buy-In ($)</label>
+            <div class="choice-pills" id="tourn-buyin-presets">
+              <button type="button" class="choice-pill" data-tbuyin="25">$25</button>
+              <button type="button" class="choice-pill active" data-tbuyin="100">$100</button>
+              <button type="button" class="choice-pill" data-tbuyin="500">$500</button>
+              <button type="button" class="choice-pill" data-tbuyin="1000">$1,000</button>
+            </div>
+            <div class="inline-field">
+              <span class="muted">Custom Entry: $</span>
+              <input id="new-tourn-buyin" type="number" min="0" max="1000000" step="25" value="100" />
+              <span id="new-tourn-pool-preview" class="muted">Est. Prize Pool: $600</span>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label>Starting Chips (No $ Denomination)</label>
+            <div class="choice-pills" id="tourn-chips-presets">
+              <button type="button" class="choice-pill" data-tchips="2000">2,000</button>
+              <button type="button" class="choice-pill active" data-tchips="5000">5,000</button>
+              <button type="button" class="choice-pill" data-tchips="10000">10,000</button>
+              <button type="button" class="choice-pill" data-tchips="20000">20,000</button>
+            </div>
+            <div class="inline-field">
+              <span class="muted">Custom Chips:</span>
+              <input id="new-tourn-chips" type="number" min="500" max="10000000" step="500" value="5000" />
+              <span id="new-tourn-bb-depth" class="muted">100 BB deep</span>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label>Initial Blinds &amp; Blind Timer</label>
+            <div class="buyin-grid">
+              <div class="inline-field">
+                <span class="muted">Init SB:</span>
+                <input id="new-tourn-sb" type="number" min="1" max="10000" step="5" value="25" />
+                <span id="new-tourn-bb-label" class="muted">/ 50</span>
+              </div>
+              <div class="inline-field">
+                <span class="muted">Level:</span>
+                <input id="new-tourn-lvl-mins" type="number" min="1" max="120" step="1" value="5" />
+                <span class="muted">min</span>
+              </div>
+            </div>
+            <div class="choice-pills" id="tourn-speed-presets" style="margin-top:6px;">
+              <button type="button" class="choice-pill" data-tmins="1">Hyper (1m)</button>
+              <button type="button" class="choice-pill" data-tmins="3">Turbo (3m)</button>
+              <button type="button" class="choice-pill active" data-tmins="5">Regular (5m)</button>
+              <button type="button" class="choice-pill" data-tmins="10">Deep (10m)</button>
+              <button type="button" class="choice-pill" data-tmins="15">Slow (15m)</button>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label>Payout Structure &amp; Registration</label>
+            <div class="buyin-grid">
+              <select id="new-tourn-payout">
+                <option value="standard" selected>Standard (Auto by field)</option>
+                <option value="winner_take_all">Winner Takes All (100%)</option>
+                <option value="top_2">Top 2 (65% / 35%)</option>
+                <option value="top_3">Top 3 (50% / 30% / 20%)</option>
+              </select>
+              <div class="inline-field">
+                <span class="muted">Late Reg: Lvl</span>
+                <input id="new-tourn-latereg" type="number" min="0" max="10" step="1" value="2" style="width:54px;" />
+              </div>
+            </div>
+            <label class="toggle-label" style="text-transform:none; letter-spacing:0; font-size:12px; margin-top:6px;">
+              <input id="new-tourn-rebuy" type="checkbox" />
+              <span>Allow re-entry during late registration (otherwise Freezeout)</span>
+            </label>
           </div>
         </div>
 
@@ -632,21 +733,6 @@
             <button type="button" class="choice-pill" data-seats="8">8-Max</button>
             <button type="button" class="choice-pill" data-seats="9">9 (Full Ring)</button>
           </div>
-        </div>
-
-        <div class="form-field">
-          <label>Buy-In Limits</label>
-          <div class="buyin-grid">
-            <div class="inline-field">
-              <span class="muted">Default: $</span>
-              <input id="new-table-buyin" type="number" min="40" max="500000" step="50" value="2000" required />
-            </div>
-            <div class="inline-field">
-              <span class="muted">Max: $</span>
-              <input id="new-table-max-buyin" type="number" min="40" max="1000000" step="100" value="6000" required />
-            </div>
-          </div>
-          <span id="new-table-buyin-range" class="muted" style="font-size:11px;">Min $400 (20 BB)</span>
         </div>
 
         <div class="form-field">

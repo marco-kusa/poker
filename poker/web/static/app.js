@@ -257,10 +257,14 @@ const els = {
   btnAdminPurgeAllHistory: document.getElementById("btn-admin-purge-all-history"),
   adminHistoryList: document.getElementById("admin-history-list"),
   // Create Table modal
+  tournamentHud: document.getElementById("tournament-hud"),
   createModal: document.getElementById("create-table-modal"),
   createForm: document.getElementById("create-table-form"),
   btnCloseModal: document.getElementById("btn-close-modal"),
   btnCancelModal: document.getElementById("btn-cancel-modal"),
+  gameTypePills: document.getElementById("game-type-pills"),
+  cashTableFields: document.getElementById("cash-table-fields"),
+  tournamentTableFields: document.getElementById("tournament-table-fields"),
   newTableName: document.getElementById("new-table-name"),
   newTableSb: document.getElementById("new-table-sb"),
   newTableBbLabel: document.getElementById("new-table-bb-label"),
@@ -270,6 +274,19 @@ const els = {
   newTableHumanOnly: document.getElementById("new-table-human-only"),
   blindPresets: document.getElementById("blind-presets"),
   seatCountPills: document.getElementById("seat-count-pills"),
+  tournBuyinPresets: document.getElementById("tourn-buyin-presets"),
+  newTournBuyin: document.getElementById("new-tourn-buyin"),
+  newTournPoolPreview: document.getElementById("new-tourn-pool-preview"),
+  tournChipsPresets: document.getElementById("tourn-chips-presets"),
+  newTournChips: document.getElementById("new-tourn-chips"),
+  newTournBbDepth: document.getElementById("new-tourn-bb-depth"),
+  newTournSb: document.getElementById("new-tourn-sb"),
+  newTournBbLabel: document.getElementById("new-tourn-bb-label"),
+  newTournLvlMins: document.getElementById("new-tourn-lvl-mins"),
+  tournSpeedPresets: document.getElementById("tourn-speed-presets"),
+  newTournPayout: document.getElementById("new-tourn-payout"),
+  newTournLatereg: document.getElementById("new-tourn-latereg"),
+  newTournRebuy: document.getElementById("new-tourn-rebuy"),
   toast: document.getElementById("toast"),
 };
 
@@ -393,8 +410,8 @@ function getTableBigBlind(table) {
   if (typeof table.small_blind === "number" && table.small_blind > 0) {
     return table.small_blind * 2;
   }
-  const m = String(table.blinds || "").match(/\$(\d+)\s*\/\s*\$(\d+)/);
-  if (m) return Math.max(1, Number(m[2]));
+  const m = String(table.blinds || "").match(/\$?([\d,]+)\s*\/\s*\$?([\d,]+)/);
+  if (m) return Math.max(1, Number(m[2].replaceAll(",", "")));
   return 20;
 }
 
@@ -405,6 +422,10 @@ function fmtTableChip(n, table) {
     const val = num / bb;
     const rounded = Math.abs(val) >= 100 ? Math.round(val).toString() : val.toFixed(1).replace(/\.0$/, "");
     return `${rounded} BB`;
+  }
+  if (table && table.game_type === "tournament") {
+    const abs = Math.abs(num).toLocaleString();
+    return num < 0 ? `-${abs}` : abs;
   }
   return fmtMoney(num);
 }
@@ -2060,7 +2081,7 @@ function getActionClass(action) {
   return "";
 }
 
-function renderHistoryEntriesHtml(entries) {
+function renderHistoryEntriesHtml(entries, isTournament = false) {
   const streetGroups = [];
   let curGroup = null;
   for (const entry of entries || []) {
@@ -2099,7 +2120,9 @@ function renderHistoryEntriesHtml(entries) {
           if (entry.length >= 5) {
             const [, name, action, amt] = entry;
             const aCls = getActionClass(action);
-            const amtHtml = amt ? `<span class="h-amt-box">$${amt}</span>` : "";
+            const amtHtml = amt
+              ? `<span class="h-amt-box">${isTournament ? Number(amt).toLocaleString() : `$${amt}`}</span>`
+              : "";
             const label = displayNameOf(name);
             return `
               <div class="history-item">
@@ -2221,9 +2244,10 @@ function renderHistoryAndSeatPanel(table) {
     let html = "";
 
     // Current live hand always expanded at the top (newest events moving upwards)
+    const isTournTable = table.game_type === "tournament";
     if (history.length > 0) {
       html += `<div class="live-hand-divider">Current Hand #${table.hand_number || 0} (Live)</div>`;
-      html += renderHistoryEntriesHtml(history);
+      html += renderHistoryEntriesHtml(history, isTournTable);
     }
 
     // Up to 20 previous completed hands newest-first below the live hand
@@ -2246,13 +2270,13 @@ function renderHistoryAndSeatPanel(table) {
                     <span>Hand #${ph.hand_number}</span>
                     <span class="prev-street-tag ${getStreetClass(lastStreet)}">${lastStreet}</span>
                   </span>
-                  <span class="prev-pot">${fmtMoney(potAmt)}</span>
+                  <span class="prev-pot">${isTournTable ? potAmt.toLocaleString() : fmtMoney(potAmt)}</span>
                 </div>
                 ${boardHtml}
               </summary>
               <div class="prev-hand-body">
                 ${renderPrevHandResultsHtml(ph.players, fourColor)}
-                ${renderHistoryEntriesHtml(ph.history)}
+                ${renderHistoryEntriesHtml(ph.history, isTournTable)}
               </div>
             </details>`;
         })
@@ -2381,9 +2405,11 @@ function renderHistoryAndSeatPanel(table) {
       const sitOutNotice = table.pending_sit_out
         ? `<div style="font-size:11.5px; color:var(--gold);">Sitting out after this hand (held 10 min).</div>`
         : "";
-      const topUpControls =
-        maxAdd > 0
-          ? `
+      const isTournSeat = table.game_type === "tournament";
+      const topUpControls = isTournSeat
+        ? `<div class="muted" style="font-size:11px;">Tournament chips (no top-ups). Leaving forfeits chips.</div>`
+        : maxAdd > 0
+        ? `
             <div class="muted" style="font-size:11px;">Add chips next hand (up to ${fmtMoney(maxAdd)})</div>
             <div class="buyin-row">
               <input id="topup-input" class="buyin-input" type="number"
@@ -2391,13 +2417,13 @@ function renderHistoryAndSeatPanel(table) {
               <button id="btn-add-chips" class="btn btn-primary btn-sm">+ Add</button>
             </div>
           `
-          : `<div class="muted" style="font-size:11px;">${
-              wallet <= 0 ? "Wallet empty — cannot add chips." : `At table max (${fmtMoney(table.max_buy_in)}).`
-            }</div>`;
+        : `<div class="muted" style="font-size:11px;">${
+            wallet <= 0 ? "Wallet empty — cannot add chips." : `At table max (${fmtMoney(table.max_buy_in)}).`
+          }</div>`;
       els.seatPanel.innerHTML = `
-        <div class="muted">Seated with buy-in <strong>${fmtMoney(table.human_buy_in)}</strong>.</div>
+        <div class="muted">${isTournSeat ? `Registered (${fmtMoney(table.human_buy_in)} entry).` : `Seated with buy-in <strong>${fmtMoney(table.human_buy_in)}</strong>.`}</div>
         ${sitOutNotice}
-        ${topUpNotice}
+        ${isTournSeat ? "" : topUpNotice}
         ${topUpControls}
         <div style="display:flex; gap:6px; margin-top:2px;">
           ${
@@ -2405,7 +2431,7 @@ function renderHistoryAndSeatPanel(table) {
               ? `<button id="btn-cancel-sitout" class="btn btn-ghost btn-sm" style="flex:1;">Cancel Sit Out</button>`
               : `<button id="btn-sit-out" class="btn btn-ghost btn-sm" style="flex:1;" title="Sit out for up to 10 minutes while keeping your seat">Sit Out</button>`
           }
-          <button id="btn-leave-table" class="btn btn-danger btn-sm">Leave</button>
+          <button id="btn-leave-table" class="btn btn-danger btn-sm">${isTournSeat ? "Forfeit" : "Leave"}</button>
         </div>
       `;
       const btnAdd = document.getElementById("btn-add-chips");
@@ -2438,32 +2464,63 @@ function renderHistoryAndSeatPanel(table) {
     };
   } else {
     if (els.sitoutFloatingBanner) els.sitoutFloatingBanner.classList.add("hidden");
-    const maxAffordable = Math.min(table.max_buy_in, wallet);
-    const prefBb = state.room?.settings?.default_buyin_bb ?? 100;
-    const bbMatch = String(table.blinds || "").match(/\/\$(\d+)/);
-    const bbVal = bbMatch ? Number(bbMatch[1]) : 20;
-    const desiredByPref = prefBb === 0 ? table.max_buy_in : bbVal * prefBb;
-    const defaultVal = Math.max(
-      table.min_buy_in,
-      Math.min(desiredByPref || table.default_buy_in, maxAffordable)
-    );
-    const canAfford = wallet >= table.min_buy_in;
-    els.seatPanel.innerHTML = `
-      <div class="muted">Buy-in (${fmtMoney(table.min_buy_in)} – ${fmtMoney(table.max_buy_in)})</div>
-      <div class="buyin-row">
-        <input id="buyin-input" class="buyin-input" type="number"
-               min="${table.min_buy_in}" max="${maxAffordable}" step="50"
-               value="${canAfford ? defaultVal : table.min_buy_in}" ${canAfford ? "" : "disabled"} />
-        <button id="btn-sit-in" class="btn btn-primary btn-sm" ${canAfford ? "" : "disabled"}>Take Seat</button>
-      </div>
-      ${canAfford ? "" : `<div class="neg">Insufficient wallet balance.</div>`}
-    `;
-    const btnSit = document.getElementById("btn-sit-in");
-    if (btnSit && canAfford) {
-      btnSit.onclick = () => {
-        const amt = Number(document.getElementById("buyin-input").value);
-        sendMsg({ type: "SIT_IN", table_id: table.table_id, buy_in: amt });
-      };
+    const isTourn = table.game_type === "tournament" && table.tournament;
+    if (isTourn) {
+      const tInfo = table.tournament;
+      const buyIn = tInfo.buy_in || 0;
+      const canAfford = wallet >= buyIn;
+      const closed =
+        tInfo.status === "finished" ||
+        (table.hand_number > 0 && tInfo.blind_level > tInfo.late_reg_levels);
+      const statusMsg =
+        tInfo.status === "finished"
+          ? `Tournament finished — ${esc(tInfo.winner || "")} won!`
+          : closed
+          ? `Late registration closed after Level ${tInfo.late_reg_levels}.`
+          : `Entry: <strong>${fmtMoney(buyIn)}</strong> &rarr; <strong>${Number(tInfo.starting_chips || 5000).toLocaleString()}</strong> chips`;
+      els.seatPanel.innerHTML = `
+        <div class="muted" style="font-size:12px;">${statusMsg}</div>
+        ${
+          !closed
+            ? `<button id="btn-sit-in" class="btn btn-primary btn-sm" ${canAfford ? "" : "disabled"}>Register (${fmtMoney(buyIn)})</button>`
+            : ""
+        }
+        ${!closed && !canAfford ? `<div class="neg">Insufficient wallet balance.</div>` : ""}
+      `;
+      const btnSit = document.getElementById("btn-sit-in");
+      if (btnSit && canAfford && !closed) {
+        btnSit.onclick = () => {
+          sendMsg({ type: "SIT_IN", table_id: table.table_id, buy_in: buyIn });
+        };
+      }
+    } else {
+      const maxAffordable = Math.min(table.max_buy_in, wallet);
+      const prefBb = state.room?.settings?.default_buyin_bb ?? 100;
+      const bbMatch = String(table.blinds || "").match(/\/\$(\d+)/);
+      const bbVal = bbMatch ? Number(bbMatch[1]) : 20;
+      const desiredByPref = prefBb === 0 ? table.max_buy_in : bbVal * prefBb;
+      const defaultVal = Math.max(
+        table.min_buy_in,
+        Math.min(desiredByPref || table.default_buy_in, maxAffordable)
+      );
+      const canAfford = wallet >= table.min_buy_in;
+      els.seatPanel.innerHTML = `
+        <div class="muted">Buy-in (${fmtMoney(table.min_buy_in)} – ${fmtMoney(table.max_buy_in)})</div>
+        <div class="buyin-row">
+          <input id="buyin-input" class="buyin-input" type="number"
+                 min="${table.min_buy_in}" max="${maxAffordable}" step="50"
+                 value="${canAfford ? defaultVal : table.min_buy_in}" ${canAfford ? "" : "disabled"} />
+          <button id="btn-sit-in" class="btn btn-primary btn-sm" ${canAfford ? "" : "disabled"}>Take Seat</button>
+        </div>
+        ${canAfford ? "" : `<div class="neg">Insufficient wallet balance.</div>`}
+      `;
+      const btnSit = document.getElementById("btn-sit-in");
+      if (btnSit && canAfford) {
+        btnSit.onclick = () => {
+          const amt = Number(document.getElementById("buyin-input").value);
+          sendMsg({ type: "SIT_IN", table_id: table.table_id, buy_in: amt });
+        };
+      }
     }
   }
 }
@@ -2777,9 +2834,14 @@ function renderActionDock(table) {
   });
 
   // Left bottom bar: table specs + $/BB toggle + keyboard shortcuts (?)
+  const isTournDock = table.game_type === "tournament" && table.tournament;
+  const specsText = isTournDock
+    ? `Tournament &bull; Lvl ${table.tournament.blind_level} (${table.blinds}) &bull; Prize ${fmtMoney(table.tournament.prize_pool)} &bull; ${table.tournament.players_remaining}/${table.tournament.total_entrants} Left`
+    : `Cash &bull; No Limit &bull; Blinds ${table.blinds} &bull; ${table.max_seats || 6}-Max`;
+  const chipUnitLabel = state.displayInBB ? "BB" : isTournDock ? "CHIPS" : "$";
   const specsHtml = `
-    <span class="table-specs-pill">Texas Hold'em &bull; No Limit &bull; Blinds ${table.blinds} &bull; ${table.max_seats || 6}-Max</span>
-    <button type="button" id="btn-toggle-bb-mode" class="btn btn-ghost btn-xs dock-util-btn${state.displayInBB ? " is-active" : ""}" title="Toggle chip display between Dollars ($) and Big Blinds (BB)">${state.displayInBB ? "BB" : "$"}</button>
+    <span class="table-specs-pill">${specsText}</span>
+    <button type="button" id="btn-toggle-bb-mode" class="btn btn-ghost btn-xs dock-util-btn${state.displayInBB ? " is-active" : ""}" title="Toggle chip display between ${isTournDock ? "Chips" : "Dollars ($)"} and Big Blinds (BB)">${chipUnitLabel}</button>
     <div class="shortcuts-wrap">
       <button type="button" id="btn-shortcuts-help" class="btn btn-ghost btn-xs dock-util-btn${state.shortcutsOpen ? " is-active" : ""}" title="Keyboard shortcuts">?</button>
       <div class="shortcuts-popover${state.shortcutsOpen ? "" : " hidden"}">
@@ -3034,11 +3096,63 @@ function closeStyleModal() {
   els.styleModal.classList.add("hidden");
 }
 
+function renderTournamentHud(table) {
+  if (!els.tournamentHud) return;
+  if (state._tournTimerId) {
+    clearInterval(state._tournTimerId);
+    state._tournTimerId = null;
+  }
+  if (!table || table.game_type !== "tournament" || !table.tournament) {
+    els.tournamentHud.classList.add("hidden");
+    els.tournamentHud.classList.remove("is-finished");
+    return;
+  }
+  const t = table.tournament;
+  els.tournamentHud.classList.remove("hidden");
+  if (t.status === "finished") {
+    els.tournamentHud.classList.add("is-finished");
+    const payoutStr = (t.payouts || []).map((p, i) => `#${i + 1} ${fmtMoney(p)}`).join(" • ");
+    els.tournamentHud.innerHTML = `
+      <span class="t-lvl">🏆 Champion: ${esc(t.winner || "—")}</span>
+      <span class="t-sep">|</span>
+      <span>Prize Pool <strong>${fmtMoney(t.prize_pool)}</strong>${payoutStr ? ` (${payoutStr})` : ""}</span>
+    `;
+    return;
+  }
+  els.tournamentHud.classList.remove("is-finished");
+  const fmtCd = () => {
+    const rem = Math.max(0, Math.ceil((t.next_level_at || 0) - Date.now() / 1000));
+    const m = Math.floor(rem / 60);
+    const s = rem % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
+  els.tournamentHud.innerHTML = `
+    <span class="t-lvl">🏆 LVL ${t.blind_level}</span>
+    <span><strong>${esc(table.blinds)}</strong></span>
+    <span class="t-sep">|</span>
+    <span>Next ${Number(t.next_small_blind).toLocaleString()}/${Number(t.next_big_blind).toLocaleString()} in <span id="tourn-level-cd" class="t-timer">${fmtCd()}</span></span>
+    <span class="t-sep">|</span>
+    <span>Prize <strong>${fmtMoney(t.prize_pool)}</strong></span>
+    <span class="t-sep">|</span>
+    <span><strong>${t.players_remaining}/${t.total_entrants}</strong> Left</span>
+  `;
+  state._tournTimerId = setInterval(() => {
+    const el = document.getElementById("tourn-level-cd");
+    if (!el) {
+      clearInterval(state._tournTimerId);
+      state._tournTimerId = null;
+      return;
+    }
+    el.textContent = fmtCd();
+  }, 1000);
+}
+
 function renderActiveTable() {
   const table = state.tableStates[state.selectedTab];
   if (!table) return;
   state.renderedTableId = state.selectedTab;
   applyTableThemes(table);
+  renderTournamentHud(table);
   els.tableFourColor.checked = Boolean(table.four_color);
   const isAdmin = Boolean(state.user?.is_admin);
   if (els.sidebarAdminSection) {
@@ -3757,26 +3871,34 @@ function renderTablesLobby() {
       const humanOnlyBadge = t.human_only
         ? `<span class="role-pill" style="background:rgba(56,189,248,0.18);color:#7dd3fc;">Human-Only</span>`
         : "";
+      const isTournament = t.game_type === "tournament";
+      const typeBadge = isTournament
+        ? `<span class="role-pill tournament-pill">Tournament</span>`
+        : `<span class="role-pill cash-pill">Cash</span>`;
       const fullGpuBadge = t.full_gpu
         ? `<span class="role-pill gpu-table-pill">Full GPU</span>`
         : "";
+      const metaLine = isTournament && t.tournament
+        ? `Entry ${fmtMoney(t.tournament.buy_in)} • Start ${Number(t.tournament.starting_chips).toLocaleString()} • Lvl ${t.tournament.blind_level} (${esc(t.blinds)}) • ${t.tournament.blind_level_minutes}m levels • Prize ${fmtMoney(t.tournament.prize_pool)} • ${t.tournament.players_remaining}/${t.tournament.total_entrants} left`
+        : `Blinds ${esc(t.blinds)} • ${t.max_seats}-Max • ${t.seat_count ?? 0}/${t.max_seats} seated • Buy-in ${fmtMoney(t.min_buy_in)} – ${fmtMoney(t.max_buy_in)} • Hand #${t.hand_number}`;
       return `
         <div class="lobby-table-row">
           <div style="min-width:0;">
             <div>
               <strong>${esc(t.name)}</strong>
               <span class="table-id-code">${esc(t.id)}</span>
+              ${typeBadge}
               ${openedBadge}
               ${fullGpuBadge}
               ${humanOnlyBadge}
               ${statusBadge}
             </div>
             <div class="muted lobby-table-meta">
-              Blinds ${esc(t.blinds)} • ${t.max_seats}-Max • ${t.seat_count ?? 0}/${t.max_seats} seated • Buy-in ${fmtMoney(t.min_buy_in)} – ${fmtMoney(t.max_buy_in)} • Hand #${t.hand_number}
+              ${metaLine}
             </div>
           </div>
           <div class="muted" style="font-size:12px; white-space:nowrap;">
-            ${t.human_seated && t.human_stack !== null ? `Stack: <strong class="pos">${fmtMoney(t.human_stack)}</strong>` : `${esc(t.street || "Live")}`}
+            ${t.human_seated && t.human_stack !== null ? `Stack: <strong class="pos">${isTournament ? Number(t.human_stack).toLocaleString() : fmtMoney(t.human_stack)}</strong>` : `${esc(t.street || "Live")}`}
           </div>
           <div style="display:flex; gap:8px; align-items:center; justify-content:flex-end;">
             ${
@@ -4488,10 +4610,54 @@ function generateDefaultTableName() {
   return `Salon ${(state.room?.tables?.length || 0) + 1}`;
 }
 
+let selectedGameType = "cash";
+
+function syncTournamentModalDerived() {
+  const buyIn = Math.max(0, Math.trunc(Number(els.newTournBuyin?.value) || 0));
+  const chips = Math.max(100, Math.trunc(Number(els.newTournChips?.value) || 5000));
+  const sb = Math.max(1, Math.trunc(Number(els.newTournSb?.value) || 25));
+  const bb = sb * 2;
+  if (els.newTournPoolPreview) {
+    els.newTournPoolPreview.textContent = `Est. Prize Pool: ${fmtMoney(buyIn * selectedSeatCount)}`;
+  }
+  if (els.newTournBbLabel) {
+    els.newTournBbLabel.textContent = `/ ${bb.toLocaleString()}`;
+  }
+  if (els.newTournBbDepth) {
+    els.newTournBbDepth.textContent = `${Math.round(chips / bb)} BB deep`;
+  }
+}
+
+function setModalGameType(type) {
+  selectedGameType = type === "tournament" ? "tournament" : "cash";
+  if (els.gameTypePills) {
+    els.gameTypePills.querySelectorAll(".choice-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.gameType === selectedGameType);
+    });
+  }
+  if (els.cashTableFields) {
+    els.cashTableFields.classList.toggle("hidden", selectedGameType !== "cash");
+  }
+  if (els.tournamentTableFields) {
+    els.tournamentTableFields.classList.toggle("hidden", selectedGameType !== "tournament");
+  }
+  if (selectedGameType === "tournament") {
+    syncTournamentModalDerived();
+  }
+}
+
 function openCreateTableModal() {
   if (!state.user?.is_admin) return;
+  setModalGameType("cash");
   els.newTableName.value = generateDefaultTableName();
   els.newTableSb.value = "10";
+  if (els.newTournBuyin) els.newTournBuyin.value = "100";
+  if (els.newTournChips) els.newTournChips.value = "5000";
+  if (els.newTournSb) els.newTournSb.value = "25";
+  if (els.newTournLvlMins) els.newTournLvlMins.value = "5";
+  if (els.newTournPayout) els.newTournPayout.value = "standard";
+  if (els.newTournLatereg) els.newTournLatereg.value = "2";
+  if (els.newTournRebuy) els.newTournRebuy.checked = false;
   if (els.newTableHumanOnly) els.newTableHumanOnly.checked = false;
   selectedSeatCount = 6;
   els.blindPresets.querySelectorAll(".choice-pill").forEach((b) => {
@@ -4500,7 +4666,23 @@ function openCreateTableModal() {
   els.seatCountPills.querySelectorAll(".choice-pill").forEach((b) => {
     b.classList.toggle("active", b.dataset.seats === "6");
   });
+  if (els.tournBuyinPresets) {
+    els.tournBuyinPresets.querySelectorAll(".choice-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tbuyin === "100");
+    });
+  }
+  if (els.tournChipsPresets) {
+    els.tournChipsPresets.querySelectorAll(".choice-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tchips === "5000");
+    });
+  }
+  if (els.tournSpeedPresets) {
+    els.tournSpeedPresets.querySelectorAll(".choice-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tmins === "5");
+    });
+  }
   syncModalBlindDerived(10);
+  syncTournamentModalDerived();
   els.createModal.classList.remove("hidden");
   requestAnimationFrame(() => {
     els.newTableName.focus();
@@ -4516,6 +4698,41 @@ els.btnCloseModal.addEventListener("click", closeCreateTableModal);
 els.btnCancelModal.addEventListener("click", closeCreateTableModal);
 els.createModal.addEventListener("click", (e) => {
   if (e.target === els.createModal) closeCreateTableModal();
+});
+
+if (els.gameTypePills) {
+  els.gameTypePills.querySelectorAll(".choice-pill").forEach((btn) => {
+    btn.addEventListener("click", () => setModalGameType(btn.dataset.gameType));
+  });
+}
+if (els.tournBuyinPresets) {
+  els.tournBuyinPresets.querySelectorAll(".choice-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (els.newTournBuyin) els.newTournBuyin.value = btn.dataset.tbuyin;
+      els.tournBuyinPresets.querySelectorAll(".choice-pill").forEach((b) => b.classList.toggle("active", b === btn));
+      syncTournamentModalDerived();
+    });
+  });
+}
+if (els.tournChipsPresets) {
+  els.tournChipsPresets.querySelectorAll(".choice-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (els.newTournChips) els.newTournChips.value = btn.dataset.tchips;
+      els.tournChipsPresets.querySelectorAll(".choice-pill").forEach((b) => b.classList.toggle("active", b === btn));
+      syncTournamentModalDerived();
+    });
+  });
+}
+if (els.tournSpeedPresets) {
+  els.tournSpeedPresets.querySelectorAll(".choice-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (els.newTournLvlMins) els.newTournLvlMins.value = btn.dataset.tmins;
+      els.tournSpeedPresets.querySelectorAll(".choice-pill").forEach((b) => b.classList.toggle("active", b === btn));
+    });
+  });
+}
+[els.newTournBuyin, els.newTournChips, els.newTournSb].forEach((inp) => {
+  if (inp) inp.addEventListener("input", syncTournamentModalDerived);
 });
 
 els.blindPresets.querySelectorAll(".choice-pill").forEach((btn) => {
@@ -4545,19 +4762,42 @@ els.seatCountPills.querySelectorAll(".choice-pill").forEach((btn) => {
     els.seatCountPills.querySelectorAll(".choice-pill").forEach((b) => {
       b.classList.toggle("active", b === btn);
     });
+    syncTournamentModalDerived();
   });
 });
 
 els.createForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const name = els.newTableName.value.trim();
-  const sb = Number(els.newTableSb.value);
-  const buyIn = Number(els.newTableBuyin.value);
-  const maxBuyIn = Number(els.newTableMaxBuyin.value);
   if (!name) {
     showToast("Please enter a table title");
     return;
   }
+  if (selectedGameType === "tournament") {
+    const buyIn = Math.trunc(Number(els.newTournBuyin?.value ?? 100));
+    const chips = Math.trunc(Number(els.newTournChips?.value ?? 5000));
+    const sb = Math.trunc(Number(els.newTournSb?.value ?? 25));
+    const lvlMins = Math.trunc(Number(els.newTournLvlMins?.value ?? 5));
+    const lateReg = Math.trunc(Number(els.newTournLatereg?.value ?? 2));
+    sendMsg({
+      type: "CREATE_TABLE",
+      name,
+      game_type: "tournament",
+      small_blind: sb,
+      max_seats: selectedSeatCount,
+      default_buy_in: buyIn,
+      starting_chips: chips,
+      blind_level_minutes: lvlMins,
+      payout_structure: els.newTournPayout?.value || "standard",
+      late_reg_levels: lateReg,
+      allow_rebuy: Boolean(els.newTournRebuy?.checked),
+      human_only: Boolean(els.newTableHumanOnly?.checked),
+    });
+    return;
+  }
+  const sb = Number(els.newTableSb.value);
+  const buyIn = Number(els.newTableBuyin.value);
+  const maxBuyIn = Number(els.newTableMaxBuyin.value);
   if (maxBuyIn < buyIn) {
     showToast("Maximum buy-in must be at least the default buy-in");
     return;
@@ -4565,6 +4805,7 @@ els.createForm.addEventListener("submit", (e) => {
   sendMsg({
     type: "CREATE_TABLE",
     name,
+    game_type: "cash",
     small_blind: sb,
     max_seats: selectedSeatCount,
     default_buy_in: buyIn,

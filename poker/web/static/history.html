@@ -236,8 +236,15 @@
       elId.textContent = data.id;
       elLive.style.display = data.live ? "inline-flex" : "none";
       const fourColor = Boolean(data.four_color);
+      const isTournament = data.game_type === "tournament";
+      const fmtChip = (val) => {
+        const num = Number(val || 0);
+        const abs = Math.abs(num).toLocaleString();
+        if (isTournament) return num < 0 ? `-${abs}` : abs;
+        return num < 0 ? `-$${abs}` : `$${abs}`;
+      };
       const allHands = data.hands || [];
-      elMeta.textContent = `Blinds ${data.blinds} • ${data.max_seats}-Max • Deck: ${data.card_style}${fourColor ? " (4-color)" : ""} • ${allHands.length} hand(s)`;
+      elMeta.textContent = `${isTournament ? "Tournament" : "Cash"} • Blinds ${data.blinds} • ${data.max_seats}-Max • Deck: ${data.card_style}${fourColor ? " (4-color)" : ""} • ${allHands.length} hand(s)`;
 
       if (!allHands.length) {
         elFilterCount.textContent = "";
@@ -289,9 +296,9 @@
               <td><strong>${esc(p.name)}</strong>${p.is_bot ? '<span class="tag">BOT</span>' : ""}${p.folded ? '<span class="tag fold-tag">FOLD</span>' : ""}</td>
               <td>${esc(p.position)}</td>
               <td>${holeHtml}</td>
-              <td>$${Number(p.starting_stack).toLocaleString()}</td>
-              <td>$${Number(p.ending_stack).toLocaleString()}</td>
-              <td class="${netCls}">${netSign}$${Number(p.net).toLocaleString()}</td>
+              <td>${fmtChip(p.starting_stack)}</td>
+              <td>${fmtChip(p.ending_stack)}</td>
+              <td class="${netCls}">${netSign}${fmtChip(p.net)}</td>
             </tr>`;
         }).join("");
 
@@ -351,7 +358,7 @@
                       <span class="muted">${esc(row[0])}</span>
                       <strong>${esc(row[1])}</strong>
                       <span class="muted">${esc(row[2])}</span>
-                      <span class="act-amt">${row[3] ? `$${esc(row[3])}` : ""}</span>
+                      <span class="act-amt">${row[3] ? fmtChip(row[3]) : ""}</span>
                     </div>`;
                 }
                 return "";
@@ -375,7 +382,7 @@
                 ${handTsLine ? `<div class="hand-ts">${esc(handTsLine)}</div>` : ""}
                 ${boardHtml}
               </div>
-              <div class="muted">Pot: <strong>$${Number(h.pot_total || 0).toLocaleString()}</strong></div>
+              <div class="muted">Pot: <strong>${fmtChip(h.pot_total || 0)}</strong></div>
             </div>
             <table class="players-tbl">
               <thead><tr><th>Player</th><th>Pos</th><th>Hole Cards</th><th>Start</th><th>End</th><th>Net</th></tr></thead>
