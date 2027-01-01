@@ -716,6 +716,16 @@ const TAROT_FULL_CARDS = {
   "9♠": "/static/assets/tarot/9S.svg",
   "T♠": "/static/assets/tarot/TS.svg",
   "A♠": "/static/assets/tarot/AS.svg?v=2",
+  "A♦": "/static/assets/tarot/AD.svg",
+  "2♦": "/static/assets/tarot/2D.svg",
+  "3♦": "/static/assets/tarot/3D.svg",
+  "4♦": "/static/assets/tarot/4D.svg",
+  "5♦": "/static/assets/tarot/5D.svg",
+  "6♦": "/static/assets/tarot/6D.svg",
+  "7♦": "/static/assets/tarot/7D.svg",
+  "8♦": "/static/assets/tarot/8D.svg",
+  "9♦": "/static/assets/tarot/9D.svg",
+  "T♦": "/static/assets/tarot/TD.svg",
   "J♦": "/static/assets/tarot/JD.svg?v=2",
 };
 
