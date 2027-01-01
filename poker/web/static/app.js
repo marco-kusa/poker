@@ -187,6 +187,7 @@ const els = {
   handBadge: document.getElementById("hand-badge"),
   streetBadge: document.getElementById("street-badge"),
   btnOpenStyleModal: document.getElementById("btn-open-style-modal"),
+  btnRandomStyle: document.getElementById("btn-random-style"),
   tableFourColor: document.getElementById("table-four-color"),
   tableSoundToggle: document.getElementById("table-sound-toggle"),
   tableRevealWrap: document.getElementById("table-reveal-wrap"),
@@ -4399,6 +4400,48 @@ els.btnEmptyNewTable.addEventListener("click", openCreateTableModal);
 els.btnEmptyHistory.addEventListener("click", () => selectTab("admin"));
 
 els.btnOpenStyleModal.addEventListener("click", openStyleModal);
+if (els.btnRandomStyle) {
+  els.btnRandomStyle.addEventListener("click", () => {
+    const tableOpts = [...els.styleTableSwatches.querySelectorAll("[data-table-theme]")].map((b) => ({
+      id: b.dataset.tableTheme,
+      label: b.textContent.trim(),
+    }));
+    const bgOpts = [...els.styleBgSwatches.querySelectorAll("[data-bg-theme]")].map((b) => ({
+      id: b.dataset.bgTheme,
+      label: b.textContent.trim(),
+    }));
+    if (!tableOpts.length || !bgOpts.length) return;
+
+    const curTable = document.documentElement.dataset.tableTheme || "emerald";
+    const curBg = document.documentElement.dataset.bgTheme || "midnight";
+    const tablePool = tableOpts.filter((o) => o.id !== curTable);
+    const bgPool = bgOpts.filter((o) => o.id !== curBg);
+    const pickTable = (tablePool.length ? tablePool : tableOpts)[
+      Math.floor(Math.random() * (tablePool.length ? tablePool : tableOpts).length)
+    ];
+    const pickBg = (bgPool.length ? bgPool : bgOpts)[
+      Math.floor(Math.random() * (bgPool.length ? bgPool : bgOpts).length)
+    ];
+
+    document.documentElement.dataset.tableTheme = pickTable.id;
+    document.documentElement.dataset.bgTheme = pickBg.id;
+
+    const targetTableId = state.tableStates[state.selectedTab]
+      ? state.selectedTab
+      : state.lastGameTableId && state.tableStates[state.lastGameTableId]
+      ? state.lastGameTableId
+      : null;
+    if (targetTableId) {
+      sendMsg({
+        type: "UPDATE_TABLE_STYLE",
+        table_id: targetTableId,
+        table_theme: pickTable.id,
+        bg_theme: pickBg.id,
+      });
+    }
+    showToast(`Theme: ${pickTable.label} + ${pickBg.label}`, true);
+  });
+}
 els.btnCloseStyleModal.addEventListener("click", closeStyleModal);
 els.btnDoneStyleModal.addEventListener("click", closeStyleModal);
 els.styleModal.addEventListener("click", (e) => {

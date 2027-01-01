@@ -551,6 +551,14 @@ html, body {
   letter-spacing: 0.3px;
 }
 
+.random-style-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .table-tabs {
   display: flex;
   align-items: center;
