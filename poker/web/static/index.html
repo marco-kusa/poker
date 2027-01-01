@@ -143,6 +143,7 @@
           <div class="sidebar-header">
             <h2 id="sidebar-table-title">Hand History</h2>
             <div class="sidebar-header-right">
+              <button id="btn-rename-table-inline" type="button" class="btn btn-ghost btn-xs hidden" title="Admin: rename this table">Rename</button>
               <span id="street-badge" class="pill pill-muted street-pill">—</span>
               <a id="btn-live-history" class="btn btn-ghost btn-xs" href="#" target="_blank" rel="noopener" title="Open live full table history in a new tab">Full ↗</a>
             </div>
@@ -267,6 +268,14 @@
             <span id="admin-users-count" class="pill pill-muted">0 users</span>
           </div>
           <div id="admin-users-list" class="admin-users-list"></div>
+        </section>
+
+        <section class="card-panel">
+          <div class="panel-header">
+            <h3>Active Tables</h3>
+            <span id="admin-tables-count" class="pill pill-muted">0 active</span>
+          </div>
+          <div id="admin-tables-list" class="admin-users-list"></div>
         </section>
 
         <section class="card-panel">

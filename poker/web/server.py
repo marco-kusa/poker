@@ -49,6 +49,10 @@ class SetPasswordBody(BaseModel):
     password: str
 
 
+class RenameTableBody(BaseModel):
+    name: str
+
+
 class UpdateUserSettingsBody(BaseModel):
     display_name: Optional[str] = None
     default_card_style: Optional[str] = None
@@ -361,6 +365,20 @@ def create_app(
         await hub.disconnect_user_sockets(username)
         await hub.broadcast_sync_all()
         return {"users": hub.room.list_users_admin()}
+
+    @app.patch("/api/admin/tables/{table_id}/name")
+    async def api_admin_rename_table(
+        table_id: str, body: RenameTableBody, request: Request
+    ):
+        admin = _require_admin(request)
+        try:
+            result = hub.room.rename_table(
+                table_id, body.name, acting_admin=admin.username
+            )
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        await hub.broadcast_sync_all()
+        return {"table": result}
 
     @app.get("/api/admin/table-history")
     async def api_admin_table_history(request: Request):

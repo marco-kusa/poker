@@ -423,6 +423,30 @@ class TestMultiUserWebRoom(unittest.TestCase):
             self.assertEqual(p1_sync["table_states"]["main"]["bg_theme"], "obsidian")
             self.assertTrue(p1_sync["table_states"]["main"]["four_color"])
 
+            # Admin can rename a table; non-admin is forbidden
+            forbid_rename = admin_client.patch(
+                "/api/admin/tables/main/name",
+                headers={"Authorization": f"Bearer {p1_token}"},
+                json={"name": "Hacked Table"},
+            )
+            self.assertEqual(forbid_rename.status_code, 403)
+            ok_rename = admin_client.patch(
+                "/api/admin/tables/main/name",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                json={"name": "VIP Main"},
+            )
+            self.assertEqual(ok_rename.status_code, 200)
+            self.assertEqual(ok_rename.json()["table"]["name"], "VIP Main")
+            # Restore original name so later assertions on "Main Table" remain valid
+            self.assertEqual(
+                admin_client.patch(
+                    "/api/admin/tables/main/name",
+                    headers={"Authorization": f"Bearer {admin_token}"},
+                    json={"name": "Main Table"},
+                ).status_code,
+                200,
+            )
+
             # Restore admin cookie for the rest of the test
             self.assertEqual(
                 _login(

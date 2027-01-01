@@ -101,6 +101,7 @@ const els = {
   optApplyAll: document.getElementById("opt-apply-all"),
   actionDock: document.getElementById("action-dock"),
   sidebarTableTitle: document.getElementById("sidebar-table-title"),
+  btnRenameTableInline: document.getElementById("btn-rename-table-inline"),
   btnLiveHistory: document.getElementById("btn-live-history"),
   handBadge: document.getElementById("hand-badge"),
   streetBadge: document.getElementById("street-badge"),
@@ -148,6 +149,8 @@ const els = {
   adminNewIsAdmin: document.getElementById("admin-new-isadmin"),
   adminUsersCount: document.getElementById("admin-users-count"),
   adminUsersList: document.getElementById("admin-users-list"),
+  adminTablesCount: document.getElementById("admin-tables-count"),
+  adminTablesList: document.getElementById("admin-tables-list"),
   adminHistoryCount: document.getElementById("admin-history-count"),
   adminHistoryList: document.getElementById("admin-history-list"),
   // Create Table modal
@@ -1466,6 +1469,7 @@ function renderActiveTable() {
   applyTableThemes(table);
   els.tableFourColor.checked = Boolean(table.four_color);
   const isAdmin = Boolean(state.user?.is_admin);
+  els.btnRenameTableInline.classList.toggle("hidden", !isAdmin);
   els.tableRevealWrap.classList.toggle("hidden", !isAdmin);
   els.tableFreezeWrap.classList.toggle("hidden", !isAdmin);
   if (isAdmin) {
@@ -1769,6 +1773,59 @@ function renderAdminScreen() {
     };
   });
 
+  // Active Tables (Admin can rename live tables)
+  const activeTables = state.room.tables || [];
+  els.adminTablesCount.textContent = `${activeTables.length} active`;
+  if (!activeTables.length) {
+    els.adminTablesList.innerHTML = `<div class="muted" style="font-size:12px;">No active tables right now.</div>`;
+  } else {
+    els.adminTablesList.innerHTML = activeTables
+      .map(
+        (t) => `
+        <div class="admin-user-row">
+          <div>
+            <strong>${t.name}</strong>
+            <span class="table-id-code">${t.id}</span>
+            <div class="muted" style="font-size:11px; margin-top:2px;">
+              Blinds ${t.blinds} • ${t.max_seats}-Max • Hand #${t.hand_number}
+            </div>
+          </div>
+          <div></div>
+          <div class="admin-bankroll-edit">
+            <input type="text" maxlength="32" value="${t.name.replaceAll('"', "&quot;")}" data-table-name-input="${t.id}" style="width:155px;" />
+            <button class="btn btn-primary btn-sm" data-save-table-name="${t.id}">Rename</button>
+          </div>
+          <div>
+            <button class="btn btn-ghost btn-sm" data-open-table="${t.id}">Open</button>
+          </div>
+        </div>`
+      )
+      .join("");
+
+    els.adminTablesList.querySelectorAll("[data-save-table-name]").forEach((btn) => {
+      btn.onclick = async () => {
+        const tid = btn.dataset.saveTableName;
+        const inp = els.adminTablesList.querySelector(`[data-table-name-input="${tid}"]`);
+        const name = inp.value.trim();
+        const res = await apiFetch(`/api/admin/tables/${encodeURIComponent(tid)}/name`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.detail || "Failed to rename table");
+        } else {
+          showToast("Table renamed", true);
+        }
+      };
+    });
+
+    els.adminTablesList.querySelectorAll("[data-open-table]").forEach((btn) => {
+      btn.onclick = () => selectTab(btn.dataset.openTable);
+    });
+  }
+
   // Archived / Resumable Table History
   const archived = state.room.archived_tables || [];
   els.adminHistoryCount.textContent = `${archived.length} archived`;
@@ -2028,6 +2085,26 @@ els.tableFourColor.addEventListener("change", () => {
     table_id: state.selectedTab,
     four_color: els.tableFourColor.checked,
   });
+});
+
+els.btnRenameTableInline.addEventListener("click", async () => {
+  const table = state.tableStates[state.selectedTab];
+  if (!table || !state.user?.is_admin) return;
+  const next = prompt("Enter new table title (max 32 chars):", table.table_name);
+  if (next === null) return;
+  const name = next.trim();
+  if (!name) return;
+  const res = await apiFetch(`/api/admin/tables/${encodeURIComponent(table.table_id)}/name`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    showToast(err.detail || "Failed to rename table");
+  } else {
+    showToast("Table renamed", true);
+  }
 });
 
 els.tableRevealCards.addEventListener("change", () => {

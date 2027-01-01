@@ -1240,6 +1240,48 @@ class PokerRoom:
         )
         return lt
 
+    def rename_table(
+        self, table_id: str, new_name: str, acting_admin: Optional[str] = None
+    ) -> dict:
+        clean_name = (new_name or "").strip()
+        if not clean_name:
+            raise InvalidActionError("Table title cannot be empty")
+        if len(clean_name) > 32:
+            raise InvalidActionError("Table title must be 32 characters or fewer")
+
+        if table_id in self.tables:
+            lt = self.tables[table_id]
+            old_name = lt.name
+            lt.name = clean_name
+            self._log(
+                "TABLE_RENAMED",
+                table_id=table_id,
+                old_name=old_name,
+                new_name=clean_name,
+                by=acting_admin,
+            )
+            self.save_state()
+            return {"id": lt.id, "name": lt.name, "archived": False}
+
+        if table_id in self.archived_tables:
+            entry = self.archived_tables[table_id]
+            old_name = entry["name"]
+            entry["name"] = clean_name
+            if "snapshot" in entry and "config" in entry["snapshot"]:
+                entry["snapshot"]["config"]["name"] = clean_name
+            self._log(
+                "TABLE_RENAMED",
+                table_id=table_id,
+                old_name=old_name,
+                new_name=clean_name,
+                archived=True,
+                by=acting_admin,
+            )
+            self.save_state()
+            return {"id": table_id, "name": clean_name, "archived": True}
+
+        raise InvalidActionError(f"Unknown table: {table_id!r}")
+
     async def delete_table(self, table_id: str, deleted_by: Optional[str] = None):
         if table_id not in self.tables:
             raise InvalidActionError(f"Unknown table: {table_id!r}")
