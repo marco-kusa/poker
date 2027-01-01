@@ -24,7 +24,21 @@ from poker.web.persistence import StateStore
 
 
 VALID_CARD_STYLES = ("classic", "vintage", "modern", "noir", "deco", "minimal", "tarot")
-VALID_CARD_BACK_STYLES = ("classic", "vintage", "modern", "noir", "deco", "minimal", "tarot")
+VALID_CARD_BACK_STYLES = (
+    "classic",
+    "vintage",
+    "modern",
+    "noir",
+    "deco",
+    "minimal",
+    "tarot",
+    "tarot_navy",
+    "tarot_terracotta",
+    "tarot_emerald",
+    "tarot_crimson",
+    "tarot_astral",
+    "tarot_amethyst",
+)
 VALID_BG_THEMES = (
     "midnight",
     "obsidian",

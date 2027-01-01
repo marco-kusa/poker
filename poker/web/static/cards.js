@@ -1147,17 +1147,28 @@ export function renderCardBack({ style = "classic", extraClass = "" } = {}) {
   const pal = palettes[style] || palettes.classic;
   const uid = `cb_${style}`;
 
-  if (style === "tarot") {
+  const tarotBackAssets = {
+    tarot: { url: "/static/assets/tarot/BACK.svg?v=2", fill: "#2253a3" },
+    tarot_navy: { url: "/static/assets/tarot/BACK_NAVY.svg", fill: "#16294b" },
+    tarot_terracotta: { url: "/static/assets/tarot/BACK_TERRACOTTA.svg", fill: "#b04125" },
+    tarot_emerald: { url: "/static/assets/tarot/BACK_EMERALD.svg", fill: "#195240" },
+    tarot_crimson: { url: "/static/assets/tarot/BACK_CRIMSON.svg", fill: "#5a121b" },
+    tarot_astral: { url: "/static/assets/tarot/BACK_ASTRAL.svg", fill: "#0e2246" },
+    tarot_amethyst: { url: "/static/assets/tarot/BACK_AMETHYST.svg", fill: "#4a1c42" },
+  };
+  if (tarotBackAssets[style]) {
+    const asset = tarotBackAssets[style];
+    const clipId = `tarot_back_clip_${style}`;
     return `
       <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
         <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
           <defs>
-            <clipPath id="tarot_back_clip">
+            <clipPath id="${clipId}">
               <rect x="1" y="1" width="98" height="138" rx="9"/>
             </clipPath>
           </defs>
-          <rect x="1" y="1" width="98" height="138" rx="9" fill="#2253a3"/>
-          <image href="/static/assets/tarot/BACK.svg?v=2" x="1" y="1" width="98" height="138" preserveAspectRatio="xMidYMid slice" clip-path="url(#tarot_back_clip)"/>
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="${asset.fill}"/>
+          <image href="${asset.url}" x="1" y="1" width="98" height="138" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})"/>
           <rect x="1" y="1" width="98" height="138" rx="9" fill="none" stroke="rgba(20,18,16,0.4)" stroke-width="1.2"/>
         </svg>
       </div>
