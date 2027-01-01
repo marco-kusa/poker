@@ -832,6 +832,9 @@ function createTableTabNode(t) {
   joiningEl.className = "tab-blinds hidden";
   joiningEl.textContent = "(Joining)";
 
+  const typeEl = document.createElement("span");
+  typeEl.className = "tab-type-pill";
+
   const nameEl = document.createElement("span");
   nameEl.textContent = t.name;
 
@@ -851,6 +854,7 @@ function createTableTabNode(t) {
     btn,
     dotEl,
     joiningEl,
+    typeEl,
     nameEl,
     subEl,
     actEl,
@@ -864,7 +868,7 @@ function createTableTabNode(t) {
     closeOpenedTable(t.id);
   });
 
-  btn.append(dotEl, joiningEl, nameEl, subEl, actEl, closeEl);
+  btn.append(dotEl, typeEl, joiningEl, nameEl, subEl, actEl, closeEl);
   els.tableTabs.appendChild(btn);
   return node;
 }
@@ -928,14 +932,21 @@ function renderTopTabs() {
       }
     }
 
+    const isTourn = t.game_type === "tournament";
     node.tableName = t.name;
     node.btn.classList.toggle("active", isActive);
     node.btn.classList.toggle("urgent", urgent);
     node.dotEl.classList.toggle("hidden", !t.human_seated);
+    node.typeEl.textContent = isTourn ? "TOURN" : "CASH";
+    node.typeEl.className = `tab-type-pill ${isTourn ? "is-tournament" : "is-cash"}`;
     node.joiningEl.classList.toggle("hidden", t.human_seated || !t.pending_sit_in);
     node.nameEl.textContent = t.name;
     node.subEl.textContent =
-      t.human_seated && t.human_stack !== null ? fmtMoney(t.human_stack) : t.blinds;
+      t.human_seated && t.human_stack !== null
+        ? isTourn
+          ? Number(t.human_stack).toLocaleString()
+          : fmtMoney(t.human_stack)
+        : t.blinds;
     node.actEl.classList.toggle("hidden", !t.is_human_turn);
     node.closeEl.classList.remove("hidden");
     node.closeEl.title = `Close ${t.name} tab`;

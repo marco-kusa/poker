@@ -3383,6 +3383,25 @@ body.is-resizing-sidebar * {
   line-height: 1;
 }
 
+.tab-type-pill {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.45px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+.tab-type-pill.is-cash {
+  background: rgba(46, 204, 113, 0.16);
+  color: #34d399;
+}
+.tab-type-pill.is-tournament {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
 /* Urgent background table tab pulse */
 .table-tab.urgent {
   border-color: var(--gold) !important;
