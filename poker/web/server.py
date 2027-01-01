@@ -375,7 +375,11 @@ def create_app(
     def _render_index_html() -> HTMLResponse:
         raw = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
         v = hub.asset_version
-        raw = re.sub(r"/static/(styles\.css|app\.js)\?v=[^\"']+", rf"/static/\1?v={v}", raw)
+        raw = re.sub(
+            r"/static/(styles\.css|app\.js)\?v=[A-Za-z0-9_-]+",
+            rf"/static/\1?v={v}",
+            raw,
+        )
         return HTMLResponse(content=raw, headers={"Cache-Control": "no-store"})
 
     @app.get("/static/app.js")
@@ -383,7 +387,7 @@ def create_app(
         raw = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
         v = hub.asset_version
         raw = re.sub(
-            r"/static/(cards\.js|chips\.js|sounds\.js)\?v=[^\"']+",
+            r"/static/(cards\.js|chips\.js|sounds\.js)\?v=[A-Za-z0-9_-]+",
             rf"/static/\1?v={v}",
             raw,
         )

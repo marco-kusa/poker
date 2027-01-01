@@ -640,7 +640,10 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 self.assertEqual(reload_res.status_code, 200)
                 new_ver = reload_res.json()["asset_version"]
                 self.assertIn(f"styles.css?v={new_ver}", admin_client.get("/").text)
-                self.assertIn(f"cards.js?v={new_ver}", admin_client.get("/static/app.js").text)
+                served_app_js = admin_client.get("/static/app.js").text
+                self.assertIn(f"cards.js?v={new_ver}", served_app_js)
+                # Ensure dynamic template literals in applyHotAssetReload are NOT mangled
+                self.assertIn("`/static/cards.js?v=${encodeURIComponent(v)}`", served_app_js)
 
                 auto_on = admin_client.patch(
                     "/api/admin/auto-reload", json={"enabled": True}
