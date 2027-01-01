@@ -3656,9 +3656,11 @@ function renderActiveTable() {
     const showTableGpu = isAdmin && !table.human_only;
     els.tableFullGpuWrap.classList.toggle("hidden", !showTableGpu);
     if (showTableGpu && els.tableFullGpuToggle) {
-      els.tableFullGpuToggle.checked = Boolean(table.full_gpu);
+      const isOn = Boolean(table.full_gpu);
+      els.tableFullGpuToggle.checked = isOn;
+      els.tableFullGpuWrap.classList.toggle("is-on", isOn);
       els.tableFullGpuWrap.title = table.gpu_available
-        ? "Admin: enable or disable RTX GPU acceleration for all bots at this table on the next hand"
+        ? "Admin: toggle RTX GPU acceleration for all bots at this table on the next hand"
         : "CUDA GPU unavailable on server";
     }
   }
