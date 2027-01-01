@@ -741,7 +741,7 @@ function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl
       { transform: `translate(calc(-50% + ${dxPx}px), calc(-50% + ${dyPx}px)) scale(1)`, opacity: 1 },
     ],
     {
-      duration: 5400,
+      duration: 3600,
       delay: delayMs,
       easing: "cubic-bezier(0.22, 0.82, 0.3, 1)",
       fill: "forwards",
@@ -754,7 +754,7 @@ function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl
       stackNodeEl.classList.remove("stack-receive");
       void stackNodeEl.offsetWidth;
       stackNodeEl.classList.add("stack-receive");
-    }, delayMs + 4800);
+    }, delayMs + 3200);
   }
 }
 
@@ -778,7 +778,7 @@ function animatePlayerLoss(stackLeftPct, stackTopPct, lossAmount, seatEl, delayM
       { transform: "translate(-50%, -50%) translateY(-20px) scale(1)", opacity: 1 },
     ],
     {
-      duration: 5400,
+      duration: 3600,
       delay: delayMs,
       easing: "cubic-bezier(0.22, 0.82, 0.3, 1)",
       fill: "forwards",
@@ -791,7 +791,7 @@ function animatePlayerLoss(stackLeftPct, stackTopPct, lossAmount, seatEl, delayM
       seatEl.classList.remove("seat-loss-flash");
       void seatEl.offsetWidth;
       seatEl.classList.add("seat-loss-flash");
-      setTimeout(() => seatEl.classList.remove("seat-loss-flash"), 4050);
+      setTimeout(() => seatEl.classList.remove("seat-loss-flash"), 2700);
     }, delayMs);
   }
 }
