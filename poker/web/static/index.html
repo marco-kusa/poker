@@ -79,8 +79,16 @@
       <section class="table-stage">
         <div id="admin-reveal-warning" class="admin-reveal-warning hidden" role="alert"></div>
         <div id="sitout-floating-banner" class="sitout-floating-banner hidden"></div>
-        <button id="btn-expand-sidebar" type="button" class="btn btn-ghost btn-xs sidebar-expand-btn hidden" title="Show Hand History &amp; Table Controls">◀ History</button>
-        <div class="table-canvas">
+        <div class="table-stage-top-right">
+          <div class="table-zoom-control" title="Zoom game elements (60%–130%)">
+            <button id="btn-zoom-out" type="button" class="zoom-step-btn" title="Zoom out (−2%)">−</button>
+            <input id="table-zoom-slider" type="range" min="60" max="130" step="1" value="95" aria-label="Game zoom percentage" />
+            <button id="btn-zoom-in" type="button" class="zoom-step-btn" title="Zoom in (+2%)">+</button>
+            <button id="btn-zoom-reset" type="button" class="zoom-readout-btn" title="Click to reset zoom to 95%">95%</button>
+          </div>
+          <button id="btn-expand-sidebar" type="button" class="btn btn-ghost btn-xs sidebar-expand-btn hidden" title="Show Hand History &amp; Table Controls">◀ History</button>
+        </div>
+        <div id="table-canvas" class="table-canvas">
           <svg class="table-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 620" fill="none" role="img" aria-label="Poker table">
             <defs>
               <filter id="tableShadow" x="-10%" y="-10%" width="120%" height="130%">

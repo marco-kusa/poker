@@ -209,6 +209,11 @@ const els = {
   statusBanner: document.getElementById("status-banner"),
   adminRevealWarning: document.getElementById("admin-reveal-warning"),
   sitoutFloatingBanner: document.getElementById("sitout-floating-banner"),
+  tableCanvas: document.getElementById("table-canvas"),
+  tableZoomSlider: document.getElementById("table-zoom-slider"),
+  btnZoomOut: document.getElementById("btn-zoom-out"),
+  btnZoomIn: document.getElementById("btn-zoom-in"),
+  btnZoomReset: document.getElementById("btn-zoom-reset"),
   stacksLayer: document.getElementById("stacks-layer"),
   betsLayer: document.getElementById("bets-layer"),
   tableDealerBtn: document.getElementById("table-dealer-btn"),
@@ -301,6 +306,59 @@ if (els.loginForm) {
         submitBtn.textContent = origText;
       }
     }
+  });
+}
+
+const TABLE_ZOOM_KEY = "poker_table_zoom";
+const DEFAULT_TABLE_ZOOM = 95;
+
+function applyTableZoom(pct, persist = true) {
+  const clamped = Math.max(60, Math.min(130, Math.round(Number(pct) || DEFAULT_TABLE_ZOOM)));
+  if (els.tableCanvas) {
+    els.tableCanvas.style.zoom = String(clamped / 100);
+  }
+  if (els.tableZoomSlider) {
+    els.tableZoomSlider.value = String(clamped);
+  }
+  if (els.btnZoomReset) {
+    els.btnZoomReset.textContent = `${clamped}%`;
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(TABLE_ZOOM_KEY, String(clamped));
+    } catch {}
+  }
+}
+
+{
+  let initialZoom = DEFAULT_TABLE_ZOOM;
+  try {
+    const saved = Number(localStorage.getItem(TABLE_ZOOM_KEY));
+    if (Number.isFinite(saved) && saved >= 60 && saved <= 130) initialZoom = saved;
+  } catch {}
+  applyTableZoom(initialZoom, false);
+}
+
+if (els.tableZoomSlider) {
+  els.tableZoomSlider.addEventListener("input", () => {
+    applyTableZoom(els.tableZoomSlider.value, true);
+  });
+}
+if (els.btnZoomOut) {
+  els.btnZoomOut.addEventListener("click", () => {
+    const cur = Number(els.tableZoomSlider?.value || DEFAULT_TABLE_ZOOM);
+    applyTableZoom(cur - 2, true);
+  });
+}
+if (els.btnZoomIn) {
+  els.btnZoomIn.addEventListener("click", () => {
+    const cur = Number(els.tableZoomSlider?.value || DEFAULT_TABLE_ZOOM);
+    applyTableZoom(cur + 2, true);
+  });
+}
+if (els.btnZoomReset) {
+  els.btnZoomReset.addEventListener("click", () => {
+    applyTableZoom(DEFAULT_TABLE_ZOOM, true);
   });
 }
 
