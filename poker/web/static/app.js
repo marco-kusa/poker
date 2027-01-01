@@ -1234,7 +1234,7 @@ function renderSeats(table) {
       node.cardsKey = cardsKey;
     }
 
-    node.nameEl.textContent = `${displayNameOf(p.name)}${isHero ? " (YOU)" : ""}`;
+    node.nameEl.textContent = displayNameOf(p.name);
     node.botTagEl.classList.toggle("hidden", !p.is_bot);
     const showGpuToggle = Boolean(state.user?.is_admin && p.is_bot);
     node.gpuBtnEl.classList.toggle("hidden", !showGpuToggle);
