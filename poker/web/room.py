@@ -2303,6 +2303,23 @@ class PokerRoom:
         lt = self.tables[table_id]
         await lt.close()
 
+        # Collect all participants before clearing seats so standard users can access history of games they played
+        participants: Set[str] = set()
+        for uname in lt.human_seats.keys():
+            participants.add(uname)
+        for p in lt.table.seats:
+            if not p.is_bot:
+                participants.add(p.name)
+        for h in lt.hand_archive:
+            for hp in h.get("players", []):
+                if not hp.get("is_bot") and hp.get("name"):
+                    participants.add(hp["name"])
+        for e in lt.eliminations:
+            if not e.get("is_bot") and e.get("player"):
+                participants.add(e["player"])
+        if lt.tournament_winner:
+            participants.add(lt.tournament_winner)
+
         if lt.game_type == "tournament":
             # In a registering tournament, refund entry fees; in running/finished tournaments,
             # tournament chips are NOT cash dollars (prizes are already paid on elimination/win).
@@ -2359,6 +2376,7 @@ class PokerRoom:
             "name": lt.name,
             "game_type": lt.game_type,
             "tournament_winner": lt.tournament_winner,
+            "participants": sorted(participants),
             "blinds": blinds_label,
             "small_blind": lt.small_blind,
             "max_seats": lt.max_seats,
@@ -2414,6 +2432,57 @@ class PokerRoom:
         self._log("TABLE_GPU_TOGGLED", table_id=table_id, by=acting_admin, **result)
         self.save_state()
         return result
+
+    def user_participated_in_archived_table(
+        self, table_id: str, username: str
+    ) -> bool:
+        entry = self.archived_tables.get(table_id)
+        if not entry or not username:
+            return False
+        if username in (entry.get("participants") or []):
+            return True
+        if entry.get("tournament_winner") == username:
+            return True
+        snap = entry.get("snapshot") or {}
+        if username in (snap.get("human_seats") or {}):
+            return True
+        for e in snap.get("eliminations") or []:
+            if e.get("player") == username:
+                return True
+        for h in snap.get("hand_archive") or []:
+            for hp in h.get("players") or []:
+                if hp.get("name") == username:
+                    return True
+        cur_hand = (snap.get("table") or {}).get("current_hand")
+        if cur_hand is not None and hasattr(cur_hand, "players"):
+            for p in cur_hand.players:
+                if getattr(p, "name", None) == username:
+                    return True
+        return False
+
+    def list_user_archived_tables(self, username: str) -> List[dict]:
+        items = []
+        for tid, entry in self.archived_tables.items():
+            if not self.user_participated_in_archived_table(tid, username):
+                continue
+            items.append(
+                {
+                    "id": entry["id"],
+                    "name": entry["name"],
+                    "game_type": entry.get("game_type", "cash"),
+                    "tournament_winner": entry.get("tournament_winner"),
+                    "blinds": entry["blinds"],
+                    "small_blind": entry["small_blind"],
+                    "max_seats": entry["max_seats"],
+                    "hand_number": entry["hand_number"],
+                    "card_style": entry.get("card_style", "classic"),
+                    "four_color": entry.get("four_color", False),
+                    "archived_at": entry["archived_at"],
+                    "deleted_by": entry.get("deleted_by"),
+                }
+            )
+        items.sort(key=lambda x: x["archived_at"], reverse=True)
+        return items
 
     def list_archived_tables(self) -> List[dict]:
         items = []
@@ -2908,6 +2977,7 @@ class PokerRoom:
             "settings": self.get_user_settings(viewer),
             "is_admin": acct.is_admin if acct else False,
             "tables": tables_summary,
+            "my_archived_tables": self.list_user_archived_tables(viewer),
             "bankroll": self.get_bankroll(viewer).to_dict(
                 self.user_active_seats_info(viewer)
             ),

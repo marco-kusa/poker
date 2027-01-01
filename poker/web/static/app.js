@@ -234,6 +234,8 @@ const els = {
   activeSeatsCount: document.getElementById("active-seats-count"),
   activeSeatsList: document.getElementById("active-seats-list"),
   ledgerList: document.getElementById("ledger-list"),
+  myHistoryCount: document.getElementById("my-history-count"),
+  myTablesHistoryList: document.getElementById("my-tables-history-list"),
   // Admin view
   adminCreateForm: document.getElementById("admin-create-user-form"),
   adminNewUsername: document.getElementById("admin-new-username"),
@@ -3860,10 +3862,8 @@ function renderTablesLobby() {
         ? 'No active tables right now. Click "+ New Table" to start one.'
         : "No active tables right now."
     }</div>`;
-    return;
-  }
-
-  els.tablesLobbyList.innerHTML = tables
+  } else {
+    els.tablesLobbyList.innerHTML = tables
     .map((t) => {
       const isOpened = state.openedTableIds.includes(t.id);
       const isJoining = !t.human_seated && Boolean(t.pending_sit_in);
@@ -3967,6 +3967,52 @@ function renderTablesLobby() {
       }
     };
   });
+  }
+
+  // Render past/archived tables the current user participated in
+  if (els.myTablesHistoryList) {
+    const past = state.room.my_archived_tables || [];
+    if (els.myHistoryCount) {
+      els.myHistoryCount.textContent = `${past.length} archived`;
+    }
+    if (!past.length) {
+      els.myTablesHistoryList.innerHTML = `<div class="muted" style="font-size:12px;">Completed or archived tables you participated in will appear here.</div>`;
+    } else {
+      els.myTablesHistoryList.innerHTML = past
+        .map((t) => {
+          const dt = new Date(t.archived_at * 1000).toLocaleString();
+          const historyUrl = withTokenUrl(`/table-history/${encodeURIComponent(t.id)}`);
+          const isTourn = t.game_type === "tournament";
+          const typeBadge = isTourn
+            ? `<span class="role-pill tournament-pill">Tournament</span>`
+            : `<span class="role-pill cash-pill">Cash</span>`;
+          const winnerInfo = t.tournament_winner
+            ? ` • Winner: <strong>${esc(displayNameOf(t.tournament_winner))}</strong>`
+            : "";
+          return `
+            <div class="lobby-table-row">
+              <div style="min-width:0;">
+                <div>
+                  <strong>${esc(t.name)}</strong>
+                  <span class="table-id-code">${esc(t.id)}</span>
+                  ${typeBadge}
+                </div>
+                <div class="muted lobby-table-meta">
+                  Blinds ${esc(t.blinds)} • ${t.max_seats}-Max • ${t.hand_number} hand(s)${winnerInfo}
+                </div>
+              </div>
+              <div class="muted" style="font-size:11.5px; white-space:nowrap;">
+                Archived ${esc(dt)}
+              </div>
+              <div style="display:flex; gap:8px; align-items:center; justify-content:flex-end;">
+                <a class="btn btn-ghost btn-sm" href="${historyUrl}" target="_blank" rel="noopener" title="Open full hand history for this table with timestamps">History ↗</a>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+  }
 }
 
 function renderAll() {

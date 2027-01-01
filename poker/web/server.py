@@ -494,7 +494,14 @@ def create_app(
             return lt.get_full_history_for_viewer(
                 viewer=user.username, is_admin=user.is_admin
             )
-        if user.is_admin and table_id in hub.room.archived_tables:
+        if table_id in hub.room.archived_tables:
+            if not user.is_admin and not hub.room.user_participated_in_archived_table(
+                table_id, user.username
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail="You can only view history for tables you participated in",
+                )
             data = hub.room.get_archived_table_history(table_id)
             data["live"] = False
             return data
@@ -503,11 +510,18 @@ def create_app(
     @app.get("/table-history/{table_id}", response_class=HTMLResponse)
     async def live_table_history_page(table_id: str, request: Request):
         user = _require_user(request)
-        if table_id not in hub.room.tables and not (
-            user.is_admin and table_id in hub.room.archived_tables
-        ):
-            raise HTTPException(status_code=404, detail=f"Unknown table: {table_id!r}")
-        return FileResponse(STATIC_DIR / "history.html")
+        if table_id in hub.room.tables:
+            return FileResponse(STATIC_DIR / "history.html")
+        if table_id in hub.room.archived_tables:
+            if not user.is_admin and not hub.room.user_participated_in_archived_table(
+                table_id, user.username
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail="You can only view history for tables you participated in",
+                )
+            return FileResponse(STATIC_DIR / "history.html")
+        raise HTTPException(status_code=404, detail=f"Unknown table: {table_id!r}")
 
     # --- Admin Endpoints ---
 
