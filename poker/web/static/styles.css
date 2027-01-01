@@ -1078,33 +1078,36 @@ body.is-resizing-sidebar * {
 @keyframes potAbsorbPulse {
   0% {
     transform: scale(1);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
   }
   45% {
     transform: scale(1.1);
-    border-color: #fde68a;
-    box-shadow: 0 0 18px rgba(229, 193, 108, 0.7), 0 4px 12px rgba(0, 0, 0, 0.45);
+    filter: drop-shadow(0 0 14px rgba(229, 193, 108, 0.85)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
   }
   100% {
     transform: scale(1);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
   }
 }
 
 .pot-pill {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  padding: 7px 18px;
-  border-radius: 999px;
-  background: rgba(8, 18, 13, 0.84);
-  border: 1.5px solid rgba(229, 193, 108, 0.62);
-  color: #fde68a;
-  font-size: 18px;
+  gap: 10px;
+  padding: 2px 4px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: #fef08a;
+  font-size: 19px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.3px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.95);
+}
+
+.pot-chips-wrap svg {
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55));
 }
 
 .pot-chips-wrap {
@@ -1636,11 +1639,10 @@ body.is-resizing-sidebar * {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 3px 10px 3px 7px;
-  border-radius: 999px;
-  background: rgba(8, 13, 22, 0.92);
-  border: 1.5px solid rgba(229, 193, 108, 0.72);
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.55), 0 0 10px rgba(229, 193, 108, 0.22);
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
   white-space: nowrap;
   pointer-events: auto;
 }
@@ -1651,16 +1653,40 @@ body.is-resizing-sidebar * {
   line-height: 0;
   transform: scale(1.1);
   transform-origin: center bottom;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+}
+
+.table-bet-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
 }
 
 .table-bet-amt {
   color: #fef08a;
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 800;
-  letter-spacing: 0.2px;
+  line-height: 1.1;
+  letter-spacing: 0.25px;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.92), 0 0 2px rgba(0, 0, 0, 0.95);
 }
+
+.table-bet-action {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.75px;
+  line-height: 1.1;
+  text-transform: uppercase;
+  color: #cbd5e1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 0.95);
+}
+.table-bet-action.bet-act-blind { color: #cbd5e1; }
+.table-bet-action.bet-act-call { color: #7dd3fc; }
+.table-bet-action.bet-act-raise { color: #fde68a; }
+.table-bet-action.bet-act-reraise { color: #fb923c; }
+.table-bet-action.bet-act-allin { color: #f87171; }
 
 .flying-bet-chips {
   position: absolute;
