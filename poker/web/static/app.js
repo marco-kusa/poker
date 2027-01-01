@@ -1272,10 +1272,16 @@ function renderSeats(table) {
       node.handRankEl.classList.add("hidden");
     }
 
+    const handNet =
+      inHand && hand.phase === "HAND_OVER" && typeof p.starting_stack === "number"
+        ? Number(p.stack ?? 0) - Number(p.starting_stack)
+        : null;
+
     let badgeText = "";
     let badgeClass = "seat-badge";
     if (isWinner) {
-      badgeText = `WON +$${p.hand_winnings}`;
+      const displayWon = handNet !== null ? handNet : p.hand_winnings;
+      badgeText = displayWon > 0 ? `WON +$${displayWon}` : "SPLIT";
       badgeClass += " won";
     } else if (isActive && !p.is_bot) {
       badgeText = "Your Turn";
@@ -1350,23 +1356,29 @@ function renderSeats(table) {
       bnode.root.classList.add("hidden");
     }
 
-    if (isWinner && p.hand_winnings > 0) {
+    if (inHand && hand.phase === "HAND_OVER" && handNet !== null) {
+      if (handNet > 0) {
+        awardTargets.push({
+          leftPct: stackLeftPct,
+          topPct: stackTopPct,
+          amount: handNet,
+          stackEl: snode.root,
+        });
+      } else if (handNet < 0) {
+        lossTargets.push({
+          leftPct: stackLeftPct,
+          topPct: stackTopPct,
+          loss: Math.abs(handNet),
+          seatEl: node.root,
+        });
+      }
+    } else if (isWinner && p.hand_winnings > 0) {
       awardTargets.push({
         leftPct: stackLeftPct,
         topPct: stackTopPct,
         amount: p.hand_winnings,
         stackEl: snode.root,
       });
-    } else if (inHand && hand.phase === "HAND_OVER" && typeof p.starting_stack === "number") {
-      const net = Number(p.stack ?? 0) - Number(p.starting_stack);
-      if (net < 0) {
-        lossTargets.push({
-          leftPct: stackLeftPct,
-          topPct: stackTopPct,
-          loss: Math.abs(net),
-          seatEl: node.root,
-        });
-      }
     }
   });
 
