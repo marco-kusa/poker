@@ -1,7 +1,10 @@
 import asyncio
 import inspect
+import logging
 import random
 import time
+
+logger = logging.getLogger(__name__)
 
 
 class AsyncTableController(object):
@@ -65,6 +68,8 @@ class AsyncTableController(object):
         Must be called while holding `self.lock` (or before broadcasting).
         """
         self._cancel_turn_timer()
+        if self._paused:
+            return
         hand = self.table.current_hand
         if (
             hand is None
@@ -106,7 +111,8 @@ class AsyncTableController(object):
         async with self.lock:
             cur_hand = self.table.current_hand
             if (
-                token != self._turn_token
+                self._paused
+                or token != self._turn_token
                 or cur_hand is None
                 or cur_hand.id != hand_id
                 or cur_hand.phase != "WAITING_FOR_ACTION"
@@ -223,20 +229,26 @@ class AsyncTableController(object):
         async with self.lock:
             self._paused = True
             self._cancel_turn_timer()
-            if self._bot_task is not None and not self._bot_task.done():
-                self._bot_task.cancel()
-                try:
-                    await self._bot_task
-                except asyncio.CancelledError:
-                    pass
-                self._bot_task = None
-            if self._runout_task is not None and not self._runout_task.done():
-                self._runout_task.cancel()
-                try:
-                    await self._runout_task
-                except asyncio.CancelledError:
-                    pass
-                self._runout_task = None
+            bot_task = self._bot_task
+            self._bot_task = None
+            runout_task = self._runout_task
+            self._runout_task = None
+            if bot_task is not None and not bot_task.done():
+                bot_task.cancel()
+            if runout_task is not None and not runout_task.done():
+                runout_task.cancel()
+
+        # Await cancelled tasks outside self.lock to avoid stalling or deadlocking
+        if bot_task is not None and not bot_task.done():
+            try:
+                await bot_task
+            except asyncio.CancelledError:
+                pass
+        if runout_task is not None and not runout_task.done():
+            try:
+                await runout_task
+            except asyncio.CancelledError:
+                pass
 
     async def resume(self):
         """Resume turn timer, bot driver, and all-in runout from the exact saved hand state."""
@@ -266,12 +278,24 @@ class AsyncTableController(object):
 
             # Run potentially CPU-heavy DCFR solver / Monte Carlo off the event loop first
             t_start = time.monotonic()
-            action, amount = await asyncio.to_thread(bot.decide, hand, actor, options)
+            if bot is None:
+                action, amount = ("Check" if "Check" in options else "Fold"), None
+            else:
+                try:
+                    action, amount = await asyncio.to_thread(bot.decide, hand, actor, options)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("Bot %s decision error; falling back to Check/Fold", actor_name)
+                    action, amount = ("Check" if "Check" in options else "Fold"), None
             solve_elapsed = time.monotonic() - t_start
 
             # Use context-aware human think time if available, else fall back to delay tuple
-            if hasattr(bot, "think_time"):
-                wait_s = bot.think_time(hand, actor, options, action, amount)
+            if bot is not None and hasattr(bot, "think_time"):
+                try:
+                    wait_s = bot.think_time(hand, actor, options, action, amount)
+                except Exception:
+                    wait_s = random.uniform(*delay) if delay else 0.0
             elif delay:
                 wait_s = random.uniform(*delay)
             else:
@@ -293,7 +317,18 @@ class AsyncTableController(object):
                     or cur_hand.current_actor.name != actor_name
                 ):
                     return
-                events = self.table.submit_action(actor_name, action, amount=amount)
+                try:
+                    events = self.table.submit_action(actor_name, action, amount=amount)
+                except Exception:
+                    logger.exception(
+                        "Bot %s submitted invalid action %r (amount=%r); falling back to Check/Fold",
+                        actor_name,
+                        action,
+                        amount,
+                    )
+                    cur_ctx = cur_hand.get_turn_context()
+                    fallback = "Check" if cur_ctx and "Check" in cur_ctx["options"] else "Fold"
+                    events = self.table.submit_action(actor_name, fallback)
                 self._sync_turn_timer()
 
             await self._broadcast_async_only(events)

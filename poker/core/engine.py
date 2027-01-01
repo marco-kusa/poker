@@ -177,34 +177,45 @@ class Player(object):
 
     def GetMinRaise(self, hand):
         highest_bet = max(
-            (p.curbet for p in hand.players if isinstance(p.curbet, int)),
-            default=0,
+            hand.curbet,
+            max(
+                (p.curbet for p in hand.players if isinstance(p.curbet, int)),
+                default=0,
+            ),
         )
         return highest_bet + hand.min_raise_delta
 
     def GenOptions(self, hand):
         options = ["Fold"]
         highest_bet = max(
-            (p.curbet for p in hand.players if isinstance(p.curbet, int)),
-            default=0,
+            hand.curbet,
+            max(
+                (p.curbet for p in hand.players if isinstance(p.curbet, int)),
+                default=0,
+            ),
         )
         max_total_bet = self.curbet + self.stack.value
+        acted_set = getattr(hand, "acted_this_street", set())
+        can_reopen = self.name not in acted_set
 
         if highest_bet > self.curbet:
             if highest_bet < max_total_bet:
                 options.append("Call")
-            if self.GetMinRaise(hand) < max_total_bet:
+            if can_reopen and self.GetMinRaise(hand) < max_total_bet:
                 options.append("Raise")
+            if can_reopen or max_total_bet <= highest_bet:
+                options.append("AllIn")
         elif hand.street == 2 and self.curbet == hand.small_blind * 2:
             options.append("Check")
             if self.GetMinRaise(hand) < max_total_bet:
                 options.append("Raise")
+            options.append("AllIn")
         else:
             options.append("Check")
             if hand.minbet < self.stack.value:
                 options.append("Bet")
+            options.append("AllIn")
 
-        options.append("AllIn")
         return options
 
     def _bet(self, hand, minbet=0, betsize=0, is_blind=False):
@@ -430,6 +441,8 @@ class Hand(object):
         self.showdown_entries = []
         self.voluntary_show_players = set()
         self.runout_equities = {}
+        self.acted_this_street = set()
+        self.bb_has_acted = False
 
         # State machine tracking
         self.phase = "INIT"  # "INIT" | "WAITING_FOR_ACTION" | "RUNOUT" | "HAND_OVER"
@@ -557,6 +570,8 @@ class Hand(object):
         self.minbet = self.small_blind * 2
         self.curbet = self.minbet if self.street == 2 else 0
         self.min_raise_delta = 2 * self.small_blind
+        self.acted_this_street = set()
+        self.bb_has_acted = False
         return True
 
     def PositionPlayersForFlop(self):
@@ -572,9 +587,14 @@ class Hand(object):
                 - set(FoldedPlayers(self.players))
                 - set(AllinPlayers(self.players))
             )
-            if all(p.curbet == self.curbet for p in betting) and not (
-                idx == len(self.players) - 2 and self.curbet == self.small_blind * 2
-            ):
+            bb_player = self.players[-1]
+            bb_has_option = (
+                not getattr(self, "bb_has_acted", False)
+                and bb_player in betting
+                and self.curbet == self.small_blind * 2
+                and bb_player.curbet == self.small_blind * 2
+            )
+            if all(p.curbet == self.curbet for p in betting) and not bb_has_option:
                 return True
         else:  # Postflop
             betting = list(
@@ -673,7 +693,7 @@ class Hand(object):
         )
         for hand_strength in ranked_unique_hands:
             hand_value = 0
-            players_with_hand = ActivePlayersWithHand(self.players, hand_strength)
+            players_with_hand = ActivePlayersWithHand(active_players, hand_strength)
             for pot in self.pots:
                 hand_players_in_pot = GetPlayersInPot(players_with_hand, pot)
                 share = len(hand_players_in_pot)
@@ -730,17 +750,22 @@ class Hand(object):
         if len(self.comcards) >= 3:
             try:
                 winner.GetHandRank(self.comcards)
-                rank_val = winner.hand.rank if winner.hand is not None else 0
+                hand_name = (
+                    winner.hand.get("hand", "")
+                    if isinstance(winner.hand, dict)
+                    else ""
+                )
             except Exception:
-                rank_val = 0
+                hand_name = ""
             # Bluff (High Card on board) -> bots love flashing a bluff more often (~35%)
-            if rank_val <= 1:
+            if hand_name in ("", "High Card"):
                 prob = 0.35
-            # Monster (Two Pair or better) -> occasionally flash the goods (~20%)
-            elif rank_val >= 3:
-                prob = 0.20
-            else:
+            # Pair -> modest chance (~10%)
+            elif hand_name == "Pair":
                 prob = 0.10
+            # Monster (Two Pair or better) -> occasionally flash the goods (~20%)
+            else:
+                prob = 0.20
         else:
             # Preflop fold-out: higher chance to show a 3-bet+ bluff or pocket monsters
             ranks = {c.rank for c in winner.cards}
@@ -911,7 +936,8 @@ class Hand(object):
             bb_bet, bb_actual = bb_player._bet(
                 self, betsize=self.small_blind * 2, is_blind=True
             )
-            self.curbet = max(sb_bet, bb_bet)
+            full_bb = self.small_blind * 2
+            self.curbet = max(full_bb, sb_bet, bb_bet)
             self.minbet = self.curbet
             self.last_player_to_act = {
                 "index": self.start_players_n - 1,
@@ -947,8 +973,11 @@ class Hand(object):
         player = self.players[self.current_player_idx]
         options = player.GenOptions(self)
         prev_highest = max(
-            (pl.curbet for pl in self.players if isinstance(pl.curbet, int)),
-            default=0,
+            self.curbet,
+            max(
+                (pl.curbet for pl in self.players if isinstance(pl.curbet, int)),
+                default=0,
+            ),
         )
         to_call = min(max(0, prev_highest - player.curbet), player.stack.value)
         min_bet = max(1, self.minbet - player.curbet)
@@ -1014,12 +1043,26 @@ class Hand(object):
         else:
             raise InvalidActionError(f"Unknown action: {action!r}")
 
+        if not hasattr(self, "acted_this_street"):
+            self.acted_this_street = set()
+        if self.street == 2 and idx == len(self.players) - 1:
+            self.bb_has_acted = True
+
         if player.curbet != "Fold" and bet > prev_highest:
             raise_delta = bet - prev_highest
+            is_full_raise = (prev_highest == 0 and bet >= self.minbet) or (
+                raise_delta >= self.min_raise_delta
+            )
             if raise_delta > self.min_raise_delta:
                 self.min_raise_delta = raise_delta
             self.curbet = bet
             self.minbet = bet
+            if is_full_raise:
+                self.acted_this_street = {player.name}
+            else:
+                self.acted_this_street.add(player.name)
+        else:
+            self.acted_this_street.add(player.name)
 
         self.last_player_to_act = {"index": idx, "street": self.street}
         self._persist()
@@ -1070,11 +1113,18 @@ class Hand(object):
                 p.to_dict(reveal_cards=reveal, is_current=(p is current))
             )
 
+        if self.phase == "RUNOUT":
+            street_name = {0: "PreFlop", 3: "Flop", 4: "Turn", 5: "River"}.get(
+                len(self.comcards), StreetIdxToStreet(min(self.street, 5))
+            )
+        else:
+            street_name = StreetIdxToStreet(min(self.street, 5))
+
         return {
             "hand_id": self.id,
             "hand_number": self.hand_number,
             "phase": self.phase,
-            "street": StreetIdxToStreet(min(self.street, 5)),
+            "street": street_name,
             "board": [_card_to_str(c) for c in self.comcards],
             "pots": [pot.to_dict() for pot in self.pots],
             "pot_total": GetTotalPotsValue(self.pots),
