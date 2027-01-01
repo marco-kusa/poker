@@ -223,6 +223,7 @@ const els = {
   btnUiZoomOut: document.getElementById("btn-ui-zoom-out"),
   btnUiZoomIn: document.getElementById("btn-ui-zoom-in"),
   btnUiZoomReset: document.getElementById("btn-ui-zoom-reset"),
+  btnMobileRotateTable: document.getElementById("btn-mobile-rotate-table"),
   stacksLayer: document.getElementById("stacks-layer"),
   betsLayer: document.getElementById("bets-layer"),
   tableDealerBtn: document.getElementById("table-dealer-btn"),
@@ -519,6 +520,46 @@ if (els.btnUiZoomIn) {
 if (els.btnUiZoomReset) {
   els.btnUiZoomReset.addEventListener("click", () => {
     applyUiZoom(DEFAULT_UI_ZOOM, true);
+  });
+}
+
+// Mobile-only 90° table orientation flip (rotates only the table & game elements for a bigger portrait view)
+const MOBILE_ROTATE_KEY = "poker_mobile_table_rotated";
+
+function applyMobileTableRotation(rotated, persist = true) {
+  const active = Boolean(rotated) && isMobileViewport();
+  if (els.tableFitBox) {
+    els.tableFitBox.classList.toggle("is-mobile-rotated", active);
+  }
+  if (els.btnMobileRotateTable) {
+    els.btnMobileRotateTable.classList.toggle("is-active", active);
+    els.btnMobileRotateTable.setAttribute("aria-pressed", String(active));
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(MOBILE_ROTATE_KEY, rotated ? "1" : "0");
+    } catch {}
+  }
+  if (isMobileViewport()) {
+    tableZoomAuto = true;
+    requestAnimationFrame(applyAutoFitZoom);
+  }
+}
+
+{
+  let savedRotate = false;
+  try {
+    savedRotate = localStorage.getItem(MOBILE_ROTATE_KEY) === "1";
+  } catch {}
+  if (savedRotate && isMobileViewport()) {
+    applyMobileTableRotation(true, false);
+  }
+}
+
+if (els.btnMobileRotateTable) {
+  els.btnMobileRotateTable.addEventListener("click", () => {
+    const next = !els.tableFitBox?.classList.contains("is-mobile-rotated");
+    applyMobileTableRotation(next, true);
   });
 }
 

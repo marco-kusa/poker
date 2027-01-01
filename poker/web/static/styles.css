@@ -1197,6 +1197,10 @@ html, body {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
+.mobile-rotate-btn {
+  display: none;
+}
+
 .sidebar-resizer {
   position: relative;
   cursor: col-resize;
@@ -4032,6 +4036,50 @@ body.is-resizing-sidebar * {
 
   .sidebar-expand-btn.hidden {
     display: none !important;
+  }
+
+  .mobile-rotate-btn {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 9px !important;
+    font-size: 12px !important;
+    font-weight: 800;
+    background: var(--bg-panel) !important;
+    border: 1px solid var(--border-subtle) !important;
+    color: var(--text-main) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  }
+
+  .mobile-rotate-btn.is-active {
+    border-color: var(--gold) !important;
+    color: var(--gold) !important;
+  }
+
+  /* Rotate ONLY the poker table & game elements 90° on mobile for a ~40% larger portrait view */
+  .table-fit-box.is-mobile-rotated {
+    width: 900px;
+    height: 1260px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .table-fit-box.is-mobile-rotated .table-canvas {
+    transform: rotate(90deg);
+    flex-shrink: 0;
+  }
+
+  .table-fit-box.is-mobile-rotated .seat,
+  .table-fit-box.is-mobile-rotated .board-area,
+  .table-fit-box.is-mobile-rotated .table-bet-pill,
+  .table-fit-box.is-mobile-rotated .table-dealer-btn,
+  .table-fit-box.is-mobile-rotated .flying-fold-badge,
+  .table-fit-box.is-mobile-rotated .flying-call-badge,
+  .table-fit-box.is-mobile-rotated .flying-award-pill,
+  .table-fit-box.is-mobile-rotated .flying-loss-pill {
+    rotate: -90deg;
   }
 
   .ui-zoom-control {
