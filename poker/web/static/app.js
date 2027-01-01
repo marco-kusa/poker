@@ -4417,10 +4417,50 @@ function syncModalBlindDerived(sbValue) {
   els.newTableBuyinRange.textContent = `Min $${minBuy.toLocaleString()} (20 BB)`;
 }
 
+const TABLE_NAME_POOL = [
+  "Bellagio Room",
+  "Monte Carlo",
+  "Bobby's Room",
+  "Mayfair Club",
+  "Velvet Lounge",
+  "Venetian Salon",
+  "Mirage Suite",
+  "Aria Penthouse",
+  "Wynn Terrace",
+  "Crockfords",
+  "Macau VIP",
+  "Baden-Baden",
+  "Golden Nugget",
+  "Bicycle Club",
+  "Commerce Salon",
+  "Ritz Parlour",
+  "Gilded Felt",
+  "Crown Room",
+  "Emerald Salon",
+  "Grand Casino",
+  "St. James Club",
+  "Silver Fox",
+  "Royal Parlour",
+  "Obsidian Lounge",
+];
+
+function generateDefaultTableName() {
+  const used = new Set((state.room?.tables || []).map((t) => String(t.name || "").toLowerCase()));
+  const available = TABLE_NAME_POOL.filter((n) => !used.has(n.toLowerCase()));
+  if (available.length) {
+    return available[Math.floor(Math.random() * available.length)];
+  }
+  const suffixes = ["II", "III", "IV", "V", "VI"];
+  for (const s of suffixes) {
+    const cands = TABLE_NAME_POOL.map((n) => `${n} ${s}`).filter((n) => !used.has(n.toLowerCase()));
+    if (cands.length) return cands[Math.floor(Math.random() * cands.length)];
+  }
+  return `Salon ${(state.room?.tables?.length || 0) + 1}`;
+}
+
 function openCreateTableModal() {
   if (!state.user?.is_admin) return;
-  const nextNum = (state.room?.tables?.length || 0) + 1;
-  els.newTableName.value = `Table ${nextNum}`;
+  els.newTableName.value = generateDefaultTableName();
   els.newTableSb.value = "10";
   if (els.newTableHumanOnly) els.newTableHumanOnly.checked = false;
   selectedSeatCount = 6;

@@ -214,6 +214,33 @@ class PlayerBankroll:
 SIT_OUT_TIMEOUT_SECONDS: float = 600.0  # 10 minutes
 DEFAULT_BOT_BANKROLL: int = 50000
 
+TABLE_NAME_POOL = (
+    "Bellagio Room",
+    "Monte Carlo",
+    "Bobby's Room",
+    "Mayfair Club",
+    "Velvet Lounge",
+    "Venetian Salon",
+    "Mirage Suite",
+    "Aria Penthouse",
+    "Wynn Terrace",
+    "Crockfords",
+    "Macau VIP",
+    "Baden-Baden",
+    "Golden Nugget",
+    "Bicycle Club",
+    "Commerce Salon",
+    "Ritz Parlour",
+    "Gilded Felt",
+    "Crown Room",
+    "Emerald Salon",
+    "Grand Casino",
+    "St. James Club",
+    "Silver Fox",
+    "Royal Parlour",
+    "Obsidian Lounge",
+)
+
 
 class LiveTable:
     """
@@ -1690,9 +1717,21 @@ class PokerRoom:
             raise InvalidActionError(f"Unknown table: {table_id!r}")
         return self.tables[table_id]
 
+    def _generate_table_name(self) -> str:
+        used = {lt.name.lower() for lt in self.tables.values()}
+        available = [n for n in TABLE_NAME_POOL if n.lower() not in used]
+        if available:
+            return random.choice(available)
+        roman = ("II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
+        for suffix in roman:
+            candidates = [f"{n} {suffix}" for n in TABLE_NAME_POOL if f"{n} {suffix}".lower() not in used]
+            if candidates:
+                return random.choice(candidates)
+        return f"Salon {len(self.tables) + 1}"
+
     def create_table(
         self,
-        name: str,
+        name: str = "",
         small_blind: int = 10,
         max_seats: int = 6,
         default_buy_in: Optional[int] = None,
@@ -1702,9 +1741,7 @@ class PokerRoom:
         four_color: bool = False,
         human_only: bool = False,
     ) -> LiveTable:
-        clean_name = (name or "").strip()
-        if not clean_name:
-            raise InvalidActionError("Table title cannot be empty")
+        clean_name = (name or "").strip() or self._generate_table_name()
         if len(clean_name) > 32:
             raise InvalidActionError("Table title must be 32 characters or fewer")
         if (
