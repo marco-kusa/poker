@@ -4082,6 +4082,7 @@ body.is-resizing-sidebar * {
     rotate: -90deg;
   }
 
+  .table-zoom-stack,
   .ui-zoom-control {
     display: none;
   }
