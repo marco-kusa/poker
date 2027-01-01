@@ -762,7 +762,7 @@ function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl
       { transform: `translate(calc(-50% + ${dxPx}px), calc(-50% + ${dyPx}px)) scale(1)`, opacity: 1 },
     ],
     {
-      duration: 3600,
+      duration: 2800,
       delay: delayMs,
       easing: "cubic-bezier(0.22, 0.82, 0.3, 1)",
       fill: "forwards",
@@ -775,7 +775,7 @@ function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl
       stackNodeEl.classList.remove("stack-receive");
       void stackNodeEl.offsetWidth;
       stackNodeEl.classList.add("stack-receive");
-    }, delayMs + 3200);
+    }, delayMs + 2450);
   }
 }
 
@@ -800,7 +800,7 @@ function animatePlayerLoss(stackLeftPct, stackTopPct, lossAmount, seatEl, delayM
       { transform: "translate(-50%, -50%) translateY(-20px) scale(1)", opacity: 1 },
     ],
     {
-      duration: 3600,
+      duration: 2800,
       delay: delayMs,
       easing: "cubic-bezier(0.22, 0.82, 0.3, 1)",
       fill: "forwards",
@@ -1163,7 +1163,7 @@ function renderSeats(table) {
       els.betsLayer.querySelectorAll(".flying-award-chips, .flying-loss-badge").forEach((n) => n.remove());
     }
     state.awardedHandId = handId;
-    const awardDelay = anyBetSwept ? 1860 : 360;
+    const awardDelay = anyBetSwept ? 900 : 250;
     for (const target of awardTargets) {
       animatePotAwardToStack(
         target.leftPct,

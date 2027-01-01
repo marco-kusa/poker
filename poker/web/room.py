@@ -1,9 +1,12 @@
 import asyncio
+import logging
 import random
 import time
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Set, Tuple
 from uuid import uuid4
+
+logger = logging.getLogger("poker.room")
 
 from poker.core.bot import BOT_NAMES, PokerBot
 from poker.core.controller import AsyncTableController
@@ -221,7 +224,7 @@ class LiveTable:
         on_broadcast: Callable,
         bot_delay: Optional[Tuple[float, float]] = (1.8, 6.75),
         turn_timeout: Optional[float] = 60.0,
-        between_hand_delay: float = 7.2,
+        between_hand_delay: float = 4.8,
         persist: bool = False,
         get_user_chips_in_play: Optional[Callable[[str], int]] = None,
     ):
@@ -534,53 +537,59 @@ class LiveTable:
                     await self.controller.resume()
 
             while self._running:
-                if self.paused:
-                    await asyncio.sleep(0.15)
-                    continue
-
-                should_deal = False
-                cleared_to_wait = False
-                async with self.controller.lock:
-                    if not self.paused:
-                        hand = self.table.current_hand
-                        if hand is None or hand.phase == "HAND_OVER":
-                            self._prepare_seats_for_next_hand()
-                            if len(self.table.seats) >= 2:
-                                should_deal = True
-                            elif hand is not None and hand.phase == "HAND_OVER":
-                                self.table.current_hand = None
-                                cleared_to_wait = True
-
-                if cleared_to_wait:
-                    await self.on_broadcast(
-                        self.id,
-                        {"type": "SEAT_UPDATED", "table_id": self.id},
-                    )
-
-                if not should_deal:
-                    await asyncio.sleep(0.2)
-                    continue
-
-                await self.controller.start_next_hand()
-
-                while self._running:
+                try:
                     if self.paused:
                         await asyncio.sleep(0.15)
                         continue
-                    hand = self.table.current_hand
-                    if hand is None or hand.phase == "HAND_OVER":
-                        break
-                    await asyncio.sleep(0.15)
 
-                if not self._running:
-                    break
-
-                if self.between_hand_delay > 0:
-                    waited = 0.0
-                    while self._running and waited < self.between_hand_delay:
-                        await asyncio.sleep(min(0.15, self.between_hand_delay - waited))
+                    should_deal = False
+                    cleared_to_wait = False
+                    async with self.controller.lock:
                         if not self.paused:
-                            waited += 0.15
+                            hand = self.table.current_hand
+                            if hand is None or hand.phase == "HAND_OVER":
+                                self._prepare_seats_for_next_hand()
+                                if len(self.table.seats) >= 2:
+                                    should_deal = True
+                                elif hand is not None and hand.phase == "HAND_OVER":
+                                    self.table.current_hand = None
+                                    cleared_to_wait = True
+
+                    if cleared_to_wait:
+                        await self.on_broadcast(
+                            self.id,
+                            {"type": "SEAT_UPDATED", "table_id": self.id},
+                        )
+
+                    if not should_deal:
+                        await asyncio.sleep(0.2)
+                        continue
+
+                    await self.controller.start_next_hand()
+
+                    while self._running:
+                        if self.paused:
+                            await asyncio.sleep(0.15)
+                            continue
+                        hand = self.table.current_hand
+                        if hand is None or hand.phase == "HAND_OVER":
+                            break
+                        await asyncio.sleep(0.15)
+
+                    if not self._running:
+                        break
+
+                    if self.between_hand_delay > 0:
+                        waited = 0.0
+                        while self._running and waited < self.between_hand_delay:
+                            await asyncio.sleep(min(0.15, self.between_hand_delay - waited))
+                            if not self.paused:
+                                waited += 0.15
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("Error in LiveTable._run_loop for table %s", self.id)
+                    await asyncio.sleep(0.5)
         except asyncio.CancelledError:
             return
 
@@ -896,7 +905,7 @@ class LiveTable:
         on_broadcast: Callable,
         bot_delay: Optional[Tuple[float, float]] = (1.8, 6.75),
         turn_timeout: Optional[float] = 60.0,
-        between_hand_delay: float = 7.2,
+        between_hand_delay: float = 4.8,
         get_user_chips_in_play: Optional[Callable[[str], int]] = None,
     ) -> "LiveTable":
         lt = cls(
@@ -982,7 +991,7 @@ class PokerRoom:
         on_broadcast: Optional[Callable] = None,
         bot_delay: Optional[Tuple[float, float]] = (1.8, 6.75),
         turn_timeout: Optional[float] = 60.0,
-        between_hand_delay: float = 7.2,
+        between_hand_delay: float = 4.8,
         starting_balance: int = 15000,
         state_store: Optional[StateStore] = None,
     ):
