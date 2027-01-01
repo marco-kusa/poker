@@ -26,7 +26,7 @@ DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 PLAYER_TURN_TIMEOUT: Optional[float] = 60.0
 
 # Pause between hands on autonomous tables so players/spectators can read showdown results
-BETWEEN_HAND_DELAY: float = 4.2
+BETWEEN_HAND_DELAY: float = 9.0
 
 
 class LoginBody(BaseModel):

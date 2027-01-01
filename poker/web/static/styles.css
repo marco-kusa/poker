@@ -592,7 +592,7 @@ html, body {
   color: #111;
   font-size: 10px;
   font-weight: 800;
-  animation: pulse 1s ease-in-out infinite;
+  animation: pulse 3s ease-in-out infinite;
 }
 
 .tab-popout {
@@ -1051,7 +1051,7 @@ body.is-resizing-sidebar * {
 }
 
 .pots-bar.pot-absorb .pot-pill {
-  animation: potAbsorbPulse 0.65s ease-out;
+  animation: potAbsorbPulse 1.95s ease-out;
 }
 
 @keyframes potAbsorbPulse {
@@ -1145,7 +1145,7 @@ body.is-resizing-sidebar * {
 }
 
 .playing-card.card-enter {
-  animation: cardDeal 0.22s ease-out;
+  animation: cardDeal 0.66s ease-out;
 }
 
 .playing-card svg {
@@ -1373,7 +1373,7 @@ body.is-resizing-sidebar * {
   border-radius: 50%;
   background: #facc15;
   box-shadow: 0 0 8px rgba(250, 204, 21, 0.85);
-  animation: thinkingPulse 1.8s ease-in-out infinite;
+  animation: thinkingPulse 5.4s ease-in-out infinite;
 }
 
 @keyframes thinkingPulse {
@@ -1551,7 +1551,7 @@ body.is-resizing-sidebar * {
 }
 
 .seat.seat-loss-flash .seat-box {
-  animation: seatLossPulse 1.3s ease-out;
+  animation: seatLossPulse 3.9s ease-out;
 }
 
 @keyframes seatLossPulse {
@@ -1570,7 +1570,7 @@ body.is-resizing-sidebar * {
 }
 
 .table-chip-stack.stack-receive {
-  animation: stackReceivePulse 0.65s ease-out;
+  animation: stackReceivePulse 1.95s ease-out;
 }
 
 @keyframes stackReceivePulse {

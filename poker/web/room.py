@@ -221,7 +221,7 @@ class LiveTable:
         on_broadcast: Callable,
         bot_delay: Optional[Tuple[float, float]] = (1.8, 6.75),
         turn_timeout: Optional[float] = 60.0,
-        between_hand_delay: float = 4.2,
+        between_hand_delay: float = 9.0,
         persist: bool = False,
         get_user_chips_in_play: Optional[Callable[[str], int]] = None,
     ):
@@ -896,7 +896,7 @@ class LiveTable:
         on_broadcast: Callable,
         bot_delay: Optional[Tuple[float, float]] = (1.8, 6.75),
         turn_timeout: Optional[float] = 60.0,
-        between_hand_delay: float = 4.2,
+        between_hand_delay: float = 9.0,
         get_user_chips_in_play: Optional[Callable[[str], int]] = None,
     ) -> "LiveTable":
         lt = cls(
@@ -982,7 +982,7 @@ class PokerRoom:
         on_broadcast: Optional[Callable] = None,
         bot_delay: Optional[Tuple[float, float]] = (1.8, 6.75),
         turn_timeout: Optional[float] = 60.0,
-        between_hand_delay: float = 4.2,
+        between_hand_delay: float = 9.0,
         starting_balance: int = 15000,
         state_store: Optional[StateStore] = None,
     ):
