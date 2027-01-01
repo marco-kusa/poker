@@ -2098,7 +2098,7 @@ class PokerRoom:
             raise InvalidActionError("Bankroll must be a non-negative integer")
         br = self.get_bot_bankroll(bot_name)
         old = br.balance
-        br.set_balance(new_balance, chips_in_play_total=self.bot_chips_in_play(bot_name))
+        br.set_balance_admin(new_balance, chips_in_play_total=self.bot_chips_in_play(bot_name))
         self._log(
             "ADMIN_SET_BOT_BANKROLL",
             bot_name=bot_name,
@@ -2121,7 +2121,7 @@ class PokerRoom:
             in_play = self.bot_chips_in_play(bname)
             br.starting_balance = target
             wallet_target = max(0, target - in_play)
-            br.set_balance(wallet_target, chips_in_play_total=in_play)
+            br.set_balance_admin(wallet_target, chips_in_play_total=in_play)
         self._log(
             "ADMIN_RESET_BOT_BANKROLLS",
             count=len(names),

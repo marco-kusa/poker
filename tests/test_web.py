@@ -1041,6 +1041,17 @@ class TestMultiUserWebRoom(unittest.TestCase):
                     room.get_bot_bankroll(target_bot.name).balance,
                     br_before + 3450,
                 )
+
+                # 6. Admin set & reset bot bankrolls (deducting in-play chips on reset)
+                room.admin_set_bot_bankroll(target_bot.name, 12345, acting_admin="admin")
+                self.assertEqual(room.get_bot_bankroll(target_bot.name).balance, 12345)
+                seated_bot = next(p for p in main.table.seats if p.is_bot)
+                seated_stack = seated_bot.stack.value
+                room.admin_reset_bot_bankrolls(acting_admin="admin")
+                self.assertEqual(
+                    room.get_bot_bankroll(seated_bot.name).balance,
+                    DEFAULT_BOT_BANKROLL - seated_stack,
+                )
             finally:
                 await room.close()
 
