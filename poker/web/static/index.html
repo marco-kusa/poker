@@ -350,6 +350,24 @@
 
         <section class="card-panel">
           <div class="panel-header">
+            <h3>Live Assets &amp; Hot Reload</h3>
+            <span id="admin-asset-version" class="pill pill-muted">v—</span>
+          </div>
+          <p class="muted" style="font-size:12px; margin-bottom:10px;">
+            Reload updated cards, styles, chips, sounds, and bot names across all connected browsers without restarting the server.
+          </p>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+            <button id="btn-admin-soft-reload" type="button" class="btn btn-primary btn-sm">Hot-Reload Cards &amp; Styles</button>
+            <button id="btn-admin-full-reload" type="button" class="btn btn-ghost btn-sm">Full UI Reload (All Clients)</button>
+            <label class="toggle-label" style="margin-left:auto;" title="Automatically hot-reload connected browsers when static files change on disk">
+              <input id="admin-auto-reload-toggle" type="checkbox" />
+              <span>Auto-Watch Assets</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="card-panel">
+          <div class="panel-header">
             <h3>Create New User</h3>
           </div>
           <form id="admin-create-user-form" class="admin-create-form">

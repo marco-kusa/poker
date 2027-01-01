@@ -633,6 +633,36 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 self.assertEqual(purge.status_code, 200)
                 self.assertEqual(len(purge.json()["archived_tables"]), 2)
 
+                # Admin live asset hot-reload & auto-watch toggle work without server restart
+                reload_res = admin_client.post(
+                    "/api/admin/reload-assets", json={"mode": "soft"}
+                )
+                self.assertEqual(reload_res.status_code, 200)
+                new_ver = reload_res.json()["asset_version"]
+                self.assertIn(f"styles.css?v={new_ver}", admin_client.get("/").text)
+                self.assertIn(f"cards.js?v={new_ver}", admin_client.get("/static/app.js").text)
+
+                auto_on = admin_client.patch(
+                    "/api/admin/auto-reload", json={"enabled": True}
+                )
+                self.assertEqual(auto_on.status_code, 200)
+                self.assertTrue(auto_on.json()["auto_reload"])
+                auto_off = admin_client.patch(
+                    "/api/admin/auto-reload", json={"enabled": False}
+                )
+                self.assertEqual(auto_off.status_code, 200)
+                self.assertFalse(auto_off.json()["auto_reload"])
+
+                # Non-admin cannot trigger asset reload
+                self.assertEqual(
+                    admin_client.post(
+                        "/api/admin/reload-assets",
+                        json={"mode": "soft"},
+                        headers={"Authorization": f"Bearer {p1_token}"},
+                    ).status_code,
+                    403,
+                )
+
     def test_disconnected_human_warns_and_auto_acts_on_timeout(self):
         async def run():
             events = []

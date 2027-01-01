@@ -1,14 +1,19 @@
+import ast
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 from html import escape
 from pathlib import Path
+import re
+import time
 from typing import Dict, List, Optional, Set, Tuple
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import poker.core.bot as bot_mod
 from poker.core.engine import InvalidActionError
 from poker.web.auth import (
     DEFAULT_ADMIN_PASSWORD,
@@ -17,6 +22,7 @@ from poker.web.auth import (
     UserAccount,
 )
 from poker.web.persistence import StateStore
+import poker.web.room as room_mod
 from poker.web.room import DEFAULT_TABLES, PokerRoom
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -32,6 +38,14 @@ BETWEEN_HAND_DELAY: float = 4.8
 class LoginBody(BaseModel):
     username: str
     password: str
+
+
+class ReloadAssetsBody(BaseModel):
+    mode: str = "soft"  # "soft" (CSS/cards/chips/constants) or "full" (reload all clients)
+
+
+class AutoReloadBody(BaseModel):
+    enabled: bool
 
 
 class CreateUserBody(BaseModel):
@@ -84,6 +98,10 @@ class WebRoomHub(object):
         data_dir: Optional[Path] = DEFAULT_DATA_DIR,
     ):
         self.connections: Dict[WebSocket, str] = {}  # ws -> authenticated username
+        self.asset_version: str = str(int(time.time()))
+        self.auto_reload_assets: bool = False
+        self._watch_task: Optional[asyncio.Task] = None
+        self._asset_mtimes: Dict[str, float] = {}
         store = StateStore(data_dir) if data_dir is not None else None
         self.room = PokerRoom(
             table_configs=table_configs or DEFAULT_TABLES,
@@ -99,7 +117,140 @@ class WebRoomHub(object):
         self.room.start()
 
     async def close(self):
+        self.set_auto_reload(False)
         await self.room.close()
+
+    def _scan_asset_mtimes(self) -> Dict[str, float]:
+        out: Dict[str, float] = {}
+        if STATIC_DIR.exists():
+            for p in STATIC_DIR.rglob("*"):
+                if p.is_file():
+                    try:
+                        out[str(p.relative_to(STATIC_DIR))] = p.stat().st_mtime
+                    except OSError:
+                        pass
+        for py_path in (Path(bot_mod.__file__), Path(room_mod.__file__)):
+            try:
+                out[f"py:{py_path.name}"] = py_path.stat().st_mtime
+            except OSError:
+                pass
+        return out
+
+    def reload_server_constants(self) -> List[str]:
+        """Safely hot-reload literal constants (BOT_NAMES, VALID_*_STYLES/THEMES) from disk."""
+        updated: List[str] = []
+
+        def _extract_literals(path: Path, names: Set[str]) -> Dict[str, object]:
+            found: Dict[str, object] = {}
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except Exception:
+                return found
+            for node in tree.body:
+                if isinstance(node, ast.Assign):
+                    for tgt in node.targets:
+                        if isinstance(tgt, ast.Name) and tgt.id in names:
+                            try:
+                                found[tgt.id] = ast.literal_eval(node.value)
+                            except Exception:
+                                pass
+            return found
+
+        bot_lits = _extract_literals(Path(bot_mod.__file__), {"BOT_NAMES"})
+        new_bots = bot_lits.get("BOT_NAMES")
+        if isinstance(new_bots, list) and all(isinstance(x, str) for x in new_bots) and new_bots:
+            if list(bot_mod.BOT_NAMES) != new_bots:
+                bot_mod.BOT_NAMES[:] = new_bots
+                for lt in self.room.tables.values():
+                    existing = {p.name for p in lt.table.seats} | set(lt._name_pool)
+                    for nm in new_bots:
+                        if nm not in existing:
+                            lt._name_pool.append(nm)
+                updated.append("BOT_NAMES")
+
+        room_lits = _extract_literals(
+            Path(room_mod.__file__),
+            {
+                "VALID_CARD_STYLES",
+                "VALID_CARD_BACK_STYLES",
+                "VALID_BG_THEMES",
+                "VALID_TABLE_THEMES",
+            },
+        )
+        for key, val in room_lits.items():
+            if isinstance(val, (tuple, list)) and all(isinstance(x, str) for x in val) and val:
+                tup = tuple(val)
+                if getattr(room_mod, key, None) != tup:
+                    setattr(room_mod, key, tup)
+                    updated.append(key)
+
+        return updated
+
+    async def trigger_asset_reload(
+        self, mode: str = "soft", by: Optional[str] = None
+    ) -> dict:
+        clean_mode = "full" if mode == "full" else "soft"
+        self.asset_version = str(int(time.time() * 1000))
+        updated_constants = self.reload_server_constants()
+        payload = {
+            "type": "ASSETS_RELOADED",
+            "asset_version": self.asset_version,
+            "mode": clean_mode,
+            "by": by,
+            "updated_constants": updated_constants,
+        }
+        for ws in list(self.connections.keys()):
+            await self._send_safe(ws, payload)
+        self.room._log(
+            "ASSETS_RELOADED",
+            mode=clean_mode,
+            asset_version=self.asset_version,
+            updated_constants=updated_constants,
+            by=by,
+        )
+        return {
+            "asset_version": self.asset_version,
+            "mode": clean_mode,
+            "updated_constants": updated_constants,
+            "auto_reload": self.auto_reload_assets,
+        }
+
+    def set_auto_reload(self, enabled: bool):
+        self.auto_reload_assets = bool(enabled)
+        if self.auto_reload_assets:
+            self._asset_mtimes = self._scan_asset_mtimes()
+            if self._watch_task is None or self._watch_task.done():
+                try:
+                    loop = asyncio.get_running_loop()
+                    self._watch_task = loop.create_task(self._watch_assets_loop())
+                except RuntimeError:
+                    pass
+        else:
+            if self._watch_task is not None and not self._watch_task.done():
+                self._watch_task.cancel()
+            self._watch_task = None
+
+    async def _watch_assets_loop(self):
+        try:
+            while self.auto_reload_assets:
+                await asyncio.sleep(1.5)
+                current = self._scan_asset_mtimes()
+                changed = [
+                    k
+                    for k, mtime in current.items()
+                    if self._asset_mtimes.get(k) != mtime
+                ]
+                if changed:
+                    self._asset_mtimes = current
+                    needs_full = any(
+                        c in ("app.js", "index.html") for c in changed
+                    )
+                    await self.trigger_asset_reload(
+                        mode="full" if needs_full else "soft",
+                        by="auto-watch",
+                    )
+        except asyncio.CancelledError:
+            return
 
     def connected_usernames(self) -> Set[str]:
         return set(self.connections.values())
@@ -134,6 +285,8 @@ class WebRoomHub(object):
             "type": "ROOM_SYNC",
             "room": self.room.get_room_summary(viewer=viewer),
             "table_states": self.room.get_all_table_states(viewer=viewer),
+            "asset_version": self.asset_version,
+            "auto_reload_assets": self.auto_reload_assets,
         }
 
     async def broadcast_sync_all(self, extra_message: Optional[dict] = None):
@@ -216,14 +369,35 @@ def create_app(
     async def no_stale_static_cache(request: Request, call_next):
         response = await call_next(request)
         if request.url.path.startswith("/static/") or request.url.path == "/":
-            response.headers["Cache-Control"] = "no-cache"
+            response.headers["Cache-Control"] = "no-store"
         return response
+
+    def _render_index_html() -> HTMLResponse:
+        raw = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        v = hub.asset_version
+        raw = re.sub(r"/static/(styles\.css|app\.js)\?v=[^\"']+", rf"/static/\1?v={v}", raw)
+        return HTMLResponse(content=raw, headers={"Cache-Control": "no-store"})
+
+    @app.get("/static/app.js")
+    async def serve_app_js():
+        raw = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+        v = hub.asset_version
+        raw = re.sub(
+            r"/static/(cards\.js|chips\.js|sounds\.js)\?v=[^\"']+",
+            rf"/static/\1?v={v}",
+            raw,
+        )
+        return PlainTextResponse(
+            content=raw,
+            media_type="application/javascript; charset=utf-8",
+            headers={"Cache-Control": "no-store"},
+        )
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/")
     async def index():
-        return FileResponse(STATIC_DIR / "index.html")
+        return _render_index_html()
 
     # --- Auth Endpoints ---
 
@@ -322,6 +496,32 @@ def create_app(
         return FileResponse(STATIC_DIR / "history.html")
 
     # --- Admin Endpoints ---
+
+    @app.get("/api/admin/assets-status")
+    async def api_admin_assets_status(request: Request):
+        _require_admin(request)
+        return {
+            "asset_version": hub.asset_version,
+            "auto_reload": hub.auto_reload_assets,
+        }
+
+    @app.post("/api/admin/reload-assets")
+    async def api_admin_reload_assets(body: ReloadAssetsBody, request: Request):
+        admin = _require_admin(request)
+        return await hub.trigger_asset_reload(mode=body.mode, by=admin.username)
+
+    @app.patch("/api/admin/auto-reload")
+    async def api_admin_auto_reload(body: AutoReloadBody, request: Request):
+        admin = _require_admin(request)
+        hub.set_auto_reload(body.enabled)
+        hub.room._log(
+            "AUTO_RELOAD_TOGGLED", enabled=hub.auto_reload_assets, by=admin.username
+        )
+        await hub.broadcast_sync_all()
+        return {
+            "asset_version": hub.asset_version,
+            "auto_reload": hub.auto_reload_assets,
+        }
 
     @app.get("/api/admin/users")
     async def api_admin_list_users(request: Request):
@@ -896,7 +1096,7 @@ def create_app(
     # directly in its own browser tab (placed last so /api, /admin, /static, /ws win)
     @app.get("/{table_id}")
     async def table_direct_page(table_id: str):
-        return FileResponse(STATIC_DIR / "index.html")
+        return _render_index_html()
 
     return app
 

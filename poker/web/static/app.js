@@ -1,11 +1,5 @@
-import { renderCardBack, renderCardSVG } from "/static/cards.js?v=8";
-import {
-  computeDealerButtonPosition,
-  computeTableBetPositions,
-  computeTableStackPositions,
-  formatChipBreakdownTooltip,
-  renderChipStackSVG,
-} from "/static/chips.js?v=4";
+import * as _cardsInit from "/static/cards.js?v=8";
+import * as _chipsInit from "/static/chips.js?v=4";
 import {
   playCardDeal,
   playCheck,
@@ -17,6 +11,14 @@ import {
   setSoundEnabled,
   unlockAudio,
 } from "/static/sounds.js?v=4";
+
+let renderCardBack = _cardsInit.renderCardBack;
+let renderCardSVG = _cardsInit.renderCardSVG;
+let computeDealerButtonPosition = _chipsInit.computeDealerButtonPosition;
+let computeTableBetPositions = _chipsInit.computeTableBetPositions;
+let computeTableStackPositions = _chipsInit.computeTableStackPositions;
+let formatChipBreakdownTooltip = _chipsInit.formatChipBreakdownTooltip;
+let renderChipStackSVG = _chipsInit.renderChipStackSVG;
 
 const ACTION_KEYS = {
   Fold: "F",
@@ -120,6 +122,9 @@ const state = {
   shortcutsOpen: false,
   // Track background tables currently awaiting hero's action (for sound & title alerts)
   urgentTableIds: new Set(),
+  // Live asset hot-reload state synced from server
+  assetVersion: "",
+  autoReloadAssets: false,
 };
 
 const els = {
@@ -228,6 +233,10 @@ const els = {
   adminNewBalance: document.getElementById("admin-new-balance"),
   adminNewIsAdmin: document.getElementById("admin-new-isadmin"),
   adminUsersCount: document.getElementById("admin-users-count"),
+  adminAssetVersion: document.getElementById("admin-asset-version"),
+  btnAdminSoftReload: document.getElementById("btn-admin-soft-reload"),
+  btnAdminFullReload: document.getElementById("btn-admin-full-reload"),
+  adminAutoReloadToggle: document.getElementById("admin-auto-reload-toggle"),
   adminUsersList: document.getElementById("admin-users-list"),
   adminTablesCount: document.getElementById("admin-tables-count"),
   btnAdminDeleteAllTables: document.getElementById("btn-admin-delete-all-tables"),
@@ -416,6 +425,10 @@ function connect() {
       state.room = msg.room;
       state.viewer = msg.room.viewer;
       state.tableStates = msg.table_states || {};
+      if (msg.asset_version) state.assetVersion = String(msg.asset_version);
+      if (typeof msg.auto_reload_assets === "boolean") {
+        state.autoReloadAssets = msg.auto_reload_assets;
+      }
       applyUiShape(state.room?.settings?.squared_ui !== false);
       const sndOn = state.room?.settings?.sound_enabled !== false;
       setSoundEnabled(sndOn);
@@ -449,6 +462,8 @@ function connect() {
       } else if (state.selectedTab === "admin") {
         renderAdminScreen();
       }
+    } else if (msg.type === "ASSETS_RELOADED") {
+      applyHotAssetReload(msg.asset_version, msg.mode || "soft");
     } else if (msg.type === "TABLE_CREATED") {
       closeCreateTableModal();
       showToast("Table created — open it from Active Tables", true);
@@ -2844,8 +2859,88 @@ function renderBankrollScreen() {
   }
 }
 
+async function applyHotAssetReload(assetVersion, mode = "soft") {
+  const v = String(assetVersion || Date.now());
+  state.assetVersion = v;
+  if (els.adminAssetVersion) {
+    els.adminAssetVersion.textContent = `v${v.slice(-6)}`;
+  }
+
+  if (mode === "full") {
+    showToast("Reloading updated interface...", "ok");
+    setTimeout(() => location.reload(), 250);
+    return;
+  }
+
+  try {
+    // 1. Hot-swap stylesheet with zero flash
+    const oldLink = document.querySelector('link[rel="stylesheet"][href*="/static/styles.css"]');
+    if (oldLink) {
+      await new Promise((resolve) => {
+        const nextLink = document.createElement("link");
+        nextLink.rel = "stylesheet";
+        nextLink.href = `/static/styles.css?v=${encodeURIComponent(v)}`;
+        nextLink.onload = () => {
+          oldLink.remove();
+          resolve();
+        };
+        nextLink.onerror = () => {
+          nextLink.remove();
+          resolve();
+        };
+        oldLink.insertAdjacentElement("afterend", nextLink);
+      });
+    }
+
+    // 2. Dynamically re-import cards.js and chips.js
+    const [newCards, newChips] = await Promise.all([
+      import(`/static/cards.js?v=${encodeURIComponent(v)}`),
+      import(`/static/chips.js?v=${encodeURIComponent(v)}`),
+    ]);
+    if (newCards.renderCardSVG) renderCardSVG = newCards.renderCardSVG;
+    if (newCards.renderCardBack) renderCardBack = newCards.renderCardBack;
+    if (newChips.renderChipStackSVG) renderChipStackSVG = newChips.renderChipStackSVG;
+    if (newChips.formatChipBreakdownTooltip) {
+      formatChipBreakdownTooltip = newChips.formatChipBreakdownTooltip;
+    }
+    if (newChips.computeTableStackPositions) {
+      computeTableStackPositions = newChips.computeTableStackPositions;
+    }
+    if (newChips.computeTableBetPositions) {
+      computeTableBetPositions = newChips.computeTableBetPositions;
+    }
+    if (newChips.computeDealerButtonPosition) {
+      computeDealerButtonPosition = newChips.computeDealerButtonPosition;
+    }
+
+    // 3. Invalidate card/chip render caches and re-render in place
+    state.lastBoardKeys = ["", "", "", "", ""];
+    state.lastPotsKey = "";
+    for (const node of state.seatNodes.values()) {
+      node.cardsKey = "";
+      node.chipsKey = "";
+    }
+    for (const bnode of state.betNodes.values()) {
+      bnode.chipsKey = "";
+    }
+    renderAll();
+    const curTable = state.tableStates[state.selectedTab];
+    if (curTable) syncStyleModalUI(curTable);
+    showToast("Cards & styles hot-reloaded", "ok");
+  } catch (err) {
+    console.error("Soft asset reload failed, falling back to full reload", err);
+    location.reload();
+  }
+}
+
 function renderAdminScreen() {
   if (!state.room || !state.user?.is_admin) return;
+  if (els.adminAssetVersion && state.assetVersion) {
+    els.adminAssetVersion.textContent = `v${String(state.assetVersion).slice(-6)}`;
+  }
+  if (els.adminAutoReloadToggle) {
+    els.adminAutoReloadToggle.checked = Boolean(state.autoReloadAssets);
+  }
   const users = state.room.admin_users || [];
   els.adminUsersCount.textContent = `${users.length} user(s)`;
 
@@ -2969,7 +3064,54 @@ function renderAdminScreen() {
   // Active Tables (Admin can rename live tables)
   const activeTables = state.room.tables || [];
   els.adminTablesCount.textContent = `${activeTables.length} active`;
-  if (els.btnAdminDeleteAllTables) {
+  if (els.btnAdminSoftReload) {
+  els.btnAdminSoftReload.addEventListener("click", async () => {
+    const res = await apiFetch("/api/admin/reload-assets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "soft" }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.detail || "Failed to reload assets");
+    }
+  });
+}
+
+if (els.btnAdminFullReload) {
+  els.btnAdminFullReload.addEventListener("click", async () => {
+    const res = await apiFetch("/api/admin/reload-assets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "full" }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.detail || "Failed to reload UI");
+    }
+  });
+}
+
+if (els.adminAutoReloadToggle) {
+  els.adminAutoReloadToggle.addEventListener("change", async () => {
+    const enabled = els.adminAutoReloadToggle.checked;
+    const res = await apiFetch("/api/admin/auto-reload", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    });
+    if (!res.ok) {
+      els.adminAutoReloadToggle.checked = !enabled;
+      const err = await res.json().catch(() => ({}));
+      showToast(err.detail || "Failed to update Auto-Watch");
+    } else {
+      state.autoReloadAssets = enabled;
+      showToast(enabled ? "Auto-Watch Assets enabled" : "Auto-Watch Assets disabled", "ok");
+    }
+  });
+}
+
+if (els.btnAdminDeleteAllTables) {
     els.btnAdminDeleteAllTables.disabled = activeTables.length === 0;
   }
   const editingTables =
@@ -3368,6 +3510,53 @@ if (els.btnTablesNewTable) {
 if (els.btnTablesDeleteAll) {
   els.btnTablesDeleteAll.addEventListener("click", handleDeleteAllTables);
 }
+if (els.btnAdminSoftReload) {
+  els.btnAdminSoftReload.addEventListener("click", async () => {
+    const res = await apiFetch("/api/admin/reload-assets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "soft" }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.detail || "Failed to reload assets");
+    }
+  });
+}
+
+if (els.btnAdminFullReload) {
+  els.btnAdminFullReload.addEventListener("click", async () => {
+    const res = await apiFetch("/api/admin/reload-assets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "full" }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.detail || "Failed to reload UI");
+    }
+  });
+}
+
+if (els.adminAutoReloadToggle) {
+  els.adminAutoReloadToggle.addEventListener("change", async () => {
+    const enabled = els.adminAutoReloadToggle.checked;
+    const res = await apiFetch("/api/admin/auto-reload", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    });
+    if (!res.ok) {
+      els.adminAutoReloadToggle.checked = !enabled;
+      const err = await res.json().catch(() => ({}));
+      showToast(err.detail || "Failed to update Auto-Watch");
+    } else {
+      state.autoReloadAssets = enabled;
+      showToast(enabled ? "Auto-Watch Assets enabled" : "Auto-Watch Assets disabled", "ok");
+    }
+  });
+}
+
 if (els.btnAdminDeleteAllTables) {
   els.btnAdminDeleteAllTables.addEventListener("click", handleDeleteAllTables);
 }
