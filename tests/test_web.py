@@ -862,6 +862,79 @@ class TestMultiUserWebRoom(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_human_sit_out_holds_seat_continues_game_and_expires(self):
+        async def run():
+            room = PokerRoom(
+                bot_delay=None,
+                turn_timeout=None,
+                between_hand_delay=0.04,
+                sit_out_timeout=0.35,
+                state_store=None,
+            )
+            room.create_user("alice", "alicepw", balance=10000)
+            room.start()
+            try:
+                main = room.get_table("main")
+                await main.sit_in("alice", buy_in=2000)
+                # Wait until alice is seated
+                for _ in range(50):
+                    if "alice" in main.human_seats:
+                        break
+                    await asyncio.sleep(0.03)
+                self.assertIn("alice", main.human_seats)
+
+                # Sit out: alice stays in human_seats, is removed from active table.seats, and game continues!
+                await main.sit_out("alice")
+                for _ in range(50):
+                    st = main.get_state("alice")
+                    if st["sitting_out"]:
+                        break
+                    # If it's alice's turn in the current hand, fold so the hand finishes
+                    if main.is_user_turn("alice"):
+                        await main.submit_action("alice", "Fold")
+                    await asyncio.sleep(0.03)
+
+                st = main.get_state("alice")
+                self.assertTrue(st["human_seated"])
+                self.assertTrue(st["sitting_out"])
+                self.assertIsNotNone(st["sit_out_until"])
+                held_stack = st["sit_out_stack"]
+                self.assertGreater(held_stack, 0)
+                self.assertIsNone(main._find_seat("alice"))
+
+                # Game continues dealing hands to the other players while alice sits out
+                h_before = main.table.hand_number
+                for _ in range(50):
+                    if main.table.hand_number > h_before:
+                        break
+                    await asyncio.sleep(0.04)
+                self.assertGreater(main.table.hand_number, h_before)
+
+                # Sit back in before timeout -> alice returns with her preserved stack
+                await main.sit_back_in("alice")
+                for _ in range(50):
+                    if main._find_seat("alice") is not None:
+                        break
+                    await asyncio.sleep(0.04)
+                self.assertIsNotNone(main._find_seat("alice"))
+                self.assertFalse(main.get_state("alice")["sitting_out"])
+
+                # Sit out again and let the timeout expire -> auto-cashes out to wallet
+                wallet_before = room.get_bankroll("alice").balance
+                await main.sit_out("alice")
+                for _ in range(80):
+                    if "alice" not in main.human_seats:
+                        break
+                    if main.is_user_turn("alice"):
+                        await main.submit_action("alice", "Fold")
+                    await asyncio.sleep(0.04)
+                self.assertNotIn("alice", main.human_seats)
+                self.assertGreater(room.get_bankroll("alice").balance, wallet_before)
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

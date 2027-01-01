@@ -637,6 +637,14 @@ def create_app(
                     elif mtype == "LEAVE_TABLE":
                         lt = hub.room.get_table(table_id)
                         await lt.leave(username)
+                    elif mtype == "SIT_OUT":
+                        lt = hub.room.get_table(table_id)
+                        await lt.sit_out(username)
+                        hub.room.save_state()
+                    elif mtype == "SIT_BACK_IN":
+                        lt = hub.room.get_table(table_id)
+                        await lt.sit_back_in(username)
+                        hub.room.save_state()
                     elif mtype == "ADD_CHIPS":
                         lt = hub.room.get_table(table_id)
                         amount = msg.get("amount")

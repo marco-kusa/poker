@@ -211,6 +211,9 @@ class PlayerBankroll:
         }
 
 
+SIT_OUT_TIMEOUT_SECONDS: float = 600.0  # 10 minutes
+
+
 class LiveTable:
     """
     An autonomous poker table populated with bots that runs continuously on its own.
@@ -226,6 +229,7 @@ class LiveTable:
         bot_delay: Optional[Tuple[float, float]] = (1.8, 6.75),
         turn_timeout: Optional[float] = 60.0,
         between_hand_delay: float = 4.8,
+        sit_out_timeout: float = SIT_OUT_TIMEOUT_SECONDS,
         persist: bool = False,
         get_user_chips_in_play: Optional[Callable[[str], int]] = None,
     ):
@@ -248,6 +252,7 @@ class LiveTable:
         self.on_broadcast = on_broadcast
         self.bot_delay = bot_delay
         self.between_hand_delay = between_hand_delay
+        self.sit_out_timeout = sit_out_timeout
         self.get_user_chips_in_play = get_user_chips_in_play or (lambda _u: 0)
 
         self._name_pool = list(BOT_NAMES)
@@ -327,6 +332,9 @@ class LiveTable:
         if username in self.pending_sit_ins:
             return self.pending_sit_ins[username]
         queued_top_up = self.pending_top_ups.get(username, 0)
+        info = self.human_seats.get(username)
+        if info and info.get("sitting_out"):
+            return int(info.get("sit_out_stack", 0)) + queued_top_up
         seat = self._find_seat(username)
         if seat is not None:
             return seat.stack.value + queued_top_up
@@ -342,19 +350,42 @@ class LiveTable:
         actor = hand.current_actor
         return actor is not None and actor.name == username
 
+    def _expire_sit_outs(self) -> bool:
+        """Cash out any sitting-out human whose 10-minute timer has expired. Must hold `controller.lock`."""
+        now = time.time()
+        expired_any = False
+        for uname in list(self.human_seats.keys()):
+            info = self.human_seats[uname]
+            if info.get("sitting_out") and not info.get("pending_return"):
+                until = info.get("sit_out_until")
+                if until is not None and now >= until:
+                    cash_out_amt = int(info.get("sit_out_stack", 0)) + self.pending_top_ups.pop(uname, 0)
+                    self.get_bankroll(uname).deposit_cash_out(
+                        cash_out_amt, self.id, self.name
+                    )
+                    del self.human_seats[uname]
+                    expired_any = True
+        return expired_any
+
     def _prepare_seats_for_next_hand(self):
         """
         Called between hands while holding `controller.lock`:
-        - Cash out any human users who requested to leave or busted.
-        - Replenish busted bots to keep the table full at `max_seats`.
+        - Cash out any human users who requested to leave, expired sit-out, or busted.
+        - Transition pending sit-out / sit-back-in humans cleanly while holding their seat up to 10 min.
+        - Replenish busted bots to keep the table full at `max_seats` minus reserved sit-out seats.
         - Seat queued human users (replacing bots up to `max_seats`).
         """
         # 1. Process leaving humans first (refund any queued top-up)
         for uname in list(self.human_seats.keys()):
             info = self.human_seats[uname]
             seat = self._find_seat(uname)
-            if info["pending_leave"]:
-                cash_out_amt = (seat.stack.value if seat is not None else 0) + self.pending_top_ups.pop(uname, 0)
+            if info.get("pending_leave"):
+                base_stack = (
+                    int(info.get("sit_out_stack", 0))
+                    if info.get("sitting_out")
+                    else (seat.stack.value if seat is not None else 0)
+                )
+                cash_out_amt = base_stack + self.pending_top_ups.pop(uname, 0)
                 if seat is not None:
                     self.table.seats.remove(seat)
                 self.get_bankroll(uname).deposit_cash_out(
@@ -362,19 +393,59 @@ class LiveTable:
                 )
                 del self.human_seats[uname]
 
-        # 1b. Apply queued chip top-ups for seated humans before checking busted stacks
+        # 1a. Expire any sitting-out humans who exceeded the 10-minute sit-out limit
+        self._expire_sit_outs()
+
+        # 1b. Apply queued chip top-ups for seated or sitting-out humans
         for uname in list(self.pending_top_ups.keys()):
             top_up = self.pending_top_ups.pop(uname)
             seat = self._find_seat(uname)
             info = self.human_seats.get(uname)
-            if seat is not None and info is not None:
+            if info is not None and info.get("sitting_out"):
+                info["sit_out_stack"] = int(info.get("sit_out_stack", 0)) + top_up
+                info["buy_in"] = info.get("buy_in", 0) + top_up
+            elif seat is not None and info is not None:
                 seat.stack.value += top_up
                 info["buy_in"] = info.get("buy_in", 0) + top_up
             else:
                 self.get_bankroll(uname).deposit_cash_out(top_up, self.id, self.name)
 
-        # 1c. Cash out any remaining busted humans
+        # 1c. Process pending sit-outs (remove from active seats but hold stack & seat for 10 min)
+        for uname, info in list(self.human_seats.items()):
+            if info.get("pending_sit_out") and not info.get("sitting_out"):
+                seat = self._find_seat(uname)
+                info["pending_sit_out"] = False
+                info["sitting_out"] = True
+                info["sit_out_until"] = time.time() + self.sit_out_timeout
+                info["sit_out_stack"] = seat.stack.value if seat is not None else int(info.get("sit_out_stack", 0))
+                if seat is not None:
+                    self.table.seats.remove(seat)
+
+        # 1d. Process pending returns from sit-out
+        for uname, info in list(self.human_seats.items()):
+            if info.get("pending_return"):
+                info["pending_return"] = False
+                info["sitting_out"] = False
+                info["sit_out_until"] = None
+                stack_val = int(info.pop("sit_out_stack", 0))
+                if stack_val > 0 and self._find_seat(uname) is None:
+                    human_player = Player(
+                        uname, ValueContainer(stack_val), agent=None, is_bot=False
+                    )
+                    if len(self.table.seats) >= self.max_seats:
+                        bot_to_replace = next((p for p in self.table.seats if p.is_bot), None)
+                        if bot_to_replace is not None:
+                            self.table.seats[self.table.seats.index(bot_to_replace)] = human_player
+                        else:
+                            self.table.seats.append(human_player)
+                    else:
+                        self.table.seats.append(human_player)
+
+        # 1e. Cash out any remaining busted active humans (skip sitting-out humans)
         for uname in list(self.human_seats.keys()):
+            info = self.human_seats[uname]
+            if info.get("sitting_out"):
+                continue
             seat = self._find_seat(uname)
             if seat is None or seat.stack.value <= 0:
                 cash_out_amt = seat.stack.value if seat is not None else 0
@@ -385,7 +456,9 @@ class LiveTable:
                 )
                 del self.human_seats[uname]
 
-        # 2. Manage bots (remove all bots if human-only; otherwise keep full with bots)
+        # 2. Manage bots (remove all bots if human-only; otherwise keep full up to max_seats minus reserved sit-outs)
+        reserved_sit_outs = sum(1 for info in self.human_seats.values() if info.get("sitting_out"))
+        target_active = max(0, self.max_seats - reserved_sit_outs)
         if self.human_only:
             self.table.seats = [p for p in self.table.seats if not p.is_bot]
         else:
@@ -393,7 +466,7 @@ class LiveTable:
                 if p.is_bot and p.stack.value < self.big_blind * 5:
                     p.stack.value = self.default_buy_in
 
-            while len(self.table.seats) < self.max_seats:
+            while len(self.table.seats) < target_active:
                 self.table.seats.append(self._make_bot())
 
         # 2b. Apply queued per-bot GPU toggles for the following hand
@@ -589,6 +662,13 @@ class LiveTable:
                         if self.paused:
                             await asyncio.sleep(0.15)
                             continue
+                        expired_now = False
+                        async with self.controller.lock:
+                            expired_now = self._expire_sit_outs()
+                        if expired_now:
+                            await self.on_broadcast(
+                                self.id, {"type": "SEAT_UPDATED", "table_id": self.id}
+                            )
                         hand = self.table.current_hand
                         if hand is None or hand.phase == "HAND_OVER":
                             break
@@ -695,8 +775,56 @@ class LiveTable:
             )
 
             self.human_seats[username]["pending_leave"] = True
-            if can_leave_now:
+            if can_leave_now or self.human_seats[username].get("sitting_out"):
                 self._prepare_seats_for_next_hand()
+
+        await self.on_broadcast(
+            self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
+        )
+
+    async def sit_out(self, username: str):
+        """Sit out while holding the player's seat & chips at the table for 10 minutes."""
+        async with self.controller.lock:
+            info = self.human_seats.get(username)
+            if info is None:
+                raise InvalidActionError(f"Not seated at {self.name}")
+            if info.get("pending_leave"):
+                raise InvalidActionError("Already leaving the table")
+            if info.get("sitting_out"):
+                return
+
+            hand = self.table.current_hand
+            me_in_hand = self._find_in_hand(username)
+            can_sit_out_now = (
+                hand is None
+                or hand.phase == "HAND_OVER"
+                or me_in_hand is None
+                or me_in_hand.curbet == "Fold"
+            )
+            info["pending_sit_out"] = True
+            info["pending_return"] = False
+            if can_sit_out_now:
+                self._prepare_seats_for_next_hand()
+
+        await self.on_broadcast(
+            self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
+        )
+
+    async def sit_back_in(self, username: str):
+        """Return to active play from sit-out (or cancel a pending sit-out)."""
+        async with self.controller.lock:
+            info = self.human_seats.get(username)
+            if info is None:
+                raise InvalidActionError(f"Not seated at {self.name}")
+            if info.get("pending_sit_out") and not info.get("sitting_out"):
+                info["pending_sit_out"] = False
+            elif info.get("sitting_out"):
+                info["pending_return"] = True
+                hand = self.table.current_hand
+                if hand is None or hand.phase == "HAND_OVER":
+                    self._prepare_seats_for_next_hand()
+            else:
+                return
 
         await self.on_broadcast(
             self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
@@ -797,6 +925,19 @@ class LiveTable:
         state["pending_sit_in"] = self.pending_sit_ins.get(viewer)
         state["pending_top_up"] = self.pending_top_ups.get(viewer, 0)
         state["pending_leave"] = seat_info["pending_leave"] if seat_info else False
+        state["sitting_out"] = bool(seat_info.get("sitting_out")) if seat_info else False
+        state["pending_sit_out"] = bool(seat_info.get("pending_sit_out")) if seat_info else False
+        state["pending_return"] = bool(seat_info.get("pending_return")) if seat_info else False
+        state["sit_out_until"] = (
+            seat_info.get("sit_out_until")
+            if (seat_info and seat_info.get("sitting_out"))
+            else None
+        )
+        state["sit_out_stack"] = (
+            int(seat_info.get("sit_out_stack", 0))
+            if (seat_info and seat_info.get("sitting_out"))
+            else 0
+        )
         state["human_buy_in"] = seat_info["buy_in"] if seat_info else 0
         state["paused"] = self.paused
         state["pause_reason"] = self.pause_reason
@@ -995,6 +1136,7 @@ class LiveTable:
         bot_delay: Optional[Tuple[float, float]] = (1.8, 6.75),
         turn_timeout: Optional[float] = 60.0,
         between_hand_delay: float = 4.8,
+        sit_out_timeout: float = SIT_OUT_TIMEOUT_SECONDS,
         get_user_chips_in_play: Optional[Callable[[str], int]] = None,
     ) -> "LiveTable":
         lt = cls(
@@ -1004,6 +1146,7 @@ class LiveTable:
             bot_delay=bot_delay,
             turn_timeout=turn_timeout,
             between_hand_delay=between_hand_delay,
+            sit_out_timeout=sit_out_timeout,
             persist=False,
             get_user_chips_in_play=get_user_chips_in_play,
         )
@@ -1089,6 +1232,7 @@ class PokerRoom:
         bot_delay: Optional[Tuple[float, float]] = (1.8, 6.75),
         turn_timeout: Optional[float] = 60.0,
         between_hand_delay: float = 4.8,
+        sit_out_timeout: float = SIT_OUT_TIMEOUT_SECONDS,
         starting_balance: int = 15000,
         state_store: Optional[StateStore] = None,
     ):
@@ -1096,6 +1240,7 @@ class PokerRoom:
         self.bot_delay = bot_delay
         self.turn_timeout = turn_timeout
         self.between_hand_delay = between_hand_delay
+        self.sit_out_timeout = sit_out_timeout
         self.starting_balance = starting_balance
         self._external_broadcast = on_broadcast or self._noop_broadcast
         self._running = False
@@ -1127,6 +1272,7 @@ class PokerRoom:
                     bot_delay=bot_delay,
                     turn_timeout=turn_timeout,
                     between_hand_delay=between_hand_delay,
+                    sit_out_timeout=sit_out_timeout,
                     get_user_chips_in_play=self.user_chips_in_play,
                 )
                 self.tables[lt.id] = lt
@@ -1150,6 +1296,7 @@ class PokerRoom:
                     bot_delay=bot_delay,
                     turn_timeout=turn_timeout,
                     between_hand_delay=between_hand_delay,
+                    sit_out_timeout=sit_out_timeout,
                     persist=False,
                     get_user_chips_in_play=self.user_chips_in_play,
                 )

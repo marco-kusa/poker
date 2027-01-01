@@ -1734,12 +1734,20 @@ function renderHistoryAndSeatPanel(table) {
     (table.hand?.players || []).find((p) => p.name === state.viewer) ||
     (table.seats || []).find((s) => s.name === state.viewer) ||
     null;
-  const myStack = mySeat ? Number(mySeat.stack || 0) : 0;
+  const myStack = table.sitting_out
+    ? Number(table.sit_out_stack || 0)
+    : mySeat
+    ? Number(mySeat.stack || 0)
+    : 0;
   const pendingTopUp = Number(table.pending_top_up || 0);
   const maxAdd = Math.min(wallet, Math.max(0, (table.max_buy_in || 0) - myStack - pendingTopUp));
   const seatKey = JSON.stringify({
     tid: table.table_id,
     seated: table.human_seated,
+    sittingOut: Boolean(table.sitting_out),
+    pendingSitOut: Boolean(table.pending_sit_out),
+    pendingReturn: Boolean(table.pending_return),
+    sitOutUntil: table.sit_out_until ? Math.floor(table.sit_out_until) : null,
     pendingIn: table.pending_sit_in,
     pendingTopUp,
     pendingOut: table.pending_leave,
@@ -1750,11 +1758,52 @@ function renderHistoryAndSeatPanel(table) {
   if (document.activeElement && document.activeElement.id === "topup-input") return;
   state.lastSeatPanelKey = seatKey;
 
+  if (state._sitOutTimerId) {
+    clearInterval(state._sitOutTimerId);
+    state._sitOutTimerId = null;
+  }
+
   if (table.human_seated) {
     if (table.pending_leave) {
       els.seatPanel.innerHTML = `
         <div class="muted">Leaving after this hand — your chips will return to your wallet.</div>
       `;
+    } else if (table.sitting_out) {
+      const untilMs = table.sit_out_until ? table.sit_out_until * 1000 : 0;
+      const fmtRem = () => {
+        const rem = Math.max(0, Math.ceil((untilMs - Date.now()) / 1000));
+        const m = Math.floor(rem / 60);
+        const s = rem % 60;
+        return `${m}:${String(s).padStart(2, "0")}`;
+      };
+      els.seatPanel.innerHTML = `
+        <div style="font-size:12px; color:var(--gold); font-weight:700;">
+          Sitting Out ${table.pending_return ? "(Returning next hand…)" : `— <span id="sitout-countdown">${fmtRem()}</span> left`}
+        </div>
+        <div class="muted" style="font-size:11px;">Seat &amp; <strong>${fmtMoney(myStack)}</strong> held while game continues.</div>
+        <div style="display:flex; gap:6px; margin-top:4px;">
+          <button id="btn-sit-back" class="btn btn-primary btn-sm" style="flex:1;" ${table.pending_return ? "disabled" : ""}>${table.pending_return ? "Returning…" : "I'm Back"}</button>
+          <button id="btn-leave-table" class="btn btn-danger btn-sm">Leave</button>
+        </div>
+      `;
+      if (!table.pending_return && untilMs > 0) {
+        state._sitOutTimerId = setInterval(() => {
+          const el = document.getElementById("sitout-countdown");
+          if (!el) {
+            clearInterval(state._sitOutTimerId);
+            state._sitOutTimerId = null;
+            return;
+          }
+          el.textContent = fmtRem();
+        }, 1000);
+      }
+      const btnBack = document.getElementById("btn-sit-back");
+      if (btnBack) {
+        btnBack.onclick = () => sendMsg({ type: "SIT_BACK_IN", table_id: table.table_id });
+      }
+      document.getElementById("btn-leave-table").onclick = () => {
+        sendMsg({ type: "LEAVE_TABLE", table_id: table.table_id });
+      };
     } else {
       const suggestedAdd = Math.min(
         maxAdd,
@@ -1764,6 +1813,9 @@ function renderHistoryAndSeatPanel(table) {
         pendingTopUp > 0
           ? `<div class="pos" style="font-size:12px;">+${fmtMoney(pendingTopUp)} queued for next hand</div>`
           : "";
+      const sitOutNotice = table.pending_sit_out
+        ? `<div style="font-size:11.5px; color:var(--gold);">Sitting out after this hand (held 10 min).</div>`
+        : "";
       const topUpControls =
         maxAdd > 0
           ? `
@@ -1779,9 +1831,17 @@ function renderHistoryAndSeatPanel(table) {
             }</div>`;
       els.seatPanel.innerHTML = `
         <div class="muted">Seated with buy-in <strong>${fmtMoney(table.human_buy_in)}</strong>.</div>
+        ${sitOutNotice}
         ${topUpNotice}
         ${topUpControls}
-        <button id="btn-leave-table" class="btn btn-danger btn-sm">Leave Table & Cash Out</button>
+        <div style="display:flex; gap:6px; margin-top:2px;">
+          ${
+            table.pending_sit_out
+              ? `<button id="btn-cancel-sitout" class="btn btn-ghost btn-sm" style="flex:1;">Cancel Sit Out</button>`
+              : `<button id="btn-sit-out" class="btn btn-ghost btn-sm" style="flex:1;" title="Sit out for up to 10 minutes while keeping your seat">Sit Out</button>`
+          }
+          <button id="btn-leave-table" class="btn btn-danger btn-sm">Leave</button>
+        </div>
       `;
       const btnAdd = document.getElementById("btn-add-chips");
       if (btnAdd) {
@@ -1789,6 +1849,14 @@ function renderHistoryAndSeatPanel(table) {
           const amt = Number(document.getElementById("topup-input").value);
           sendMsg({ type: "ADD_CHIPS", table_id: table.table_id, amount: amt });
         };
+      }
+      const btnSitOut = document.getElementById("btn-sit-out");
+      if (btnSitOut) {
+        btnSitOut.onclick = () => sendMsg({ type: "SIT_OUT", table_id: table.table_id });
+      }
+      const btnCancelSitOut = document.getElementById("btn-cancel-sitout");
+      if (btnCancelSitOut) {
+        btnCancelSitOut.onclick = () => sendMsg({ type: "SIT_BACK_IN", table_id: table.table_id });
       }
       document.getElementById("btn-leave-table").onclick = () => {
         sendMsg({ type: "LEAVE_TABLE", table_id: table.table_id });
