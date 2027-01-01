@@ -1300,10 +1300,6 @@ function renderSeats(table) {
     if (isSittingOut) {
       badgeText = "SITTING OUT";
       badgeClass += " sitting-out";
-    } else if (isWinner) {
-      const displayWon = handNet !== null ? handNet : p.hand_winnings;
-      badgeText = displayWon > 0 ? `WON +$${displayWon}` : "SPLIT";
-      badgeClass += " won";
     } else if (isActive && !p.is_bot) {
       badgeText = "Your Turn";
     } else if (isFolded) {
