@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Texas Hold'em — Multi-Table Poker Room</title>
-  <link rel="stylesheet" href="/static/styles.css?v=7" />
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
 </head>
 <body>
   <!-- Full-Screen Login Gate (shown until authenticated) -->
@@ -44,6 +44,10 @@
 
       <div class="topbar-right">
         <div class="account-nav" aria-label="Account and Admin">
+          <button id="btn-nav-game" class="nav-pill-btn nav-game" title="Switch to Game View">
+            <span>Game</span>
+            <strong id="opened-tables-count">0</strong>
+          </button>
           <button id="btn-nav-tables" class="nav-pill-btn nav-tables" title="Browse all active tables">
             <span>Tables</span>
             <strong id="active-tables-count">0</strong>
@@ -245,14 +249,15 @@
       </aside>
     </main>
 
-    <!-- View 1b: Empty Room State (when 0 tables are active) -->
+    <!-- View 1b: Empty Game View (when 0 tables are opened) -->
     <main id="empty-room-view" class="empty-room-view hidden">
       <div class="empty-room-card">
         <span class="brand-suit" style="font-size:40px;">♠</span>
-        <h2>No Active Tables</h2>
-        <p class="muted">Create a new poker table or resume an archived table from Admin History.</p>
+        <h2 id="empty-room-title">No Opened Tables</h2>
+        <p id="empty-room-desc" class="muted">Open a table from the Tables view to start playing or spectating.</p>
         <div style="display:flex; gap:10px; justify-content:center; margin-top:8px;">
-          <button id="btn-empty-new-table" class="btn btn-primary hidden">+ Create New Table</button>
+          <button id="btn-empty-browse-tables" class="btn btn-primary">Browse Tables</button>
+          <button id="btn-empty-new-table" class="btn btn-ghost hidden">+ Create New Table</button>
           <button id="btn-empty-history" class="btn btn-ghost hidden">Open Table History</button>
         </div>
       </div>
@@ -735,6 +740,6 @@
   <!-- Error / Info Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="/static/app.js?v=9"></script>
+  <script type="module" src="/static/app.js?v=10"></script>
 </body>
 </html>
