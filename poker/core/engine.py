@@ -617,11 +617,62 @@ class Hand(object):
             winning_hands=self.winning_hands,
         )
 
+    def _maybe_bot_voluntary_show(self, winner):
+        """Allow a bot that wins by fold-out to occasionally show a bluff or strong hand."""
+        if not winner or not winner.is_bot or not winner.cards:
+            return
+        # Only consider showing if the bot actively bet/raised (not a passive BB walk)
+        bot_aggressions = [
+            row
+            for row in self.history
+            if len(row) >= 3
+            and row[1] == winner.name
+            and row[2] in ("Bet", "Raise", "MinRaise", "AllIn")
+        ]
+        if not bot_aggressions:
+            return
+
+        prob = 0.10
+        if len(self.comcards) >= 3:
+            try:
+                winner.GetHandRank(self.comcards)
+                rank_val = winner.hand.rank if winner.hand is not None else 0
+            except Exception:
+                rank_val = 0
+            # Bluff (High Card on board) -> bots love flashing a bluff more often (~35%)
+            if rank_val <= 1:
+                prob = 0.35
+            # Monster (Two Pair or better) -> occasionally flash the goods (~20%)
+            elif rank_val >= 3:
+                prob = 0.20
+            else:
+                prob = 0.10
+        else:
+            # Preflop fold-out: higher chance to show a 3-bet+ bluff or pocket monsters
+            ranks = {c.rank for c in winner.cards}
+            is_pair = len(ranks) == 1
+            high_ranks = {"A", "K", "Q", "J"}
+            is_monster = is_pair and bool(ranks & high_ranks)
+            is_bluff_like = (not is_pair) and not (ranks & high_ranks)
+            if is_bluff_like and len(bot_aggressions) >= 2:
+                prob = 0.35
+            elif is_bluff_like:
+                prob = 0.22
+            elif is_monster:
+                prob = 0.18
+
+        if random.random() < prob:
+            self.voluntary_show_players.add(winner.name)
+
     def _finish_hand(self, events, reason):
         self.phase = "HAND_OVER"
         self.current_player_idx = None
         self.complete = True
         all_players = list(self.players) + list(self.folded_players)
+        if reason == "fold_out":
+            winners = [p for p in all_players if p.hand_winnings > 0]
+            if len(winners) == 1:
+                self._maybe_bot_voluntary_show(winners[0])
         payouts = [
             {
                 "player": p.name,

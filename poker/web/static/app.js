@@ -1555,13 +1555,15 @@ function renderSeats(table) {
     }
 
     if (node.cardsKey !== cardsKey) {
-      const animate =
+      const isRevealFlip =
+        node.cardsKey.startsWith(`${handId}:back:`) && cardsKey.includes(":face:");
+      const animateDeal =
+        !isRevealFlip &&
         cardsKey !== "empty" &&
         (node.cardsKey === "" ||
           node.cardsKey === "empty" ||
-          !node.cardsKey.startsWith(`${handId}:`) ||
-          (node.cardsKey.startsWith(`${handId}:back:`) && cardsKey.includes(":face:")));
-      const baseExtra = animate ? "card-enter" : "";
+          !node.cardsKey.startsWith(`${handId}:`));
+      const baseExtra = animateDeal ? "card-enter" : "";
 
       if (cardsKey === "empty") {
         node.cardsEl.innerHTML = "";
@@ -1569,6 +1571,31 @@ function renderSeats(table) {
         node.cardsEl.innerHTML =
           renderCardBack({ style: cardBackStyle, extraClass: baseExtra }) +
           renderCardBack({ style: cardBackStyle, extraClass: baseExtra });
+      } else if (isRevealFlip) {
+        const backMarkup = renderCardBack({ style: cardBackStyle });
+        const backSvgMatch = backMarkup.match(/<svg[\s\S]*<\/svg>/i);
+        const backSvg = backSvgMatch ? backSvgMatch[0] : backMarkup;
+        node.cardsEl.innerHTML = p.cards
+          .map((c) => {
+            const hlCls = winHighlightActive
+              ? winningCardsSet.has(c)
+                ? "card-win-highlight"
+                : "card-win-dim"
+              : "";
+            const faceMarkup = renderCardSVG(c, { style: cardStyle, fourColor });
+            const faceSvgMatch = faceMarkup.match(/<svg[\s\S]*<\/svg>/i);
+            const faceSvg = faceSvgMatch ? faceSvgMatch[0] : faceMarkup;
+            const cls = ["playing-card", "card-flip-reveal", hlCls].filter(Boolean).join(" ");
+            return `
+              <div class="${cls}" data-card="${c}" aria-label="${c}">
+                <div class="card-flip-inner">
+                  <div class="card-flip-face card-flip-back">${backSvg}</div>
+                  <div class="card-flip-face card-flip-front">${faceSvg}</div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
       } else {
         node.cardsEl.innerHTML = p.cards
           .map((c) => {
