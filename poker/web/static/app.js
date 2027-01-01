@@ -2421,13 +2421,17 @@ function renderBoardAndPots(table) {
   } else if (hand.phase === "HAND_OVER") {
     const winners = (hand.players || []).filter((p) => p.hand_winnings > 0);
     if (hand.showdown && hand.showdown.length > 0) {
-      const summary = winners
+      const itemsHtml = winners
         .map((w) => {
           const entry = hand.showdown.find((s) => s.player === w.name);
-          return `${displayNameOf(w.name)} wins ${fmtTableChip(w.hand_winnings, table)}${entry ? ` — ${entry.hand_name}` : ""}`;
+          const rankPill =
+            entry && entry.hand_name
+              ? `<span class="showdown-win-rank">${esc(entry.hand_name)}</span>`
+              : "";
+          return `<span class="showdown-win-item"><strong>${esc(displayNameOf(w.name))}</strong> wins <span class="showdown-win-amt">${esc(fmtTableChip(w.hand_winnings, table))}</span>${rankPill}</span>`;
         })
-        .join(" • ");
-      els.statusBanner.textContent = `★ SHOWDOWN: ${summary}`;
+        .join(`<span class="muted">•</span>`);
+      els.statusBanner.innerHTML = itemsHtml || "Showdown complete";
       els.statusBanner.classList.add("is-showdown");
     } else {
       const summary = winners
