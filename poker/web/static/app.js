@@ -89,6 +89,7 @@ const state = {
   tableStates: {}, // table_id -> table state dict
   selectedTab: getInitialTabFromUrl(), // table_id, "game", "tables", "bankroll", "options", or "admin"
   openedTableIds: loadOpenedTables(),
+  closedTableIds: new Set(),
   lastGameTableId: null,
   toastTimer: null,
   // Render caches for the currently viewed table (prevents flicker)
@@ -419,6 +420,7 @@ function connect() {
       }
     } else if (msg.type === "TABLE_DELETED") {
       state.openedTableIds = state.openedTableIds.filter((id) => id !== msg.table_id);
+      state.closedTableIds.delete(msg.table_id);
       saveOpenedTables(state.openedTableIds);
       if (state.lastGameTableId === msg.table_id) state.lastGameTableId = null;
       if (state.selectedTab === msg.table_id) {
@@ -428,6 +430,7 @@ function connect() {
       }
     } else if (msg.type === "ALL_TABLES_DELETED") {
       state.openedTableIds = [];
+      state.closedTableIds.clear();
       saveOpenedTables(state.openedTableIds);
       state.lastGameTableId = null;
       if (!isNonGameNavTab(state.selectedTab)) {
@@ -473,7 +476,11 @@ function syncOpenedTables() {
   }
 
   for (const t of tables) {
-    if ((t.human_seated || t.pending_sit_in !== null) && !next.includes(t.id)) {
+    if (
+      (t.human_seated || t.pending_sit_in !== null) &&
+      !next.includes(t.id) &&
+      !state.closedTableIds.has(t.id)
+    ) {
       next.push(t.id);
       changed = true;
     }
@@ -486,6 +493,7 @@ function syncOpenedTables() {
     validIds.has(state.selectedTab) &&
     !next.includes(state.selectedTab)
   ) {
+    state.closedTableIds.delete(state.selectedTab);
     next.push(state.selectedTab);
     changed = true;
   }
@@ -498,6 +506,7 @@ function syncOpenedTables() {
 
 function openTableInGame(tableId) {
   if (!tableId) return;
+  state.closedTableIds.delete(tableId);
   if (!state.openedTableIds.includes(tableId)) {
     state.openedTableIds.push(tableId);
     saveOpenedTables(state.openedTableIds);
@@ -507,6 +516,7 @@ function openTableInGame(tableId) {
 }
 
 function closeOpenedTable(tableId) {
+  state.closedTableIds.add(tableId);
   state.openedTableIds = state.openedTableIds.filter((id) => id !== tableId);
   saveOpenedTables(state.openedTableIds);
   if (state.lastGameTableId === tableId) {
@@ -626,11 +636,6 @@ function createTableTabNode(t) {
   actEl.className = "tab-act-pill hidden";
   actEl.textContent = "ACT";
 
-  const popoutEl = document.createElement("span");
-  popoutEl.className = "tab-popout";
-  popoutEl.textContent = "↗";
-  popoutEl.title = `Open ${t.name} in a new browser tab`;
-
   const closeEl = document.createElement("span");
   closeEl.className = "tab-close";
   closeEl.textContent = "×";
@@ -643,22 +648,17 @@ function createTableTabNode(t) {
     nameEl,
     subEl,
     actEl,
-    popoutEl,
     closeEl,
     tableName: t.name,
   };
 
   btn.addEventListener("click", () => selectTab(t.id));
-  popoutEl.addEventListener("click", (e) => {
-    e.stopPropagation();
-    window.open(withTokenUrl(`/${encodeURIComponent(t.id)}`), "_blank", "noopener");
-  });
   closeEl.addEventListener("click", (e) => {
     e.stopPropagation();
     closeOpenedTable(t.id);
   });
 
-  btn.append(dotEl, joiningEl, nameEl, subEl, actEl, popoutEl, closeEl);
+  btn.append(dotEl, joiningEl, nameEl, subEl, actEl, closeEl);
   els.tableTabs.appendChild(btn);
   return node;
 }
@@ -721,7 +721,7 @@ function renderTopTabs() {
     node.subEl.textContent =
       t.human_seated && t.human_stack !== null ? fmtMoney(t.human_stack) : t.blinds;
     node.actEl.classList.toggle("hidden", !t.is_human_turn);
-    node.closeEl.classList.toggle("hidden", Boolean(t.human_seated || t.pending_sit_in !== null));
+    node.closeEl.classList.remove("hidden");
     node.closeEl.title = `Close ${t.name} tab`;
   }
 }
@@ -2612,10 +2612,10 @@ function renderTablesLobby() {
           <div style="display:flex; gap:6px; justify-content:flex-end;">
             ${
               isOpened
-                ? `<button class="btn btn-ghost btn-sm" disabled>Open</button>`
+                ? `<button class="btn btn-ghost btn-sm" disabled>Open</button>
+                   <button class="btn btn-ghost btn-sm" data-lobby-close="${t.id}">Close</button>`
                 : `<button class="btn btn-primary btn-sm" data-lobby-open="${t.id}">Open</button>`
             }
-            <a class="btn btn-ghost btn-sm" href="${spectateUrl}" target="_blank" rel="noopener">New Tab ↗</a>
             ${
               isAdmin
                 ? `<button class="btn btn-danger btn-sm" data-lobby-del="${t.id}" data-lobby-name="${t.name.replaceAll('"', "&quot;")}">Delete</button>`
@@ -2629,6 +2629,10 @@ function renderTablesLobby() {
 
   els.tablesLobbyList.querySelectorAll("[data-lobby-open]").forEach((btn) => {
     btn.onclick = () => openTableInGame(btn.dataset.lobbyOpen);
+  });
+
+  els.tablesLobbyList.querySelectorAll("[data-lobby-close]").forEach((btn) => {
+    btn.onclick = () => closeOpenedTable(btn.dataset.lobbyClose);
   });
 
   els.tablesLobbyList.querySelectorAll("[data-lobby-del]").forEach((btn) => {
