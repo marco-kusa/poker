@@ -30,6 +30,8 @@ class AsyncTableController(object):
         self._timeout_task = None
         self._turn_token = 0
         self._turn_deadline = None
+        self._turn_deadline_wall = None
+        self._turn_duration = None
         self._turn_player = None
         self._paused = False
 
@@ -53,6 +55,8 @@ class AsyncTableController(object):
             self._timeout_task.cancel()
         self._timeout_task = None
         self._turn_deadline = None
+        self._turn_deadline_wall = None
+        self._turn_duration = None
         self._turn_player = None
 
     def _sync_turn_timer(self):
@@ -82,7 +86,9 @@ class AsyncTableController(object):
         token = self._turn_token
         self._turn_player = actor.name
         effective_timeout = self.absent_delay if is_absent else self.turn_timeout
+        self._turn_duration = effective_timeout
         self._turn_deadline = time.monotonic() + effective_timeout
+        self._turn_deadline_wall = time.time() + effective_timeout
 
         # Enforce timeout auto-action for human players; bots keep their own delay pacing
         if not actor.is_bot:
@@ -150,10 +156,13 @@ class AsyncTableController(object):
             and hand.current_actor.name == self._turn_player
         ):
             remaining = max(0.0, self._turn_deadline - time.monotonic())
+            now_wall = time.time()
             state["turn_timer"] = {
                 "player": self._turn_player,
-                "duration": self.turn_timeout,
+                "duration": self._turn_duration or self.turn_timeout,
                 "remaining": round(remaining, 3),
+                "server_now": round(now_wall, 3),
+                "deadline_at": round(self._turn_deadline_wall or (now_wall + remaining), 3),
                 "token": self._turn_token,
             }
         else:

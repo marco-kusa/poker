@@ -729,9 +729,13 @@ function connect() {
   ws.addEventListener("message", (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === "ROOM_SYNC") {
+      const recvWall = Date.now();
       state.room = msg.room;
       state.viewer = msg.room.viewer;
       state.tableStates = msg.table_states || {};
+      for (const ts of Object.values(state.tableStates)) {
+        if (ts && typeof ts === "object") ts._receivedAt = recvWall;
+      }
       if (msg.asset_version) state.assetVersion = String(msg.asset_version);
       if (typeof msg.auto_reload_assets === "boolean") {
         state.autoReloadAssets = msg.auto_reload_assets;
@@ -756,6 +760,9 @@ function connect() {
       renderAll();
     } else if (msg.type === "ROOM_EVENT") {
       state.room = msg.room;
+      if (msg.state && typeof msg.state === "object") {
+        msg.state._receivedAt = Date.now();
+      }
       state.tableStates[msg.table_id] = msg.state;
       // Execute any armed pre-action immediately (works for background tables too)
       maybeExecutePreAction(msg.state);
@@ -3402,12 +3409,21 @@ function syncTurnTimer(table) {
   }
 
   const key = `${table.table_id}:${timer.token}`;
-  if (!state.activeTimer || state.activeTimer.key !== key) {
+  const receivedAt = typeof table._receivedAt === "number" ? table._receivedAt : Date.now();
+  const elapsedSinceRecvMs = Math.max(0, Date.now() - receivedAt);
+  const remainingMs = Math.max(0, timer.remaining * 1000 - elapsedSinceRecvMs);
+  const deadlineWallMs = Date.now() + remainingMs;
+
+  if (
+    !state.activeTimer ||
+    state.activeTimer.key !== key ||
+    Math.abs(state.activeTimer.deadlineWallMs - deadlineWallMs) > 250
+  ) {
     state.activeTimer = {
       key,
       player: timer.player,
       durationMs: timer.duration * 1000,
-      deadlineMs: performance.now() + timer.remaining * 1000,
+      deadlineWallMs,
     };
   }
 
@@ -3416,14 +3432,14 @@ function syncTurnTimer(table) {
   }
 }
 
-function tickTurnTimer(now) {
+function tickTurnTimer() {
   const active = state.activeTimer;
-  if (!active || state.selectedTab === "bankroll") {
+  if (!active || !isGameViewTab(state.selectedTab)) {
     state.timerRafId = null;
     return;
   }
 
-  const remainingMs = Math.max(0, active.deadlineMs - now);
+  const remainingMs = Math.max(0, active.deadlineWallMs - Date.now());
   const pct = Math.max(0, Math.min(100, (remainingMs / active.durationMs) * 100));
 
   for (const [name, node] of state.seatNodes.entries()) {
