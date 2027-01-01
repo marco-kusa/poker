@@ -1695,6 +1695,32 @@ function renderSeats(table) {
           })
           .join("");
         node.lastFaceCards = [...p.cards];
+      } else if (animateDeal) {
+        const backMarkup = renderCardBack({ style: cardBackStyle });
+        const backSvgMatch = backMarkup.match(/<svg[\s\S]*<\/svg>/i);
+        const backSvg = backSvgMatch ? backSvgMatch[0] : backMarkup;
+        node.cardsEl.innerHTML = p.cards
+          .map((c) => {
+            const hlCls = winHighlightActive
+              ? winningCardsSet.has(c)
+                ? "card-win-highlight"
+                : "card-win-dim"
+              : "";
+            const faceMarkup = renderCardSVG(c, { style: cardStyle, fourColor });
+            const faceSvgMatch = faceMarkup.match(/<svg[\s\S]*<\/svg>/i);
+            const faceSvg = faceSvgMatch ? faceSvgMatch[0] : faceMarkup;
+            const cls = ["playing-card", "card-hole-deal", hlCls].filter(Boolean).join(" ");
+            return `
+              <div class="${cls}" data-card="${c}" aria-label="${c}">
+                <div class="card-deal-inner">
+                  <div class="card-flip-face card-flip-back">${backSvg}</div>
+                  <div class="card-flip-face card-flip-front">${faceSvg}</div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+        node.lastFaceCards = [...p.cards];
       } else {
         node.cardsEl.innerHTML = p.cards
           .map((c) => {
@@ -1703,7 +1729,7 @@ function renderSeats(table) {
                 ? "card-win-highlight"
                 : "card-win-dim"
               : "";
-            const extraClass = [baseExtra, hlCls].filter(Boolean).join(" ");
+            const extraClass = [hlCls].filter(Boolean).join(" ");
             return renderCardSVG(c, { style: cardStyle, fourColor, extraClass });
           })
           .join("");
@@ -2070,10 +2096,12 @@ function renderBoardAndPots(table) {
   }
 
   const cardStyle = table.card_style || "classic";
+  const cardBackStyle = table.card_back_style || cardStyle;
   const fourColor = Boolean(table.four_color);
   const board = hand.board || [];
   const winningCardsSet = getShowdownWinningCards(hand);
   const winHlActive = winningCardsSet.size > 0;
+  let boardBackSvg = null;
   for (let i = 0; i < 5; i++) {
     const card = board[i];
     const hlTag = winHlActive && card ? (winningCardsSet.has(card) ? ":win" : ":dim") : "";
@@ -2088,18 +2116,34 @@ function renderBoardAndPots(table) {
             ? "card-win-highlight"
             : "card-win-dim"
           : "";
-        const dealDelayCls =
-          isNewDeal && i === 1
-            ? "deal-delay-1"
-            : isNewDeal && i === 2
-            ? "deal-delay-2"
-            : "";
-        const extraClass = [isNewDeal ? "card-enter" : "", dealDelayCls, hlCls].filter(Boolean).join(" ");
-        boardSlotWrappers[i].innerHTML = renderCardSVG(card, {
-          style: cardStyle,
-          fourColor,
-          extraClass,
-        });
+        if (isNewDeal) {
+          if (boardBackSvg === null) {
+            const bm = renderCardBack({ style: cardBackStyle });
+            const bmMatch = bm.match(/<svg[\s\S]*<\/svg>/i);
+            boardBackSvg = bmMatch ? bmMatch[0] : bm;
+          }
+          const fm = renderCardSVG(card, { style: cardStyle, fourColor });
+          const fmMatch = fm.match(/<svg[\s\S]*<\/svg>/i);
+          const faceSvg = fmMatch ? fmMatch[0] : fm;
+          const dealDelayCls = i === 1 ? "deal-delay-1" : i === 2 ? "deal-delay-2" : "";
+          const cls = ["playing-card", "card-board-deal", dealDelayCls, hlCls]
+            .filter(Boolean)
+            .join(" ");
+          boardSlotWrappers[i].innerHTML = `
+            <div class="${cls}" data-card="${card}" aria-label="${card}">
+              <div class="card-deal-inner">
+                <div class="card-flip-face card-flip-back">${boardBackSvg}</div>
+                <div class="card-flip-face card-flip-front">${faceSvg}</div>
+              </div>
+            </div>
+          `;
+        } else {
+          boardSlotWrappers[i].innerHTML = renderCardSVG(card, {
+            style: cardStyle,
+            fourColor,
+            extraClass: hlCls,
+          });
+        }
       } else {
         boardSlotWrappers[i].innerHTML = `<div class="board-slot"></div>`;
       }

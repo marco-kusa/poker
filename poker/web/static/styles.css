@@ -1393,23 +1393,68 @@ body.is-resizing-sidebar * {
 }
 
 .playing-card.card-enter {
-  animation: cardDeal 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.board-cards .playing-card.card-enter {
-  animation: boardCardDeal 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.board-cards .playing-card.card-enter.deal-delay-1 {
-  animation-delay: 120ms;
-}
-
-.board-cards .playing-card.card-enter.deal-delay-2 {
-  animation-delay: 240ms;
+  animation: cardDeal 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .seat-cards .playing-card.card-enter:nth-child(2) {
-  animation-delay: 110ms;
+  animation-delay: 200ms;
+}
+
+/* Elegant throw-and-flip 3D dealing animation for board & face-up hole cards */
+.playing-card.card-board-deal,
+.playing-card.card-hole-deal {
+  perspective: 900px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.playing-card.card-board-deal {
+  animation: boardCardThrow 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.playing-card.card-hole-deal {
+  animation: holeCardThrow 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.playing-card.card-board-deal .card-deal-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  animation: boardCardFlip 0.95s cubic-bezier(0.25, 0.8, 0.3, 1) both;
+}
+
+.playing-card.card-hole-deal .card-deal-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  animation: holeCardFlip 0.9s cubic-bezier(0.25, 0.8, 0.3, 1) both;
+}
+
+.board-cards .playing-card.card-board-deal.deal-delay-1,
+.board-cards .playing-card.card-board-deal.deal-delay-1 .card-deal-inner {
+  animation-delay: 240ms;
+}
+
+.board-cards .playing-card.card-board-deal.deal-delay-2,
+.board-cards .playing-card.card-board-deal.deal-delay-2 .card-deal-inner {
+  animation-delay: 480ms;
+}
+
+.seat-cards .playing-card.card-hole-deal:nth-child(2),
+.seat-cards .playing-card.card-hole-deal:nth-child(2) .card-deal-inner {
+  animation-delay: 220ms;
+}
+
+.playing-card.card-board-deal:hover,
+.playing-card.card-hole-deal:hover {
+  box-shadow: none;
+}
+
+.playing-card.card-board-deal:hover .card-flip-face,
+.seat-cards:has(.playing-card):hover .card-flip-face {
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
 }
 
 /* 2-second 3D flip reveal animation (1s linear flip + 1s pause face-up) */
@@ -1517,11 +1562,14 @@ body.is-resizing-sidebar * {
 @keyframes cardDeal {
   0% {
     opacity: 0;
-    transform: translate3d(0, -34px, 0) scale(0.76);
+    transform: translate3d(0, -82px, 0) rotateZ(-18deg) scale(0.68);
   }
-  70% {
+  25% {
     opacity: 1;
-    transform: translate3d(0, 2px, 0) scale(1.02);
+  }
+  74% {
+    opacity: 1;
+    transform: translate3d(0, 3px, 0) rotateZ(1.5deg) scale(1.02);
   }
   100% {
     opacity: 1;
@@ -1529,18 +1577,65 @@ body.is-resizing-sidebar * {
   }
 }
 
-@keyframes boardCardDeal {
+@keyframes holeCardThrow {
   0% {
     opacity: 0;
-    transform: translate3d(-44px, -54px, 0) rotate(-9deg) scale(0.74);
+    transform: translate3d(0, -82px, 0) rotateZ(-18deg) scale(0.68);
+  }
+  22% {
+    opacity: 1;
   }
   72% {
     opacity: 1;
-    transform: translate3d(0, 2px, 0) rotate(0.6deg) scale(1.03);
+    transform: translate3d(0, 3px, 0) rotateZ(1.5deg) scale(1.03);
   }
   100% {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes holeCardFlip {
+  0%,
+  26% {
+    transform: rotateY(0deg);
+  }
+  84%,
+  100% {
+    transform: rotateY(180deg);
+  }
+}
+
+@keyframes boardCardThrow {
+  0% {
+    opacity: 0;
+    transform: translate3d(-84px, -118px, 0) rotateZ(-24deg) scale(0.66);
+  }
+  20% {
+    opacity: 1;
+  }
+  62% {
+    opacity: 1;
+    transform: translate3d(-8px, -10px, 0) rotateZ(-3deg) scale(1.04);
+  }
+  85% {
+    opacity: 1;
+    transform: translate3d(0, 2px, 0) rotateZ(0.8deg) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes boardCardFlip {
+  0%,
+  28% {
+    transform: rotateY(0deg);
+  }
+  84%,
+  100% {
+    transform: rotateY(180deg);
   }
 }
 
