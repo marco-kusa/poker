@@ -87,9 +87,32 @@ def parse_range_spec(spec: str) -> Dict[str, float]:
     return out
 
 
-def normalize_position(pos: str) -> str:
-    """Map any 2-to-9-max seat position label to canonical 6-max bucket."""
+def normalize_position(pos: str, num_players: Optional[int] = None, seat_index: Optional[int] = None) -> str:
+    """
+    Map any 2-to-9-max seat position to its true effective 6-max/HU bucket.
+    When `num_players` and `seat_index` (0 = first to act preflop, N-1 = BB) are
+    provided, uses exact distance from Big Blind so 5-max UTG+1 is CO, 5-max UTG
+    is HJ, 4-max UTG is CO, 3-max UTG is BTN, and 2-max Dealer/SB is HU_BTN.
+    """
     p = (pos or "").strip()
+    if num_players is not None and seat_index is not None and num_players >= 2:
+        if num_players == 2:
+            return "BB" if seat_index == 1 else "HU_BTN"
+        seats_behind = (num_players - 1) - seat_index
+        if seats_behind <= 0:
+            return "BB"
+        if seats_behind == 1:
+            return "SB"
+        if seats_behind == 2:
+            return "BTN"
+        if seats_behind == 3:
+            return "CO"
+        if seats_behind == 4:
+            return "HJ"
+        return "UTG"
+
+    if p == "Dealer/SmallBlind":
+        return "HU_BTN"
     if p in ("UTG", "UTG+1", "UTG+2"):
         return "UTG"
     if p in ("UTG+3", "HiJack"):
@@ -106,43 +129,49 @@ def normalize_position(pos: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 1. RFI (Raise First In) — 100bb 6-Max GTO Opening Ranges
+# 1. RFI (Raise First In) — 100bb 6-Max & HU GTO Opening Ranges
 # ---------------------------------------------------------------------------
 RFI_SPECS: Dict[str, str] = {
-    # ~17% UTG
+    # ~20% UTG (6-max LJ)
     "UTG": (
-        "66+,55:0.6,44:0.25,"
-        "ATs+,A9s:0.6,A5s:0.85,A4s:0.65,A3s:0.3,"
-        "KTs+,K9s:0.45,QTs+,JTs,T9s,98s:0.7,87s:0.45,76s:0.3,"
-        "AJo+,ATo:0.35,KQo"
+        "55+,44:0.5,"
+        "A9s+,A5s-A2s:0.85,"
+        "KTs+,K9s:0.65,QTs+,JTs,T9s,98s:0.85,87s:0.65,76s:0.5,"
+        "ATo+,KJo+,QJo:0.5"
     ),
-    # ~22% HJ
+    # ~26% HJ (5-max UTG / 6-max HJ)
     "HJ": (
-        "55+,44:0.7,33:0.35,22:0.25,"
-        "A8s+,A7s:0.5,A5s-A2s:0.85,"
-        "K9s+,Q9s+,J9s+,T9s,98s,87s:0.8,76s:0.65,65s:0.45,"
-        "ATo+,KJo+,QJo:0.6"
+        "44+,33:0.65,22:0.5,"
+        "A5s+,A4s-A2s:0.85,"
+        "K9s+,K8s:0.5,Q9s+,J9s+,T9s,T8s:0.6,98s,87s,76s:0.85,65s:0.7,54s:0.5,"
+        "ATo+,KJo+,KTo:0.5,QJo"
     ),
-    # ~29% CO
+    # ~33% CO (4-max UTG / 5-max UTG+1 / 6-max CO)
     "CO": (
-        "33+,22:0.75,"
+        "22+,"
         "A2s+,"
-        "K7s+,K6s:0.6,K5s:0.5,Q8s+,J8s+,T8s+,97s+,86s+,76s,65s,54s:0.75,"
-        "A9o+,A8o:0.4,KTo+,QTo+,JTo:0.75"
+        "K6s+,K5s:0.75,Q8s+,Q7s:0.5,J8s+,T8s+,97s+,86s+,76s,65s,54s,"
+        "A8o+,A7o:0.5,KTo+,K9o:0.5,QTo+,JTo"
     ),
-    # ~46% BTN
+    # ~50% BTN
     "BTN": (
         "22+,"
         "A2s+,"
-        "K2s+,Q4s+,Q3s:0.5,J6s+,T6s+,96s+,85s+,75s+,64s+,54s,53s:0.5,43s:0.4,"
-        "A4o+,A3o:0.6,A2o:0.5,K8o+,K7o:0.5,Q9o+,J9o+,T9o,98o:0.65"
+        "K2s+,Q2s+,J4s+,T6s+,96s+,85s+,75s+,64s+,53s+,43s,"
+        "A2o+,K7o+,K6o:0.6,Q8o+,J8o+,T8o+,98o,87o:0.65"
     ),
-    # ~42% SB (raise or fold / strong raise strategy)
+    # ~46% SB
     "SB": (
         "22+,"
         "A2s+,"
-        "K2s+,Q5s+,J7s+,T7s+,96s+,86s+,75s+,65s,54s,"
-        "A5o+,A4o:0.6,K9o+,K8o:0.5,Q9o+,J9o+,T9o:0.8,98o:0.5"
+        "K2s+,Q4s+,J6s+,T6s+,96s+,86s+,75s+,64s+,54s,"
+        "A3o+,K8o+,Q9o+,J9o+,T9o,98o:0.75"
+    ),
+    # ~78% Heads-Up BTN/SB
+    "HU_BTN": (
+        "22+,"
+        "A2s+,K2s+,Q2s+,J2s+,T2s+,94s+,84s+,74s+,63s+,53s+,43s,"
+        "A2o+,K2o+,Q5o+,J7o+,T7o+,97o+,87o,76o"
     ),
     # BB iso-raise vs limp
     "BB": (
@@ -190,7 +219,7 @@ CALL_VS_LATE_SPEC = (
     "ATo:0.45,A9o-A7o:0.65,KJo:0.5,KTo-K9o:0.65,QJo:0.65,QTo:0.7,JTo:0.75,T9o:0.6"
 )
 
-# Big Blind defense (wide call + polarized 3-bet) vs late opens (CO/BTN/SB)
+# Big Blind defense (wide call + polarized 3-bet) vs late opens (CO/BTN/SB/HU)
 BB_3BET_VS_LATE_SPEC = (
     "99+,88:0.45,"
     "ATs+,A5s-A2s:0.75,"
@@ -200,8 +229,14 @@ BB_3BET_VS_LATE_SPEC = (
 BB_CALL_VS_LATE_SPEC = (
     "88:0.55,77-22,"
     "A9s-A6s,A5s-A2s:0.25,"
-    "KTs:0.45,K9s-K2s,QJs:0.4,QTs:0.6,Q9s-Q3s,JTs:0.5,J9s-J5s,T9s:0.65,T8s-T6s,98s:0.7,97s-95s,87s:0.7,86s-85s,76s:0.7,75s-74s,65s-64s,54s-53s,43s,"
-    "ATo-A5o,KJo:0.65,KTo-K8o,QJo-Q8o,JTo-J8o,T9o-T8o,98o,87o:0.7"
+    "KTs:0.45,K9s-K2s,QJs:0.4,QTs:0.6,Q9s-Q2s,JTs:0.5,J9s-J2s,T9s:0.65,T8s-T4s,98s:0.7,97s-94s,87s:0.7,86s-84s,76s:0.7,75s-74s,65s-63s,54s-52s,43s,42s:0.6,32s:0.6,"
+    "ATo-A2o,KJo:0.65,KTo-K5o,QJo-Q6o,JTo-J7o,T9o-T7o,98o-97o,87o-86o:0.8,76o:0.8,65o:0.6"
+)
+# Big Blind defense vs HJ/UTG opens (real 100bb BB defends ~40-46% vs 2.5x open)
+BB_CALL_VS_EARLY_SPEC = (
+    "TT:0.65,99-22,"
+    "AJs:0.55,ATs-A2s,KQs:0.4,KJs:0.65,KTs-K5s,QJs:0.7,QTs-Q7s,JTs,J9s-J8s,T9s-T8s,98s-97s,87s-86s,76s-75s,65s-64s,54s,43s:0.7,"
+    "AQo:0.4,AJo:0.65,ATo-A8o,KQo:0.7,KJo-KTo,QJo-QTo,JTo"
 )
 
 # ---------------------------------------------------------------------------
@@ -252,6 +287,7 @@ THREEBET_LATE = parse_range_spec(THREEBET_VS_LATE_SPEC)
 CALL_LATE = parse_range_spec(CALL_VS_LATE_SPEC)
 BB_3BET_LATE = parse_range_spec(BB_3BET_VS_LATE_SPEC)
 BB_CALL_LATE = parse_range_spec(BB_CALL_VS_LATE_SPEC)
+BB_CALL_EARLY = parse_range_spec(BB_CALL_VS_EARLY_SPEC)
 
 FOURBET_CHART = parse_range_spec(FOURBET_VALUE_AND_BLUFF_SPEC)
 CALL_3BET_IP = parse_range_spec(CALL_VS_3BET_IP_SPEC)
@@ -266,6 +302,7 @@ SHOVE_CHARTS = {
     "CO": parse_range_spec(SHOVE_MID_SPEC),
     "BTN": parse_range_spec(SHOVE_LATE_SPEC),
     "SB": parse_range_spec(SHOVE_LATE_SPEC),
+    "HU_BTN": parse_range_spec(SHOVE_LATE_SPEC),
     "BB": parse_range_spec(CALL_SHOVE_SPEC),
 }
 CALL_SHOVE_CHART = parse_range_spec(CALL_SHOVE_SPEC)
@@ -278,6 +315,9 @@ def gto_preflop_probs(
     opener_pos: str = "CO",
     in_position: bool = True,
     eff_bb: float = 100.0,
+    num_players: Optional[int] = None,
+    hero_seat_index: Optional[int] = None,
+    opener_seat_index: Optional[int] = None,
 ) -> Tuple[float, float, float]:
     """
     Return GTO mixed-strategy probabilities `(raise_prob, call_prob, fold_prob)`
@@ -290,8 +330,8 @@ def gto_preflop_probs(
       - `"vs_4bet"`     : facing a 4-bet / 5-bet
       - `"vs_shove"`    : facing an all-in jam
     """
-    hpos = normalize_position(hero_pos)
-    opos = normalize_position(opener_pos)
+    hpos = normalize_position(hero_pos, num_players=num_players, seat_index=hero_seat_index)
+    opos = normalize_position(opener_pos, num_players=num_players, seat_index=opener_seat_index)
 
     # Short-stack push/fold adjustment (< 16 BB)
     if eff_bb <= 16.0:
@@ -307,19 +347,18 @@ def gto_preflop_probs(
         return (p_raise, 0.0, max(0.0, 1.0 - p_raise))
 
     if scenario == "vs_rfi":
-        if hpos == "BB" and opos in ("CO", "BTN", "SB"):
+        if hpos == "BB" and opos in ("CO", "BTN", "SB", "HU_BTN"):
             p_3b = BB_3BET_LATE.get(hand, 0.0)
             p_call = BB_CALL_LATE.get(hand, 0.0)
+        elif hpos == "BB" and opos in ("UTG", "HJ"):
+            p_3b = (THREEBET_EARLY if opos == "UTG" else THREEBET_MID).get(hand, 0.0)
+            p_call = BB_CALL_EARLY.get(hand, 0.0)
         elif opos == "UTG":
             p_3b = THREEBET_EARLY.get(hand, 0.0)
             p_call = CALL_EARLY.get(hand, 0.0)
-            if hpos == "BB" and p_call > 0.0:
-                p_call = min(1.0 - p_3b, p_call + 0.18)
         elif opos in ("HJ", "CO"):
             p_3b = THREEBET_MID.get(hand, 0.0)
             p_call = CALL_MID.get(hand, 0.0)
-            if hpos == "BB" and p_call > 0.0:
-                p_call = min(1.0 - p_3b, p_call + 0.22)
         else:
             p_3b = THREEBET_LATE.get(hand, 0.0)
             p_call = CALL_LATE.get(hand, 0.0)

@@ -723,9 +723,14 @@ class PokerBot(object):
         eff_bb = stack / max(1.0, float(bb))
 
         bluff_mult, _, call_wider = self._exploit_adjustments(hand, player, narrative)
+        all_dealt = list(hand.players) + list(getattr(hand, "folded_players", []) or [])
+        num_dealt = len(all_dealt)
+        hero_idx = player.index
+        name_to_idx = {p.name: p.index for p in all_dealt}
 
-        # Identify opener position from preflop action log for accurate vs-RFI GTO chart
+        # Identify opener position and seat index from preflop action log for accurate vs-RFI GTO chart
         opener_pos = "CO"
+        opener_idx = None
         for entry in _extract_action_log(hand):
             if entry.get("street") == "PreFlop" and entry.get("action") in (
                 "Raise",
@@ -734,12 +739,26 @@ class PokerBot(object):
                 "MinRaise",
             ):
                 opener_pos = entry.get("position") or opener_pos
+                opener_idx = name_to_idx.get(entry.get("player"))
                 break
 
         # Case A: Checked to BB (unraised limped pot)
         if to_call == 0:
-            p_iso, _, _ = gto_preflop_probs(code, "BB", "rfi", eff_bb=eff_bb)
-            if p_iso > 0 and random.random() < min(1.0, p_iso * (0.85 + 0.35 * self.aggression)) and "Raise" in options:
+            p_iso, _, _ = gto_preflop_probs(
+                code,
+                "BB",
+                "rfi",
+                eff_bb=eff_bb,
+                num_players=num_dealt,
+                hero_seat_index=hero_idx,
+            )
+            if p_iso >= 0.99:
+                iso_prob = 1.0
+            elif p_iso > 0:
+                iso_prob = min(1.0, p_iso * (0.85 + 0.35 * self.aggression))
+            else:
+                iso_prob = 0.0
+            if iso_prob > 0 and random.random() < iso_prob and "Raise" in options:
                 min_add = max(1, player.GetMinRaise(hand) - player.curbet)
                 limpers = max(1, (pot - (hand.small_blind + bb)) // max(1, bb))
                 desired = int(bb * (3.0 + 0.8 * limpers))
@@ -753,10 +772,25 @@ class PokerBot(object):
         # Case B: Unopened pot (or limpers only -> aggressions == 0)
         if aggressions == 0:
             limpers = max(0, (pot - (hand.small_blind + bb)) // max(1, bb))
-            p_open, _, _ = gto_preflop_probs(code, player.position or "", "rfi", eff_bb=eff_bb)
-            # Adjust open probability gently for bot style (tightness / aggression)
-            if p_open > 0:
-                p_open = max(0.0, min(1.0, p_open - self.tightness * 1.4 + (self.aggression - 0.6) * 0.25))
+            p_open, _, _ = gto_preflop_probs(
+                code,
+                player.position or "",
+                "rfi",
+                eff_bb=eff_bb,
+                num_players=num_dealt,
+                hero_seat_index=hero_idx,
+            )
+            # Never fold a pure 100% GTO open; only modulate mixed/borderline hands by bot style
+            if p_open >= 0.99:
+                p_open = 1.0
+            elif p_open > 0:
+                p_open = max(
+                    0.05,
+                    min(1.0, p_open + (0.04 - self.tightness) * 1.2 + (self.aggression - 0.6) * 0.25),
+                )
+            elif self.tightness < 0 and tier <= 5 and (pos_idx >= 3 or is_sb):
+                # Loose/LAG styles occasionally open borderline suited/connected hands in late position
+                p_open = 0.22
 
             if p_open > 0 and random.random() < p_open:
                 if eff_bb <= 16.0 and "AllIn" in options:
@@ -772,15 +806,18 @@ class PokerBot(object):
                     if "AllIn" in options:
                         return "AllIn", None
 
-            # Disciplined SB complete or cheap over-limp with playable suited/pair hands
+            # GTO SB complete (limp) or cheap over-limp with playable suited/connected/broadway hands
             if (
                 (is_sb or limpers >= 1)
-                and tier <= 5
+                and tier <= 6
                 and call_stack_ratio <= 0.03
-                and self.call_looseness >= 0.02
                 and "Call" in options
             ):
-                return "Call", None
+                if is_sb and limpers == 0:
+                    if tier <= 5 or random.random() < 0.45:
+                        return "Call", None
+                elif self.call_looseness >= 0.0:
+                    return "Call", None
 
             return "Fold", None
 
@@ -794,11 +831,21 @@ class PokerBot(object):
                 opener_pos=opener_pos,
                 in_position=in_pos,
                 eff_bb=eff_bb,
+                num_players=num_dealt,
+                hero_seat_index=hero_idx,
+                opener_seat_index=opener_idx,
             )
-            # Modulate 3-bet / call frequencies slightly by style and opponent exploits
-            p_3b = max(0.0, min(1.0, p_3b * (0.8 + 0.35 * self.aggression) * (bluff_mult if tier >= 3 else 1.0)))
-            p_call = max(0.0, min(1.0 - p_3b, p_call + self.call_looseness * 1.2 + call_wider - self.tightness * 0.8))
-            if call_stack_ratio > 0.14 and tier >= 3:
+            pure_continue = (p_3b + p_call) >= 0.99
+            # Modulate 3-bet / call frequencies by style and opponent exploits without folding pure continues
+            p_3b = max(0.0, min(1.0, p_3b * (0.85 + 0.30 * self.aggression) * (bluff_mult if tier >= 3 else 1.0)))
+            if pure_continue:
+                p_call = max(0.0, 1.0 - p_3b)
+            elif p_call > 0:
+                p_call = max(
+                    0.0,
+                    min(1.0 - p_3b, p_call + self.call_looseness * 1.2 + call_wider + (0.04 - self.tightness) * 0.6),
+                )
+            if call_stack_ratio > 0.14 and tier >= 3 and not pure_continue:
                 p_call *= 0.35
 
             roll = random.random()
@@ -838,9 +885,16 @@ class PokerBot(object):
             opener_pos=opener_pos,
             in_position=in_pos,
             eff_bb=eff_bb,
+            num_players=num_dealt,
+            hero_seat_index=hero_idx,
+            opener_seat_index=opener_idx,
         )
+        pure_continue = (p_reraise + p_call) >= 0.99
         p_reraise = max(0.0, min(1.0, p_reraise * (0.85 + 0.25 * self.aggression)))
-        p_call = max(0.0, min(1.0 - p_reraise, p_call + call_wider))
+        if pure_continue:
+            p_call = max(0.0, 1.0 - p_reraise)
+        else:
+            p_call = max(0.0, min(1.0 - p_reraise, p_call + call_wider))
 
         roll = random.random()
         if roll < p_reraise and aggressions < 4:
