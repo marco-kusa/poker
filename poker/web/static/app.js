@@ -558,6 +558,8 @@ function connect() {
     } else if (msg.type === "ROOM_EVENT") {
       state.room = msg.room;
       state.tableStates[msg.table_id] = msg.state;
+      // Execute any armed pre-action immediately (works for background tables too)
+      maybeExecutePreAction(msg.state);
       syncOpenedTables();
       renderTopTabs();
       if (state.selectedTab === msg.table_id) {
@@ -2498,23 +2500,87 @@ function syncBetControls(turn, table = null) {
   }
 }
 
+function getPreActionContext(table) {
+  const hand = table?.hand;
+  const turn = hand?.turn || null;
+  const meInHand = (hand?.players || []).find((p) => p.name === state.viewer);
+  const canPreAct = Boolean(
+    table &&
+      table.human_seated &&
+      !table.sitting_out &&
+      hand &&
+      hand.phase === "WAITING_FOR_ACTION" &&
+      meInHand &&
+      !meInHand.folded &&
+      !meInHand.all_in &&
+      turn &&
+      turn.player !== state.viewer
+  );
+  const streetHighest = Math.max(
+    0,
+    ...(hand?.players || []).map((p) => (typeof p.curbet === "number" ? p.curbet : 0))
+  );
+  const myCurbet = typeof meInHand?.curbet === "number" ? meInHand.curbet : 0;
+  const myStack = typeof meInHand?.stack === "number" ? meInHand.stack : 0;
+  const facingToCall = Math.max(0, Math.min(myStack, streetHighest - myCurbet));
+  return { hand, turn, meInHand, canPreAct, facingToCall, myStack };
+}
+
+function pruneStalePreAction(table) {
+  if (!table) return;
+  const tid = table.table_id;
+  const existingPre = state.preActions.get(tid);
+  if (!existingPre) return;
+  const { hand, facingToCall } = getPreActionContext(table);
+  if (
+    !hand ||
+    hand.phase === "HAND_OVER" ||
+    existingPre.handId !== hand.hand_id ||
+    existingPre.street !== hand.street
+  ) {
+    state.preActions.delete(tid);
+    return;
+  }
+  if (existingPre.type === "check" && facingToCall > 0) {
+    state.preActions.delete(tid);
+  } else if (
+    existingPre.type === "call_exact" &&
+    (facingToCall === 0 || facingToCall > (existingPre.amount || 0))
+  ) {
+    state.preActions.delete(tid);
+  }
+}
+
 function maybeExecutePreAction(table) {
   const hand = table?.hand;
   const turn = hand?.turn;
   if (!table || !hand || !turn || turn.player !== state.viewer || hand.phase !== "WAITING_FOR_ACTION") {
+    pruneStalePreAction(table);
     return false;
   }
   const queued = state.preActions.get(table.table_id);
   if (!queued) return false;
   state.preActions.delete(table.table_id);
-  if (queued.handId !== hand.hand_id) return false;
+  if (queued.handId !== hand.hand_id || queued.street !== hand.street) return false;
 
   const opts = turn.options || [];
   let act = null;
-  if (queued.type === "check_fold") {
+  if (queued.type === "fold") {
+    act = opts.includes("Fold") ? "Fold" : null;
+  } else if (queued.type === "check_fold") {
     act = opts.includes("Check") ? "Check" : opts.includes("Fold") ? "Fold" : null;
   } else if (queued.type === "check") {
     act = opts.includes("Check") ? "Check" : null;
+  } else if (queued.type === "call_exact") {
+    if ((turn.to_call || 0) <= (queued.amount || 0)) {
+      act = opts.includes("Check")
+        ? "Check"
+        : opts.includes("Call")
+        ? "Call"
+        : opts.includes("AllIn")
+        ? "AllIn"
+        : null;
+    }
   } else if (queued.type === "call_any") {
     act = opts.includes("Check")
       ? "Check"
@@ -2531,35 +2597,35 @@ function maybeExecutePreAction(table) {
   return false;
 }
 
-function renderActionDock(table) {
+function togglePreAction(table, type, amount = 0) {
+  const tid = table.table_id;
   const hand = table.hand;
-  const turn = hand?.turn || null;
+  if (!hand) return;
+  const cur = state.preActions.get(tid);
+  if (cur && cur.type === type && cur.handId === hand.hand_id && cur.street === hand.street) {
+    state.preActions.delete(tid);
+  } else {
+    state.preActions.set(tid, {
+      type,
+      amount,
+      handId: hand.hand_id,
+      street: hand.street,
+    });
+  }
+  state.lastActionKey = "";
+  renderActionDock(table);
+}
+
+function renderActionDock(table) {
   const tid = table.table_id;
 
-  // Clear stale pre-action if hand ended or changed
-  const existingPre = state.preActions.get(tid);
-  if (existingPre && (!hand || hand.phase === "HAND_OVER" || existingPre.handId !== hand.hand_id)) {
-    state.preActions.delete(tid);
-  }
-
-  // Execute queued pre-action immediately when hero's turn arrives
+  // Execute queued pre-action immediately when hero's turn arrives (or prune if stale)
   if (maybeExecutePreAction(table)) {
     state.lastActionKey = "";
     return;
   }
 
-  const meInHand = (hand?.players || []).find((p) => p.name === state.viewer);
-  const canPreAct = Boolean(
-    table.human_seated &&
-      !table.sitting_out &&
-      hand &&
-      hand.phase === "WAITING_FOR_ACTION" &&
-      meInHand &&
-      !meInHand.folded &&
-      !meInHand.all_in &&
-      turn &&
-      turn.player !== state.viewer
-  );
+  const { hand, turn, meInHand, canPreAct, facingToCall, myStack } = getPreActionContext(table);
   const isHeroAggressor = Boolean(
     table.human_seated &&
       !table.sitting_out &&
@@ -2579,7 +2645,9 @@ function renderActionDock(table) {
   const showCardsChecked = Boolean(
     hand && Array.isArray(hand.voluntary_show_players) && hand.voluntary_show_players.includes(state.viewer)
   );
-  const activePreType = state.preActions.get(tid)?.type || "";
+  const activePre = state.preActions.get(tid);
+  const activePreType = activePre?.type || "";
+  const activePreAmount = activePre?.amount || 0;
 
   const actionKey = JSON.stringify({
     tid,
@@ -2587,6 +2655,7 @@ function renderActionDock(table) {
     sittingOut: table.sitting_out,
     pendingIn: table.pending_sit_in,
     handId: hand?.hand_id || null,
+    street: hand?.street || null,
     phase: hand?.phase || null,
     player: turn?.player || null,
     options: turn?.options || null,
@@ -2595,9 +2664,11 @@ function renderActionDock(table) {
     minRaise: turn?.min_raise_add || 0,
     maxBet: turn?.max_bet_add || 0,
     canPreAct,
+    facingToCall,
     isHeroAggressor,
     showCardsChecked,
     activePreType,
+    activePreAmount,
     bbMode: state.displayInBB,
     shortcutsOpen: state.shortcutsOpen,
   });
@@ -2663,16 +2734,32 @@ function renderActionDock(table) {
     els.betControls.classList.add("hidden");
     const parts = [];
     if (canPreAct) {
-      const preOpts = [
-        { type: "check_fold", label: "Check / Fold" },
-        { type: "check", label: "Check" },
-        { type: "call_any", label: "Call Any" },
-      ];
+      const preOpts =
+        facingToCall > 0
+          ? [
+              { type: "fold", label: "Fold", kbd: "F", amount: 0 },
+              {
+                type: "call_exact",
+                label:
+                  facingToCall >= myStack
+                    ? `All-In ${fmtTableChip(facingToCall, table)}`
+                    : `Call ${fmtTableChip(facingToCall, table)}`,
+                kbd: "C",
+                amount: facingToCall,
+              },
+              { type: "call_any", label: "Call Any", kbd: "", amount: 0 },
+            ]
+          : [
+              { type: "check_fold", label: "Check / Fold", kbd: "F", amount: 0 },
+              { type: "check", label: "Check", kbd: "X", amount: 0 },
+              { type: "call_any", label: "Call Any", kbd: "C", amount: 0 },
+            ];
       parts.push(
         ...preOpts.map(
           (o) => `
-          <button type="button" class="btn btn-preact${activePreType === o.type ? " is-selected" : ""}" data-preact="${o.type}">
+          <button type="button" class="btn btn-preact${activePreType === o.type ? " is-selected" : ""}" data-preact="${o.type}" data-preamt="${o.amount}">
             <span class="preact-box">${activePreType === o.type ? "✓" : ""}</span>
+            ${o.kbd ? `<span class="kbd">${o.kbd}</span>` : ""}
             <span>${o.label}</span>
           </button>`
         )
@@ -2690,13 +2777,8 @@ function renderActionDock(table) {
       els.actionButtons.querySelectorAll("button[data-preact]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const t = btn.dataset.preact;
-          if (state.preActions.get(tid)?.type === t) {
-            state.preActions.delete(tid);
-          } else {
-            state.preActions.set(tid, { type: t, handId: hand.hand_id });
-          }
-          state.lastActionKey = "";
-          renderActionDock(table);
+          const amt = Number(btn.dataset.preamt || 0);
+          togglePreAction(table, t, amt);
         });
       });
       const showBtn = document.getElementById("btn-show-cards-toggle");
@@ -4062,7 +4144,33 @@ window.addEventListener(
     }
     const table = state.tableStates[state.selectedTab];
     const turn = table?.hand?.turn;
-    if (!turn || turn.player !== state.viewer) return;
+    if (!turn || turn.player !== state.viewer) {
+      // Allow pre-selecting actions via keyboard shortcuts before hero's turn
+      const { canPreAct, facingToCall } = getPreActionContext(table);
+      if (canPreAct) {
+        const k = e.key.toLowerCase();
+        if (e.key === "Escape" && state.preActions.has(table.table_id)) {
+          e.preventDefault();
+          state.preActions.delete(table.table_id);
+          state.lastActionKey = "";
+          renderActionDock(table);
+        } else if (k === "f") {
+          e.preventDefault();
+          togglePreAction(table, facingToCall > 0 ? "fold" : "check_fold", 0);
+        } else if (k === "x" && facingToCall === 0) {
+          e.preventDefault();
+          togglePreAction(table, "check", 0);
+        } else if (k === "c") {
+          e.preventDefault();
+          togglePreAction(
+            table,
+            facingToCall > 0 ? "call_exact" : "call_any",
+            facingToCall > 0 ? facingToCall : 0
+          );
+        }
+      }
+      return;
+    }
 
     const betVisible = els.betControls && !els.betControls.classList.contains("hidden");
     if (betVisible && /^[0-9]$/.test(e.key)) {
