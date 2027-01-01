@@ -76,7 +76,7 @@
 
     <!-- View 1: Live Poker Table Workspace -->
     <main id="table-view" class="workspace">
-      <section class="table-stage">
+      <div class="table-stage-wrap">
         <div id="admin-reveal-warning" class="admin-reveal-warning hidden" role="alert"></div>
         <div id="sitout-floating-banner" class="sitout-floating-banner hidden"></div>
         <div class="table-stage-top-right">
@@ -88,7 +88,9 @@
           </div>
           <button id="btn-expand-sidebar" type="button" class="btn btn-ghost btn-xs sidebar-expand-btn hidden" title="Show Hand History &amp; Table Controls">◀ History</button>
         </div>
-        <div id="table-canvas" class="table-canvas">
+        <section class="table-stage">
+          <div id="table-fit-box" class="table-fit-box">
+            <div id="table-canvas" class="table-canvas">
           <svg class="table-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 620" fill="none" role="img" aria-label="Poker table">
             <defs>
               <filter id="tableShadow" x="-10%" y="-10%" width="120%" height="130%">
@@ -198,8 +200,10 @@
 
           <!-- 2 to 9 Seats Positioned Around the Oval -->
           <div id="seats-layer" class="seats-layer"></div>
-        </div>
-      </section>
+            </div>
+          </div>
+        </section>
+      </div>
 
       <!-- Horizontal Resizer for Right Sidebar -->
       <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize hand history panel" title="Drag to resize · Double-click to reset"></div>

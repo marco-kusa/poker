@@ -209,6 +209,7 @@ const els = {
   statusBanner: document.getElementById("status-banner"),
   adminRevealWarning: document.getElementById("admin-reveal-warning"),
   sitoutFloatingBanner: document.getElementById("sitout-floating-banner"),
+  tableFitBox: document.getElementById("table-fit-box"),
   tableCanvas: document.getElementById("table-canvas"),
   tableZoomSlider: document.getElementById("table-zoom-slider"),
   btnZoomOut: document.getElementById("btn-zoom-out"),
@@ -314,8 +315,9 @@ const DEFAULT_TABLE_ZOOM = 95;
 
 function applyTableZoom(pct, persist = true) {
   const clamped = Math.max(60, Math.min(130, Math.round(Number(pct) || DEFAULT_TABLE_ZOOM)));
-  if (els.tableCanvas) {
-    els.tableCanvas.style.zoom = String(clamped / 100);
+  const zoomTarget = els.tableFitBox || els.tableCanvas;
+  if (zoomTarget) {
+    zoomTarget.style.zoom = String(clamped / 100);
   }
   if (els.tableZoomSlider) {
     els.tableZoomSlider.value = String(clamped);

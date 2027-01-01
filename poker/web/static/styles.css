@@ -1050,15 +1050,32 @@ body.is-resizing-sidebar * {
   user-select: none !important;
 }
 
-.table-stage {
+.table-stage-wrap {
+  position: relative;
   display: flex;
-  padding: 155px 76px 115px;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.table-stage {
+  flex: 1;
+  display: flex;
+  padding: 0;
   position: relative;
   min-height: 0;
   min-width: 0;
   overflow: auto;
   scrollbar-width: auto;
   scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+
+.table-fit-box {
+  margin: auto;
+  padding: 135px 76px 108px;
+  flex-shrink: 0;
+  zoom: 0.95;
 }
 
 .admin-reveal-warning {
@@ -1082,12 +1099,10 @@ body.is-resizing-sidebar * {
 
 .table-canvas {
   position: relative;
-  margin: auto;
-  width: min(1225px, 100%);
+  width: 1100px;
   aspect-ratio: 1100 / 620;
   flex-shrink: 0;
   user-select: none;
-  zoom: 0.95;
 }
 
 .table-svg {
