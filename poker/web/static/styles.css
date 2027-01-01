@@ -2102,21 +2102,6 @@ body.is-resizing-sidebar * {
   right: calc(100% + 10px);
 }
 
-.hero-hand-badge.hand-badge-below {
-  left: 50%;
-  right: auto;
-  top: calc(100% + 8px);
-  transform: translateX(-50%);
-}
-
-.hero-hand-badge.hand-badge-above {
-  left: 50%;
-  right: auto;
-  top: auto;
-  bottom: calc(100% + 132px);
-  transform: translateX(-50%);
-}
-
 .hero-hand-badge.is-admin-peek {
   border-color: rgba(229, 193, 108, 0.45);
   color: #fde68a;
