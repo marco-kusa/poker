@@ -1263,6 +1263,18 @@ body.is-resizing-sidebar * {
   padding: 12px 14px;
 }
 
+.sidebar-history-section.is-collapsed {
+  flex: 0 0 auto;
+}
+
+.sidebar-history-section.is-collapsed .sidebar-header {
+  margin-bottom: 0;
+}
+
+.sidebar-history-section.is-collapsed .history-log {
+  display: none;
+}
+
 .sidebar-seat-controls {
   flex: 0 0 auto;
   border-top: 1px solid var(--border-subtle);

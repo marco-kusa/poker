@@ -2404,6 +2404,8 @@ function setupSidebarResizer() {
   const resizer = document.getElementById("sidebar-resizer");
   const collapseBtn = document.getElementById("btn-collapse-sidebar");
   const expandBtn = document.getElementById("btn-expand-sidebar");
+  const historySection = document.getElementById("sidebar-history-section");
+  const toggleHistoryBtn = document.getElementById("btn-toggle-history");
   const workspace = els.tableView;
   if (!resizer || !workspace) return;
 
@@ -2411,6 +2413,7 @@ function setupSidebarResizer() {
   const MIN_WIDTH = 240;
   const STORAGE_KEY = "poker_sidebar_width";
   const COLLAPSE_KEY = "poker_sidebar_collapsed";
+  const HISTORY_COLLAPSE_KEY = "poker_history_collapsed";
 
   const maxAllowed = () => Math.max(MIN_WIDTH + 60, Math.min(720, Math.floor(window.innerWidth * 0.55)));
   const clampWidth = (w) => Math.round(Math.max(MIN_WIDTH, Math.min(maxAllowed(), w)));
@@ -2424,6 +2427,33 @@ function setupSidebarResizer() {
       if (table) renderSeats(table);
     });
   };
+
+  const setHistoryCollapsed = (collapsed, persist = false) => {
+    if (!historySection) return;
+    historySection.classList.toggle("is-collapsed", collapsed);
+    if (toggleHistoryBtn) {
+      toggleHistoryBtn.textContent = collapsed ? "Show" : "Hide";
+      toggleHistoryBtn.title = collapsed ? "Show hand history" : "Hide hand history";
+      toggleHistoryBtn.setAttribute("aria-expanded", String(!collapsed));
+    }
+    if (persist) {
+      try {
+        localStorage.setItem(HISTORY_COLLAPSE_KEY, collapsed ? "1" : "0");
+      } catch (_) {}
+    }
+  };
+
+  if (toggleHistoryBtn && historySection) {
+    toggleHistoryBtn.addEventListener("click", () => {
+      setHistoryCollapsed(!historySection.classList.contains("is-collapsed"), true);
+    });
+  }
+
+  try {
+    if (localStorage.getItem(HISTORY_COLLAPSE_KEY) === "1") {
+      setHistoryCollapsed(true, false);
+    }
+  } catch (_) {}
 
   const setCollapsed = (collapsed, persist = false) => {
     workspace.classList.toggle("sidebar-collapsed", collapsed);

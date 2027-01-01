@@ -186,14 +186,15 @@
 
       <!-- Table Sidebar: Hand History & Table Seat Controls -->
       <aside class="sidebar">
-        <div class="sidebar-section">
+        <div id="sidebar-history-section" class="sidebar-section sidebar-history-section">
           <div class="sidebar-header">
             <h2 id="sidebar-table-title">Hand History</h2>
             <div class="sidebar-header-right">
               <button id="btn-rename-table-inline" type="button" class="btn btn-ghost btn-xs hidden" title="Admin: rename this table">Rename</button>
               <span id="street-badge" class="pill pill-muted street-pill">—</span>
               <a id="btn-live-history" class="btn btn-ghost btn-xs" href="#" target="_blank" rel="noopener" title="Open live full table history in a new tab">Full ↗</a>
-              <button id="btn-collapse-sidebar" type="button" class="btn btn-ghost btn-xs" title="Collapse Hand History sidebar">»</button>
+              <button id="btn-toggle-history" type="button" class="btn btn-ghost btn-xs" title="Hide or show hand history">Hide</button>
+              <button id="btn-collapse-sidebar" type="button" class="btn btn-ghost btn-xs" title="Collapse entire sidebar">»</button>
             </div>
           </div>
           <div id="history-log" class="history-log"></div>
