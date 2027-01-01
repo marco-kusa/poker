@@ -2365,14 +2365,26 @@ function renderHistoryAndSeatPanel(table) {
 
 /* ==================== ACTION DOCK & BET INPUT UX ==================== */
 
-function getDefaultAction(turn) {
+function getHeroCurbet(table, turn) {
+  const me = (table?.hand?.players || []).find((p) => p.name === state.viewer);
+  if (me && typeof me.curbet === "number") return me.curbet;
+  if (turn && typeof turn.prev_highest === "number" && typeof turn.to_call === "number") {
+    return Math.max(0, turn.prev_highest - turn.to_call);
+  }
+  return 0;
+}
+
+function getDefaultAction(turn, table = null) {
   if (!turn) return null;
+  const tbl = table || state.tableStates[state.selectedTab];
+  const heroCurbet = getHeroCurbet(tbl, turn);
+  const maxTotal = heroCurbet + (turn.max_bet_add || 0);
   const val = Number(els.betInput.value);
   const increased =
     state.betAmountModified && Number.isFinite(val) && val > state.turnDefaultAmount;
 
   if (increased) {
-    if (val >= turn.max_bet_add && turn.options.includes("AllIn")) {
+    if (val >= maxTotal && turn.options.includes("AllIn")) {
       return "AllIn";
     }
     if (turn.options.includes("Raise")) return "Raise";
@@ -2391,14 +2403,15 @@ function updateDefaultActionHighlight() {
   const table = state.tableStates[state.selectedTab];
   const turn = table?.hand?.turn;
   if (!turn || turn.player !== state.viewer) return;
-  const defaultAct = getDefaultAction(turn);
+  const heroCurbet = getHeroCurbet(table, turn);
+  const defaultAct = getDefaultAction(turn, table);
   const rawAmt = Math.max(0, Math.trunc(Number(els.betInput.value) || 0));
   els.actionButtons.querySelectorAll("button[data-action]").forEach((btn) => {
     const act = btn.dataset.action;
     btn.classList.toggle("btn-default-action", act === defaultAct);
     if (act === "Bet" || act === "Raise") {
-      const minLegal = act === "Bet" ? turn.min_bet : turn.min_raise_add;
-      const effAmt = rawAmt >= minLegal ? rawAmt : minLegal;
+      const minLegalTotal = act === "Bet" ? turn.min_bet : heroCurbet + turn.min_raise_add;
+      const effAmt = rawAmt >= minLegalTotal ? rawAmt : minLegalTotal;
       const lbl = btn.querySelector(".btn-act-label");
       if (lbl) {
         lbl.textContent = `${act} ${fmtTableChip(effAmt, table)}`;
@@ -2409,11 +2422,15 @@ function updateDefaultActionHighlight() {
 
 function submitPlayerAction(action, turn) {
   if (!turn || state.selectedTab === "bankroll") return;
+  const table = state.tableStates[state.selectedTab];
+  const heroCurbet = getHeroCurbet(table, turn);
   let amount = null;
   if (action === "Bet" || action === "Raise") {
-    const minLegal = action === "Bet" ? turn.min_bet : turn.min_raise_add;
-    const raw = Number(els.betInput.value);
-    amount = !state.betAmountModified && raw < minLegal ? minLegal : Math.trunc(raw);
+    const minLegalTotal = action === "Bet" ? turn.min_bet : heroCurbet + turn.min_raise_add;
+    const rawTotal = Math.trunc(Number(els.betInput.value));
+    const targetTotal =
+      !state.betAmountModified && rawTotal < minLegalTotal ? minLegalTotal : rawTotal;
+    amount = action === "Raise" ? targetTotal - heroCurbet : targetTotal;
   }
   sendMsg({ type: "ACTION", table_id: state.selectedTab, action, amount });
 }
@@ -2443,18 +2460,20 @@ function amountToSliderPos(amount, minVal, maxVal) {
   return Math.round(t * SLIDER_STEPS);
 }
 
-function syncBetControls(turn) {
+function syncBetControls(turn, table = null) {
+  const tbl = table || state.tableStates[state.selectedTab];
+  const heroCurbet = getHeroCurbet(tbl, turn);
   const hasBetOrRaise = turn.options.includes("Bet") || turn.options.includes("Raise");
   if (!hasBetOrRaise) {
     els.betControls.classList.add("hidden");
-    state.turnDefaultAmount = turn.to_call || 0;
+    state.turnDefaultAmount = heroCurbet + (turn.to_call || 0);
     state.betAmountModified = false;
     state.betTypedInTurn = false;
     return;
   }
 
-  const defaultVal = turn.to_call > 0 ? turn.to_call : 0;
-  const maxVal = turn.max_bet_add;
+  const defaultVal = heroCurbet + (turn.to_call || 0);
+  const maxVal = heroCurbet + turn.max_bet_add;
 
   state.turnDefaultAmount = defaultVal;
   state.betAmountModified = false;
@@ -2692,7 +2711,8 @@ function renderActionDock(table) {
     return;
   }
 
-  syncBetControls(turn);
+  syncBetControls(turn, table);
+  const heroCurbet = getHeroCurbet(table, turn);
 
   const btnStyle = {
     Fold: "btn-fold",
@@ -2708,7 +2728,7 @@ function renderActionDock(table) {
       let label = opt === "AllIn" ? "All-In" : opt;
       if (opt === "Call" && turn.to_call > 0) label = `Call ${fmtTableChip(turn.to_call, table)}`;
       else if (opt === "Bet") label = `Bet ${fmtTableChip(turn.min_bet || 0, table)}`;
-      else if (opt === "Raise") label = `Raise ${fmtTableChip(turn.min_raise_add || 0, table)}`;
+      else if (opt === "Raise") label = `Raise ${fmtTableChip(heroCurbet + (turn.min_raise_add || 0), table)}`;
       const key = ACTION_KEYS[opt] || "";
       return `
         <button class="btn ${btnStyle[opt] || "btn-ghost"}" data-action="${opt}">
@@ -3968,16 +3988,20 @@ document.querySelectorAll(".btn-preset").forEach((btn) => {
     const table = state.tableStates[state.selectedTab];
     const turn = table?.hand?.turn;
     if (!turn) return;
-    const minVal = turn.options.includes("Bet") ? turn.min_bet : turn.min_raise_add;
-    const maxVal = turn.max_bet_add;
+    const heroCurbet = getHeroCurbet(table, turn);
+    const isRaise = turn.options.includes("Raise");
+    const minVal = isRaise ? heroCurbet + turn.min_raise_add : turn.min_bet;
+    const maxVal = heroCurbet + turn.max_bet_add;
     const pot = turn.pot_total || 0;
+    const basePot = isRaise ? pot + (turn.to_call || 0) : pot;
+    const baseOffset = isRaise ? turn.prev_highest || 0 : 0;
 
     let target = minVal;
     const preset = btn.dataset.preset;
-    if (preset === "half") target = Math.round((pot * 0.5) / 10) * 10;
-    else if (preset === "pot") target = Math.round(pot / 10) * 10;
-    else if (preset === "pot15") target = Math.round((pot * 1.5) / 10) * 10;
-    else if (preset === "pot2") target = Math.round((pot * 2.0) / 10) * 10;
+    if (preset === "half") target = baseOffset + Math.round((basePot * 0.5) / 10) * 10;
+    else if (preset === "pot") target = baseOffset + Math.round(basePot / 10) * 10;
+    else if (preset === "pot15") target = baseOffset + Math.round((basePot * 1.5) / 10) * 10;
+    else if (preset === "pot2") target = baseOffset + Math.round((basePot * 2.0) / 10) * 10;
     else if (preset === "max") target = maxVal;
 
     const clamped = Math.max(minVal, Math.min(maxVal, target));
