@@ -963,13 +963,13 @@ function getOrderedSeats(table) {
 // Seat coordinates [left%, top%] around the 1100x620 oval (index 0 = hero bottom-center)
 const SEAT_LAYOUTS = {
   1: [[50, 93]],
-  2: [[50, 93], [50, 4]],
+  2: [[50, 93], [50, -3]],
   3: [[50, 93], [13, 17], [87, 17]],
-  4: [[50, 93], [9, 46], [50, 4], [91, 46]],
+  4: [[50, 93], [9, 46], [50, -3], [91, 46]],
   5: [[50, 93], [12, 74], [13, 17], [87, 17], [88, 74]],
-  6: [[50, 93], [12, 74], [13, 17], [50, 4], [87, 17], [88, 74]],
+  6: [[50, 93], [12, 74], [13, 17], [50, -3], [87, 17], [88, 74]],
   7: [[50, 93], [19, 88], [9, 41], [27, 6], [73, 6], [91, 41], [81, 88]],
-  8: [[50, 93], [20, 90], [8, 46], [19, 11], [50, 4], [81, 11], [92, 46], [80, 90]],
+  8: [[50, 93], [20, 90], [8, 46], [19, 11], [50, -3], [81, 11], [92, 46], [80, 90]],
   9: [[50, 94], [23.5, 93], [6, 53], [13, 16], [35, 4], [65, 4], [87, 16], [94, 53], [76.5, 93]],
 };
 
@@ -1401,7 +1401,10 @@ function renderSeats(table) {
   const canvasW = els.stacksLayer.clientWidth || 1100;
   const canvasH = els.stacksLayer.clientHeight || 620;
   const stackLayout = computeTableStackPositions(
-    seats.map((_, idx) => layout[idx] || [50, 50]),
+    seats.map((_, idx) => {
+      const [lx, ty] = layout[idx] || [50, 50];
+      return [lx, lx === 50 && ty < 4 ? 4 : ty];
+    }),
     {
       canvasWidth: canvasW,
       canvasHeight: canvasH,
@@ -1410,6 +1413,9 @@ function renderSeats(table) {
   const betLayout = computeTableBetPositions(stackLayout, {
     canvasWidth: canvasW,
     canvasHeight: canvasH,
+  }).map(([bx, by], idx) => {
+    const [lx, ty] = layout[idx] || [50, 50];
+    return lx === 50 && ty < 4 ? [bx, by + 5] : [bx, by];
   });
   const inHand = hand !== null;
   const curStreet = hand ? hand.street : null;
