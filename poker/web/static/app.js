@@ -208,6 +208,8 @@ const els = {
   tableRevealCards: document.getElementById("table-reveal-cards"),
   tableFreezeWrap: document.getElementById("table-freeze-wrap"),
   tableFreezeToggle: document.getElementById("table-freeze-toggle"),
+  tableFullGpuWrap: document.getElementById("table-full-gpu-wrap"),
+  tableFullGpuToggle: document.getElementById("table-full-gpu-toggle"),
   btnKickBots: document.getElementById("btn-kick-bots"),
   // Style Options modal
   styleModal: document.getElementById("table-style-modal"),
@@ -3650,6 +3652,16 @@ function renderActiveTable() {
   els.btnRenameTableInline.classList.toggle("hidden", !isAdmin);
   els.tableRevealWrap.classList.toggle("hidden", !isAdmin);
   els.tableFreezeWrap.classList.toggle("hidden", !isAdmin);
+  if (els.tableFullGpuWrap) {
+    const showTableGpu = isAdmin && !table.human_only;
+    els.tableFullGpuWrap.classList.toggle("hidden", !showTableGpu);
+    if (showTableGpu && els.tableFullGpuToggle) {
+      els.tableFullGpuToggle.checked = Boolean(table.full_gpu);
+      els.tableFullGpuWrap.title = table.gpu_available
+        ? "Admin: enable or disable RTX GPU acceleration for all bots at this table on the next hand"
+        : "CUDA GPU unavailable on server";
+    }
+  }
   if (isAdmin) {
     els.tableRevealCards.checked = Boolean(table.reveal_cards);
     els.tableFreezeToggle.checked = Boolean(table.admin_frozen);
@@ -4998,6 +5010,17 @@ els.tableFreezeToggle.addEventListener("change", () => {
     frozen: els.tableFreezeToggle.checked,
   });
 });
+
+if (els.tableFullGpuToggle) {
+  els.tableFullGpuToggle.addEventListener("change", () => {
+    if (!state.tableStates[state.selectedTab] || !state.user?.is_admin) return;
+    sendMsg({
+      type: "TOGGLE_TABLE_GPU",
+      table_id: state.selectedTab,
+      enabled: els.tableFullGpuToggle.checked,
+    });
+  });
+}
 
 if (els.btnKickBots) {
   els.btnKickBots.addEventListener("click", () => {
