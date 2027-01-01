@@ -1333,6 +1333,11 @@ function renderSeats(table) {
   }
   const disconnectedSet = new Set(table.disconnected_players || []);
   const streetBetActions = computeStreetBetActions(hand);
+  const hasActingPlayer = Boolean(
+    inHand &&
+      hand.phase === "WAITING_FOR_ACTION" &&
+      seats.some((sp) => sp.is_current && !sp.sitting_out && !sittingOutSet.has(sp.name))
+  );
 
   seats.forEach((p, i) => {
     let node = state.seatNodes.get(p.name);
@@ -1355,6 +1360,7 @@ function renderSeats(table) {
     const isActive = Boolean(p.is_current && hand && hand.phase === "WAITING_FOR_ACTION") && !isSittingOut;
     const isWinner = Boolean(hand && hand.phase === "HAND_OVER" && p.hand_winnings > 0) && !isSittingOut;
     const isFolded = Boolean(p.folded) && !isSittingOut;
+    const isOpponentLive = Boolean(hasActingPlayer && !isActive && !isFolded && !isSittingOut);
     const isDisconnected = !p.is_bot && disconnectedSet.has(p.name);
 
     if (isDealer) {
@@ -1369,6 +1375,7 @@ function renderSeats(table) {
       isHero ? "seat-hero" : "",
       isDealer ? "is-dealer" : "",
       isActive ? "is-active" : "",
+      isOpponentLive ? "is-opponent-live" : "",
       isWinner ? "is-winner" : "",
       isFolded ? "is-folded" : "",
       isSittingOut ? "is-sitting-out" : "",
