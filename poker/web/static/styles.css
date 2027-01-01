@@ -3182,6 +3182,17 @@ body.is-resizing-sidebar * {
   align-items: center;
   gap: 8px;
 }
+.btn-preselect {
+  opacity: 0.72;
+  transition: opacity 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+.btn-preselect:hover {
+  opacity: 0.92;
+}
+.btn-preselect.is-selected {
+  opacity: 1;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 14px rgba(229, 193, 108, 0.75);
+}
 .btn-preact {
   display: inline-flex;
   align-items: center;

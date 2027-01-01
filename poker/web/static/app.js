@@ -2737,7 +2737,7 @@ function renderActionDock(table) {
       const preOpts =
         facingToCall > 0
           ? [
-              { type: "fold", label: "Fold", kbd: "F", amount: 0 },
+              { type: "fold", label: "Fold", kbd: "F", cls: "btn-fold", amount: 0 },
               {
                 type: "call_exact",
                 label:
@@ -2745,22 +2745,22 @@ function renderActionDock(table) {
                     ? `All-In ${fmtTableChip(facingToCall, table)}`
                     : `Call ${fmtTableChip(facingToCall, table)}`,
                 kbd: "C",
+                cls: facingToCall >= myStack ? "btn-allin" : "btn-call",
                 amount: facingToCall,
               },
-              { type: "call_any", label: "Call Any", kbd: "", amount: 0 },
+              { type: "call_any", label: "Call Any", kbd: "", cls: "btn-call", amount: 0 },
             ]
           : [
-              { type: "check_fold", label: "Check / Fold", kbd: "F", amount: 0 },
-              { type: "check", label: "Check", kbd: "X", amount: 0 },
-              { type: "call_any", label: "Call Any", kbd: "C", amount: 0 },
+              { type: "check_fold", label: "Check / Fold", kbd: "F", cls: "btn-fold", amount: 0 },
+              { type: "check", label: "Check", kbd: "X", cls: "btn-check", amount: 0 },
+              { type: "call_any", label: "Call Any", kbd: "C", cls: "btn-call", amount: 0 },
             ];
       parts.push(
         ...preOpts.map(
           (o) => `
-          <button type="button" class="btn btn-preact${activePreType === o.type ? " is-selected" : ""}" data-preact="${o.type}" data-preamt="${o.amount}">
-            <span class="preact-box">${activePreType === o.type ? "✓" : ""}</span>
+          <button type="button" class="btn ${o.cls} btn-preselect${activePreType === o.type ? " is-selected" : ""}" data-preact="${o.type}" data-preamt="${o.amount}">
             ${o.kbd ? `<span class="kbd">${o.kbd}</span>` : ""}
-            <span>${o.label}</span>
+            <span class="btn-act-label">${activePreType === o.type ? "✓ " : ""}${o.label}</span>
           </button>`
         )
       );
