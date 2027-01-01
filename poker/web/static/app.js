@@ -5415,6 +5415,11 @@ function setupSidebarResizer() {
     scheduleRelayout();
   };
 
+  const syncExpandLabel = () => {
+    if (!expandBtn) return;
+    expandBtn.textContent = isMobileViewport() ? "☰ Seat & Menu" : "◀ History";
+  };
+
   if (collapseBtn) {
     collapseBtn.addEventListener("click", () => setCollapsed(true, !isMobileViewport()));
   }
@@ -5422,15 +5427,34 @@ function setupSidebarResizer() {
     expandBtn.addEventListener("click", () => setCollapsed(false, !isMobileViewport()));
   }
 
-  if (isMobileViewport()) {
-    // On mobile, start with the sidebar drawer closed so the poker table gets 100% width
-    setCollapsed(true, false);
-  } else {
-    try {
-      if (localStorage.getItem(COLLAPSE_KEY) === "1") {
+  // On mobile, tapping the table stage while the slide-over drawer is open closes the drawer
+  const tableStageEl = workspace.querySelector(".table-stage");
+  if (tableStageEl) {
+    tableStageEl.addEventListener("pointerdown", () => {
+      if (isMobileViewport() && !workspace.classList.contains("sidebar-collapsed")) {
         setCollapsed(true, false);
       }
-    } catch (_) {}
+    });
+  }
+
+  const applyInitialSidebarState = () => {
+    syncExpandLabel();
+    if (isMobileViewport()) {
+      // On mobile, start with the sidebar drawer closed so the poker table gets 100% width
+      setCollapsed(true, false);
+    } else {
+      let savedCollapsed = false;
+      try {
+        savedCollapsed = localStorage.getItem(COLLAPSE_KEY) === "1";
+      } catch (_) {}
+      setCollapsed(savedCollapsed, false);
+    }
+  };
+  applyInitialSidebarState();
+
+  const mobileMq = window.matchMedia("(max-width: 900px)");
+  if (mobileMq.addEventListener) {
+    mobileMq.addEventListener("change", applyInitialSidebarState);
   }
 
   const applyWidth = (w, persist = false) => {

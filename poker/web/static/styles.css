@@ -4012,7 +4012,25 @@ body.is-resizing-sidebar * {
     top: 6px;
     right: 8px;
     z-index: 30;
-    gap: 5px;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .sidebar-expand-btn {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px !important;
+    font-size: 12px !important;
+    font-weight: 800;
+    background: var(--bg-panel) !important;
+    border: 1.5px solid var(--gold) !important;
+    color: var(--gold) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  }
+
+  .sidebar-expand-btn.hidden {
+    display: none !important;
   }
 
   .ui-zoom-control {
