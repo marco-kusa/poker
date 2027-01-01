@@ -314,7 +314,8 @@ const TABLE_ZOOM_KEY = "poker_table_zoom";
 const DEFAULT_TABLE_ZOOM = 95;
 
 function applyTableZoom(pct, persist = true) {
-  const clamped = Math.max(60, Math.min(130, Math.round(Number(pct) || DEFAULT_TABLE_ZOOM)));
+  const num = Number(pct);
+  const clamped = Math.max(60, Math.min(130, Math.round((Number.isFinite(num) ? num : DEFAULT_TABLE_ZOOM) * 2) / 2));
   const zoomTarget = els.tableFitBox || els.tableCanvas;
   if (zoomTarget) {
     zoomTarget.style.zoom = String(clamped / 100);
@@ -323,7 +324,8 @@ function applyTableZoom(pct, persist = true) {
     els.tableZoomSlider.value = String(clamped);
   }
   if (els.btnZoomReset) {
-    els.btnZoomReset.textContent = `${clamped}%`;
+    const label = Number.isInteger(clamped) ? `${clamped}%` : `${clamped.toFixed(1)}%`;
+    els.btnZoomReset.textContent = label;
   }
   if (persist) {
     try {
@@ -349,13 +351,13 @@ if (els.tableZoomSlider) {
 if (els.btnZoomOut) {
   els.btnZoomOut.addEventListener("click", () => {
     const cur = Number(els.tableZoomSlider?.value || DEFAULT_TABLE_ZOOM);
-    applyTableZoom(cur - 2, true);
+    applyTableZoom(cur - 1, true);
   });
 }
 if (els.btnZoomIn) {
   els.btnZoomIn.addEventListener("click", () => {
     const cur = Number(els.tableZoomSlider?.value || DEFAULT_TABLE_ZOOM);
-    applyTableZoom(cur + 2, true);
+    applyTableZoom(cur + 1, true);
   });
 }
 if (els.btnZoomReset) {
@@ -2487,6 +2489,25 @@ function renderActionDock(table) {
       turn &&
       turn.player !== state.viewer
   );
+  const isHeroAggressor = Boolean(
+    table.human_seated &&
+      !table.sitting_out &&
+      hand &&
+      meInHand &&
+      !meInHand.folded &&
+      ((hand.phase === "WAITING_FOR_ACTION" &&
+        (hand.history || []).some(
+          (row) =>
+            Array.isArray(row) &&
+            row.length >= 3 &&
+            row[1] === state.viewer &&
+            (row[2] === "Bet" || row[2] === "Raise" || row[2] === "MinRaise" || row[2] === "AllIn")
+        )) ||
+        (hand.phase === "HAND_OVER" && hand.over && meInHand.hand_winnings > 0))
+  );
+  const showCardsChecked = Boolean(
+    hand && Array.isArray(hand.voluntary_show_players) && hand.voluntary_show_players.includes(state.viewer)
+  );
   const activePreType = state.preActions.get(tid)?.type || "";
 
   const actionKey = JSON.stringify({
@@ -2503,6 +2524,8 @@ function renderActionDock(table) {
     minRaise: turn?.min_raise_add || 0,
     maxBet: turn?.max_bet_add || 0,
     canPreAct,
+    isHeroAggressor,
+    showCardsChecked,
     activePreType,
     bbMode: state.displayInBB,
     shortcutsOpen: state.shortcutsOpen,
@@ -2567,24 +2590,32 @@ function renderActionDock(table) {
 
   if (!hand || hand.phase === "HAND_OVER" || !turn || turn.player !== state.viewer) {
     els.betControls.classList.add("hidden");
+    const parts = [];
     if (canPreAct) {
       const preOpts = [
         { type: "check_fold", label: "Check / Fold" },
         { type: "check", label: "Check" },
         { type: "call_any", label: "Call Any" },
       ];
-      els.actionButtons.innerHTML = `
-        <div class="pre-actions-bar">
-          ${preOpts
-            .map(
-              (o) => `
-            <button type="button" class="btn btn-preact${activePreType === o.type ? " is-selected" : ""}" data-preact="${o.type}">
-              <span class="preact-box">${activePreType === o.type ? "✓" : ""}</span>
-              <span>${o.label}</span>
-            </button>`
-            )
-            .join("")}
-        </div>`;
+      parts.push(
+        ...preOpts.map(
+          (o) => `
+          <button type="button" class="btn btn-preact${activePreType === o.type ? " is-selected" : ""}" data-preact="${o.type}">
+            <span class="preact-box">${activePreType === o.type ? "✓" : ""}</span>
+            <span>${o.label}</span>
+          </button>`
+        )
+      );
+    }
+    if (isHeroAggressor) {
+      parts.push(`
+        <button type="button" class="btn btn-preact${showCardsChecked ? " is-selected" : ""}" id="btn-show-cards-toggle" title="Reveal your hole cards to the table even if opponents fold">
+          <span class="preact-box">${showCardsChecked ? "✓" : ""}</span>
+          <span>Show Cards</span>
+        </button>`);
+    }
+    if (parts.length > 0) {
+      els.actionButtons.innerHTML = `<div class="pre-actions-bar">${parts.join("")}</div>`;
       els.actionButtons.querySelectorAll("button[data-preact]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const t = btn.dataset.preact;
@@ -2597,6 +2628,12 @@ function renderActionDock(table) {
           renderActionDock(table);
         });
       });
+      const showBtn = document.getElementById("btn-show-cards-toggle");
+      if (showBtn) {
+        showBtn.addEventListener("click", () => {
+          sendMsg({ type: "SET_SHOW_CARDS", table_id: tid, show: !showCardsChecked });
+        });
+      }
     } else {
       els.actionButtons.innerHTML = "";
     }

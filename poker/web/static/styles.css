@@ -1103,6 +1103,8 @@ body.is-resizing-sidebar * {
   aspect-ratio: 1100 / 620;
   flex-shrink: 0;
   user-select: none;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
 }
 
 .table-svg {
@@ -1197,13 +1199,13 @@ body.is-resizing-sidebar * {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 140px;
+  min-height: 126px;
 }
 
 .board-slot {
-  width: 100px;
-  height: 138px;
-  border-radius: 8px;
+  width: 90px;
+  height: 124px;
+  border-radius: 7px;
   border: 1.5px dashed rgba(255, 255, 255, 0.14);
   background: rgba(0, 0, 0, 0.12);
 }
@@ -1225,11 +1227,11 @@ body.is-resizing-sidebar * {
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
 }
 
-/* Playing Cards — unified 100x138 (5:7, +20%) proportion for board and hole cards */
+/* Playing Cards — unified 90x124 (5:7) proportion for board and hole cards */
 .playing-card {
-  width: 100px;
-  height: 138px;
-  border-radius: 8px;
+  width: 90px;
+  height: 124px;
+  border-radius: 7px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
   flex-shrink: 0;
 }
@@ -1247,13 +1249,13 @@ body.is-resizing-sidebar * {
 }
 
 .seat-cards .playing-card {
-  width: 100px;
-  height: 138px;
+  width: 90px;
+  height: 124px;
 }
 
 .seat-hero .seat-cards .playing-card {
-  width: 100px;
-  height: 138px;
+  width: 90px;
+  height: 124px;
 }
 
 .seat-cards .playing-card:first-child {
@@ -1267,7 +1269,7 @@ body.is-resizing-sidebar * {
 }
 
 .seat-cards .playing-card + .playing-card {
-  margin-left: -20px;
+  margin-left: -18px;
 }
 
 @keyframes cardDeal {
@@ -1293,7 +1295,7 @@ body.is-resizing-sidebar * {
   padding: 5px 8px;
 }
 .seats-layer.table-dense .seat-cards .playing-card + .playing-card {
-  margin-left: -26px;
+  margin-left: -24px;
 }
 .seats-layer.table-dense .seat-timer-track {
   width: 118px;
@@ -1322,7 +1324,7 @@ body.is-resizing-sidebar * {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 138px;
+  min-height: 124px;
 }
 
 .seat-box {

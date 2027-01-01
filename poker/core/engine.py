@@ -350,6 +350,7 @@ class Hand(object):
         self.folded_players = []
         self.winning_hands = []
         self.showdown_entries = []
+        self.voluntary_show_players = set()
 
         # State machine tracking
         self.phase = "INIT"  # "INIT" | "WAITING_FOR_ACTION" | "HAND_OVER"
@@ -869,6 +870,7 @@ class Hand(object):
         current = self.current_actor
         all_players = list(self.players) + list(self.folded_players)
 
+        voluntary_show = getattr(self, "voluntary_show_players", set())
         players_data = []
         for p in all_players:
             reveal = (
@@ -876,6 +878,7 @@ class Hand(object):
                 or self.show_cards
                 or (viewer is not None and p.name == viewer)
                 or (is_showdown and p.curbet != "Fold")
+                or (self.phase == "HAND_OVER" and p.name in voluntary_show)
             )
             players_data.append(
                 p.to_dict(reveal_cards=reveal, is_current=(p is current))
@@ -904,6 +907,7 @@ class Hand(object):
                 }
                 for p, rank_name, best_five in self.showdown_entries
             ],
+            "voluntary_show_players": sorted(voluntary_show),
             "over": self.over,
             "complete": self.complete,
         }

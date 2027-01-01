@@ -904,6 +904,9 @@ def create_app(
                         lt = hub.room.get_table(table_id)
                         await lt.sit_back_in(username)
                         hub.room.save_state()
+                    elif mtype == "SET_SHOW_CARDS":
+                        lt = hub.room.get_table(table_id)
+                        await lt.set_show_cards(username, bool(msg.get("show")))
                     elif mtype == "ADD_CHIPS":
                         lt = hub.room.get_table(table_id)
                         amount = msg.get("amount")

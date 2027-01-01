@@ -835,6 +835,26 @@ class LiveTable:
             self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
         )
 
+    async def set_show_cards(self, username: str, show: bool):
+        """Allow an active player / aggressor to opt in to revealing hole cards at hand end (even on fold-out)."""
+        async with self.controller.lock:
+            hand = self.table.current_hand
+            if hand is None:
+                return
+            me_in_hand = self._find_in_hand(username)
+            if me_in_hand is None:
+                raise InvalidActionError("Not in the current hand")
+            if not hasattr(hand, "voluntary_show_players"):
+                hand.voluntary_show_players = set()
+            if show:
+                hand.voluntary_show_players.add(username)
+            else:
+                hand.voluntary_show_players.discard(username)
+
+        await self.on_broadcast(
+            self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
+        )
+
     async def kick_bots(self) -> dict:
         """Convert this table to human-only so all bots are kicked out on the next hand (or immediately if between hands)."""
         async with self.controller.lock:
