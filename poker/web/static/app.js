@@ -219,6 +219,10 @@ const els = {
   btnZoomOut: document.getElementById("btn-zoom-out"),
   btnZoomIn: document.getElementById("btn-zoom-in"),
   btnZoomReset: document.getElementById("btn-zoom-reset"),
+  uiZoomSlider: document.getElementById("ui-zoom-slider"),
+  btnUiZoomOut: document.getElementById("btn-ui-zoom-out"),
+  btnUiZoomIn: document.getElementById("btn-ui-zoom-in"),
+  btnUiZoomReset: document.getElementById("btn-ui-zoom-reset"),
   stacksLayer: document.getElementById("stacks-layer"),
   betsLayer: document.getElementById("bets-layer"),
   tableDealerBtn: document.getElementById("table-dealer-btn"),
@@ -441,6 +445,62 @@ if (els.btnZoomReset) {
       localStorage.removeItem(TABLE_ZOOM_KEY);
     } catch {}
     applyAutoFitZoom();
+  });
+}
+
+// Independent zoom control for non-game GUI elements (topbar, sidebar, action dock, views, modals)
+const UI_ZOOM_KEY = "poker_ui_zoom";
+const DEFAULT_UI_ZOOM = 100;
+
+function applyUiZoom(pct, persist = true) {
+  const num = Number(pct);
+  const clamped = Math.max(75, Math.min(150, Math.round(Number.isFinite(num) ? num : DEFAULT_UI_ZOOM)));
+  document.documentElement.style.setProperty("--ui-zoom", String(clamped / 100));
+  if (els.uiZoomSlider) {
+    els.uiZoomSlider.value = String(clamped);
+  }
+  if (els.btnUiZoomReset) {
+    els.btnUiZoomReset.textContent = `${clamped}%`;
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(UI_ZOOM_KEY, String(clamped));
+    } catch {}
+  }
+  if (tableZoomAuto) {
+    requestAnimationFrame(applyAutoFitZoom);
+  }
+}
+
+{
+  let savedUiZoom = DEFAULT_UI_ZOOM;
+  try {
+    const raw = Number(localStorage.getItem(UI_ZOOM_KEY));
+    if (Number.isFinite(raw) && raw >= 75 && raw <= 150) savedUiZoom = raw;
+  } catch {}
+  applyUiZoom(savedUiZoom, false);
+}
+
+if (els.uiZoomSlider) {
+  els.uiZoomSlider.addEventListener("input", () => {
+    applyUiZoom(els.uiZoomSlider.value, true);
+  });
+}
+if (els.btnUiZoomOut) {
+  els.btnUiZoomOut.addEventListener("click", () => {
+    const cur = Number(els.uiZoomSlider?.value || DEFAULT_UI_ZOOM);
+    applyUiZoom(cur - 2, true);
+  });
+}
+if (els.btnUiZoomIn) {
+  els.btnUiZoomIn.addEventListener("click", () => {
+    const cur = Number(els.uiZoomSlider?.value || DEFAULT_UI_ZOOM);
+    applyUiZoom(cur + 2, true);
+  });
+}
+if (els.btnUiZoomReset) {
+  els.btnUiZoomReset.addEventListener("click", () => {
+    applyUiZoom(DEFAULT_UI_ZOOM, true);
   });
 }
 

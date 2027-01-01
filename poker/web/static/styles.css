@@ -1115,10 +1115,41 @@ html, body {
   align-items: center;
   gap: 5px;
   padding: 3px 7px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
   border: 1px solid var(--border-subtle);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(4px);
+}
+
+.ui-zoom-control {
+  box-shadow: none;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.ui-zoom-control input[type="range"] {
+  width: 62px;
+}
+
+.zoom-label {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+/* Non-game GUI zoom (independent from Table Zoom) */
+.topbar,
+.sidebar,
+.action-dock,
+#tables-view,
+#bankroll-view,
+#options-view,
+#admin-view,
+.modal-card {
+  zoom: var(--ui-zoom, 1);
 }
 
 .table-zoom-control input[type="range"] {
