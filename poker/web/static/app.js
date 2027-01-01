@@ -532,9 +532,12 @@ function createSeatNode(name) {
   metaRowEl.append(posEl, stackEl);
 
   const badgeEl = document.createElement("div");
-  badgeEl.className = "seat-badge hidden";
+  badgeEl.className = "seat-badge is-empty";
 
   boxEl.append(dealerEl, thinkingDotEl, headerEl, metaRowEl, badgeEl);
+
+  const belowEl = document.createElement("div");
+  belowEl.className = "seat-below";
 
   const timerTrackEl = document.createElement("div");
   timerTrackEl.className = "seat-timer-track hidden";
@@ -549,7 +552,8 @@ function createSeatNode(name) {
   const betAmtEl = document.createElement("span");
   betEl.append(betChipsEl, betAmtEl);
 
-  root.append(cardsEl, boxEl, timerTrackEl, betEl);
+  belowEl.append(timerTrackEl, betEl);
+  root.append(cardsEl, boxEl, belowEl);
   els.seatsLayer.appendChild(root);
 
   return {
@@ -701,7 +705,8 @@ function renderSeats(table) {
       node.badgeEl.textContent = badgeText;
       node.badgeEl.className = badgeClass;
     } else {
-      node.badgeEl.className = "seat-badge hidden";
+      node.badgeEl.textContent = "\u00A0";
+      node.badgeEl.className = "seat-badge is-empty";
     }
 
     const stackChipsKey = String(p.stack || 0);
