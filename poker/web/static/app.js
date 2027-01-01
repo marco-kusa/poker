@@ -101,7 +101,6 @@ const state = {
   lastHistoryKey: "",
   expandedPrevHands: new Set(),
   seatNodes: new Map(),
-  stackNodes: new Map(),
   betNodes: new Map(),
   lastHandId: null,
   lastStreet: null,
@@ -635,10 +634,6 @@ function resetTableCaches() {
     node.root.remove();
   }
   state.seatNodes.clear();
-  for (const snode of state.stackNodes.values()) {
-    snode.root.remove();
-  }
-  state.stackNodes.clear();
   for (const bnode of state.betNodes.values()) {
     bnode.root.remove();
   }
@@ -847,14 +842,6 @@ const SEAT_LAYOUTS = {
   8: [[50, 93], [17, 84], [9, 46], [19, 11], [50, 4], [81, 11], [91, 46], [83, 84]],
   9: [[50, 93], [20, 88], [9, 56], [13, 17], [35, 4], [65, 4], [87, 17], [91, 56], [80, 88]],
 };
-
-function createStackNode(name) {
-  const root = document.createElement("div");
-  root.className = "table-chip-stack hidden";
-  root.dataset.player = name;
-  els.stacksLayer.appendChild(root);
-  return { root, key: "" };
-}
 
 function createBetNode(name) {
   const root = document.createElement("div");
@@ -1073,6 +1060,9 @@ function createSeatNode(name) {
   const badgeEl = document.createElement("div");
   badgeEl.className = "seat-badge is-empty";
 
+  const chipsBoxEl = document.createElement("div");
+  chipsBoxEl.className = "seat-chips-box";
+
   const handRankEl = document.createElement("div");
   handRankEl.className = "hero-hand-badge hidden";
 
@@ -1082,7 +1072,17 @@ function createSeatNode(name) {
   const hudTipEl = document.createElement("div");
   hudTipEl.className = "seat-hud-tip hidden";
 
-  boxEl.append(thinkingDotEl, headerEl, metaRowEl, badgeEl, handRankEl, orderBadgeEl, gpuBtnEl, hudTipEl);
+  boxEl.append(
+    thinkingDotEl,
+    headerEl,
+    metaRowEl,
+    badgeEl,
+    chipsBoxEl,
+    handRankEl,
+    orderBadgeEl,
+    gpuBtnEl,
+    hudTipEl
+  );
 
   const belowEl = document.createElement("div");
   belowEl.className = "seat-below";
@@ -1110,6 +1110,8 @@ function createSeatNode(name) {
     posEl,
     stackEl,
     badgeEl,
+    chipsBoxEl,
+    chipsKey: "",
     handRankEl,
     orderBadgeEl,
     hudTipEl,
@@ -1170,12 +1172,6 @@ function renderSeats(table) {
       state.seatNodes.delete(name);
     }
   }
-  for (const [name, snode] of state.stackNodes.entries()) {
-    if (!activeNames.has(name)) {
-      snode.root.remove();
-      state.stackNodes.delete(name);
-    }
-  }
   for (const [name, bnode] of state.betNodes.entries()) {
     if (!activeNames.has(name)) {
       bnode.root.remove();
@@ -1224,11 +1220,6 @@ function renderSeats(table) {
       node = createSeatNode(p.name);
       state.seatNodes.set(p.name, node);
     }
-    let snode = state.stackNodes.get(p.name);
-    if (!snode) {
-      snode = createStackNode(p.name);
-      state.stackNodes.set(p.name, snode);
-    }
     let bnode = state.betNodes.get(p.name);
     if (!bnode) {
       bnode = createBetNode(p.name);
@@ -1265,10 +1256,6 @@ function renderSeats(table) {
     ]
       .filter(Boolean)
       .join(" ");
-
-    snode.root.style.left = `${stackLeftPct}%`;
-    snode.root.style.top = `${stackTopPct}%`;
-    snode.root.classList.toggle("is-sitting-out", isSittingOut);
 
     const cardStyle = table.card_style || "classic";
     const cardBackStyle = table.card_back_style || cardStyle;
@@ -1411,15 +1398,16 @@ function renderSeats(table) {
     }
 
     const stackChipsKey = String(p.stack || 0);
-    if (snode.key !== stackChipsKey) {
-      snode.key = stackChipsKey;
+    if (node.chipsKey !== stackChipsKey) {
+      node.chipsKey = stackChipsKey;
       if (p.stack > 0) {
-        snode.root.innerHTML = renderChipStackSVG(p.stack, { variant: "stack" });
-        snode.root.title = `${displayNameOf(p.name)}: ${formatChipBreakdownTooltip(p.stack, { realistic: true })}`;
-        snode.root.classList.remove("hidden");
+        node.chipsBoxEl.innerHTML = renderChipStackSVG(p.stack, { variant: "stack" });
+        node.chipsBoxEl.title = `${displayNameOf(p.name)}: ${formatChipBreakdownTooltip(p.stack, { realistic: true })}`;
+        node.chipsBoxEl.classList.remove("is-empty");
       } else {
-        snode.root.innerHTML = "";
-        snode.root.classList.add("hidden");
+        node.chipsBoxEl.innerHTML = "";
+        node.chipsBoxEl.title = "";
+        node.chipsBoxEl.classList.add("is-empty");
       }
     }
 
@@ -1469,7 +1457,7 @@ function renderSeats(table) {
           leftPct: stackLeftPct,
           topPct: stackTopPct,
           amount: handNet,
-          stackEl: snode.root,
+          stackEl: node.chipsBoxEl,
         });
       } else if (handNet < 0) {
         lossTargets.push({
@@ -1484,7 +1472,7 @@ function renderSeats(table) {
         leftPct: stackLeftPct,
         topPct: stackTopPct,
         amount: p.hand_winnings,
-        stackEl: snode.root,
+        stackEl: node.chipsBoxEl,
       });
     }
   });

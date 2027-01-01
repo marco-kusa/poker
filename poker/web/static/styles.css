@@ -1445,6 +1445,37 @@ body.is-resizing-sidebar * {
   visibility: hidden;
 }
 
+/* Embedded player chip stack sub-box at the bottom of .seat-box */
+.seat-chips-box {
+  margin: 4px -10px -5px;
+  padding: 4px 8px 3px;
+  min-height: 28px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.28);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0 0 8px 8px;
+  overflow: hidden;
+}
+.seat-chips-box svg {
+  display: block;
+  max-height: 26px;
+  width: auto;
+  max-width: 100%;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+}
+.seat-chips-box.is-empty {
+  opacity: 0.35;
+}
+.seats-layer.table-dense .seat-chips-box {
+  min-height: 23px;
+  padding: 3px 6px 2px;
+}
+.seats-layer.table-dense .seat-chips-box svg {
+  max-height: 21px;
+}
+
 .seat-badge.folded { color: var(--text-muted); }
 .seat-badge.sitting-out { color: #94a3b8; letter-spacing: 0.8px; font-weight: 800; }
 .seat-badge.allin { color: var(--red); }
