@@ -368,8 +368,10 @@ class Hand(object):
         if players is not None:
             for p in players:
                 p.reset_for_hand()
+            self.seat_order = [p.name for p in players]
             self.players = deque(players)
         else:
+            self.seat_order = []
             self.players = deque(
                 [Player(*args, **kwargs) for args, kwargs in PLAYERS()]
             )
@@ -1003,6 +1005,7 @@ class Hand(object):
             "curbet": self.curbet,
             "minbet": self.minbet,
             "players": players_data,
+            "seat_order": list(getattr(self, "seat_order", [])),
             "turn": self.get_turn_context(),
             "history": [list(entry) for entry in self.history],
             "showdown": [

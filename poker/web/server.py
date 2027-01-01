@@ -992,6 +992,21 @@ def create_app(
                         lt = hub.room.get_table(table_id)
                         await lt.set_absent(username, bool(msg.get("absent", True)))
                         hub.room.save_state()
+                    elif mtype == "REPLAY_SIMULATION":
+                        if not user.is_admin:
+                            raise InvalidActionError("Only admins can control simulations")
+                        lt = hub.room.get_table(table_id)
+                        await lt.replay_simulation()
+                    elif mtype == "CLOSE_SIMULATION":
+                        if not user.is_admin:
+                            raise InvalidActionError("Only admins can control simulations")
+                        await hub.room.delete_table(table_id, deleted_by=username)
+                        await hub.broadcast_sync_all(
+                            extra_message={
+                                "type": "TABLE_DELETED",
+                                "table_id": table_id,
+                            }
+                        )
                     elif mtype == "SET_SHOW_CARDS":
                         lt = hub.room.get_table(table_id)
                         await lt.set_show_cards(username, bool(msg.get("show")))

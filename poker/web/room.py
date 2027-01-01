@@ -332,6 +332,7 @@ class LiveTable:
         self.created_by: Optional[str] = config.get("created_by")
         self.is_simulation = bool(config.get("is_simulation", False))
         self.simulation_id: Optional[str] = config.get("simulation_id")
+        self.simulation_finished = False
 
         # Tournament-specific configuration & live state
         self.tournament_buy_in = int(config.get("tournament_buy_in", self.default_buy_in))
@@ -1053,15 +1054,16 @@ class LiveTable:
                                 waited += 0.15
 
                     if self.is_simulation:
+                        async with self.controller.lock:
+                            self.simulation_finished = True
+                            self.paused = True
+                            self.pause_reason = "Simulation complete"
+                            self.controller._paused = True
                         await self.on_broadcast(
                             self.id,
-                            {
-                                "type": "SIMULATION_FINISHED",
-                                "table_id": self.id,
-                                "table_name": self.name,
-                            },
+                            {"type": "SEAT_UPDATED", "table_id": self.id},
                         )
-                        break
+                        continue
                 except asyncio.CancelledError:
                     raise
                 except Exception:
@@ -1069,6 +1071,35 @@ class LiveTable:
                     await asyncio.sleep(0.5)
         except asyncio.CancelledError:
             return
+
+    async def replay_simulation(self):
+        """Reset fake players and replay the simulation script from the start."""
+        if not self.is_simulation or self.simulation_id not in SIMULATION_SCENARIOS:
+            raise InvalidActionError("Not a simulation table")
+        sim_cfg = SIMULATION_SCENARIOS[self.simulation_id]
+        sim_delay = sim_cfg.get("action_delay", (0.75, 0.85)) if self.bot_delay else (0.0, 0.0)
+        async with self.controller.lock:
+            seats = [
+                Player(
+                    pname,
+                    ValueContainer(int(sim_cfg["starting_stack"])),
+                    agent=ScriptedSimBot(sim_cfg["script_fn"], delay=sim_delay),
+                    is_bot=True,
+                )
+                for pname in sim_cfg["player_names"]
+            ]
+            self.table.seats = seats
+            self.table.dealer_idx = 0
+            self.table.current_hand = None
+            self.table.status = "between_hands"
+            self.table.session_over_reason = None
+            self.simulation_finished = False
+            self.paused = False
+            self.pause_reason = None
+            self.controller._paused = False
+        await self.on_broadcast(
+            self.id, {"type": "SEAT_UPDATED", "table_id": self.id}
+        )
 
     async def sit_in(self, username: str, buy_in: Optional[int] = None):
         if self.is_simulation:
@@ -1424,6 +1455,7 @@ class LiveTable:
         state["min_buy_in"] = self.min_buy_in
         state["game_type"] = self.game_type
         state["is_simulation"] = self.is_simulation
+        state["simulation_finished"] = bool(self.simulation_finished)
         state["blinds"] = self._blinds_label()
         state["tournament"] = self._tournament_info()
         state["max_buy_in"] = self.max_buy_in

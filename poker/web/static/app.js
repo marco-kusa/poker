@@ -987,12 +987,28 @@ function getOrderedSeats(table) {
       handByName.set(p.name, p);
     }
   }
+  const seatByName = new Map();
+  for (const s of table.seats || []) {
+    seatByName.set(s.name, s);
+  }
 
   const base = [];
   const seen = new Set();
+  // Preserve exact physical seat order during a hand (prevents seats shifting when a player busts at showdown)
+  if (hand && Array.isArray(hand.seat_order) && hand.seat_order.length) {
+    for (const name of hand.seat_order) {
+      const p = handByName.get(name) || seatByName.get(name);
+      if (p && !seen.has(name)) {
+        base.push(p);
+        seen.add(name);
+      }
+    }
+  }
   for (const s of table.seats || []) {
-    base.push(handByName.get(s.name) || s);
-    seen.add(s.name);
+    if (!seen.has(s.name)) {
+      base.push(handByName.get(s.name) || s);
+      seen.add(s.name);
+    }
   }
   if (hand && hand.players) {
     for (const p of hand.players) {
@@ -2458,6 +2474,8 @@ function renderHistoryAndSeatPanel(table) {
   const maxAdd = Math.min(wallet, Math.max(0, (table.max_buy_in || 0) - myStack - pendingTopUp));
   const seatKey = JSON.stringify({
     tid: table.table_id,
+    isSim: Boolean(table.is_simulation),
+    simFinished: Boolean(table.simulation_finished),
     seated: table.human_seated,
     humanAbsent: Boolean(table.human_absent),
     tournStatus: table.tournament?.status || null,
@@ -2480,7 +2498,29 @@ function renderHistoryAndSeatPanel(table) {
     state._sitOutTimerId = null;
   }
 
-  if (table.human_seated) {
+  if (table.is_simulation) {
+    if (els.sitoutFloatingBanner) els.sitoutFloatingBanner.classList.add("hidden");
+    const done = Boolean(table.simulation_finished);
+    els.seatPanel.innerHTML = `
+      <div class="${done ? "pos" : "muted"}" style="font-size:12px; font-weight:${done ? "700" : "400"};">
+        ${done ? "Simulation complete — replay or close this table?" : "Simulation running (ephemeral, fake players)…"}
+      </div>
+      <div style="display:flex; gap:6px; margin-top:4px;">
+        ${done ? `<button id="btn-sim-replay" class="btn btn-primary btn-sm" style="flex:1;">▶ Replay</button>` : ""}
+        <button id="btn-sim-close" class="btn btn-danger btn-sm" style="flex:1;">✕ Close Table</button>
+      </div>
+    `;
+    const btnReplay = document.getElementById("btn-sim-replay");
+    if (btnReplay) {
+      btnReplay.onclick = () =>
+        sendMsg({ type: "REPLAY_SIMULATION", table_id: table.table_id });
+    }
+    const btnClose = document.getElementById("btn-sim-close");
+    if (btnClose) {
+      btnClose.onclick = () =>
+        sendMsg({ type: "CLOSE_SIMULATION", table_id: table.table_id });
+    }
+  } else if (table.human_seated) {
     if (els.sitoutFloatingBanner && (!table.human_seated || !table.sitting_out)) {
       els.sitoutFloatingBanner.classList.add("hidden");
     }
