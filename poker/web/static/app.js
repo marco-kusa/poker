@@ -427,7 +427,7 @@ function resetTableCaches() {
   }
   state.betNodes.clear();
   if (els.betsLayer) {
-    els.betsLayer.querySelectorAll(".flying-bet-chips, .flying-award-chips").forEach((n) => n.remove());
+    els.betsLayer.querySelectorAll(".flying-bet-chips, .flying-award-chips, .flying-loss-badge").forEach((n) => n.remove());
   }
   state.lastHandId = null;
   state.lastStreet = null;
@@ -724,15 +724,15 @@ function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl
 
   const anim = flyer.animate(
     [
-      { transform: "translate(-50%, -50%) scale(0.75)", opacity: 0 },
-      { transform: `translate(calc(-50% + ${dxPx * 0.14}px), calc(-50% + ${dyPx * 0.14}px)) scale(1.06)`, opacity: 1, offset: 0.14 },
-      { transform: `translate(calc(-50% + ${dxPx * 0.88}px), calc(-50% + ${dyPx * 0.88}px)) scale(1)`, opacity: 1, offset: 0.84 },
-      { transform: `translate(calc(-50% + ${dxPx}px), calc(-50% + ${dyPx}px)) scale(0.8)`, opacity: 0 },
+      { transform: "translate(-50%, -50%) scale(0.82)", opacity: 0 },
+      { transform: `translate(calc(-50% + ${dxPx * 0.1}px), calc(-50% + ${dyPx * 0.1}px)) scale(1.06)`, opacity: 1, offset: 0.1 },
+      { transform: `translate(calc(-50% + ${dxPx * 0.9}px), calc(-50% + ${dyPx * 0.9}px)) scale(1.02)`, opacity: 1, offset: 0.86 },
+      { transform: `translate(calc(-50% + ${dxPx}px), calc(-50% + ${dyPx}px)) scale(0.84)`, opacity: 0 },
     ],
     {
-      duration: 1150,
+      duration: 2100,
       delay: delayMs,
-      easing: "cubic-bezier(0.22, 0.85, 0.3, 1)",
+      easing: "cubic-bezier(0.22, 0.82, 0.3, 1)",
       fill: "forwards",
     }
   );
@@ -744,7 +744,47 @@ function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl
       stackNodeEl.classList.remove("stack-receive");
       void stackNodeEl.offsetWidth;
       stackNodeEl.classList.add("stack-receive");
-    }, delayMs + 900);
+    }, delayMs + 1750);
+  }
+}
+
+function animatePlayerLoss(stackLeftPct, stackTopPct, lossAmount, seatEl, delayMs = 0) {
+  if (!els.betsLayer || !lossAmount || lossAmount <= 0) return;
+  const layerRect = els.betsLayer.getBoundingClientRect();
+  if (!layerRect.width || !layerRect.height) return;
+
+  const badge = document.createElement("div");
+  badge.className = "flying-loss-badge";
+  badge.style.left = `${stackLeftPct}%`;
+  badge.style.top = `${stackTopPct - (18 / layerRect.height) * 100}%`;
+  badge.style.opacity = "0";
+  badge.textContent = `-$${lossAmount.toLocaleString()}`;
+  els.betsLayer.appendChild(badge);
+
+  const anim = badge.animate(
+    [
+      { transform: "translate(-50%, -50%) translateY(0px) scale(0.88)", opacity: 0 },
+      { transform: "translate(-50%, -50%) translateY(-8px) scale(1.04)", opacity: 1, offset: 0.14 },
+      { transform: "translate(-50%, -50%) translateY(-18px) scale(1)", opacity: 1, offset: 0.82 },
+      { transform: "translate(-50%, -50%) translateY(-28px) scale(0.92)", opacity: 0 },
+    ],
+    {
+      duration: 2100,
+      delay: delayMs,
+      easing: "cubic-bezier(0.22, 0.82, 0.3, 1)",
+      fill: "forwards",
+    }
+  );
+  anim.onfinish = () => badge.remove();
+  anim.oncancel = () => badge.remove();
+
+  if (seatEl) {
+    setTimeout(() => {
+      seatEl.classList.remove("seat-loss-flash");
+      void seatEl.offsetWidth;
+      seatEl.classList.add("seat-loss-flash");
+      setTimeout(() => seatEl.classList.remove("seat-loss-flash"), 1350);
+    }, delayMs);
   }
 }
 
@@ -873,6 +913,7 @@ function renderSeats(table) {
   let dealerStackNode = null;
   let anyBetSwept = false;
   const awardTargets = [];
+  const lossTargets = [];
   const disconnectedSet = new Set(table.disconnected_players || []);
 
   seats.forEach((p, i) => {
@@ -1059,23 +1100,40 @@ function renderSeats(table) {
         amount: p.hand_winnings,
         stackEl: snode.root,
       });
+    } else if (inHand && hand.phase === "HAND_OVER" && typeof p.starting_stack === "number") {
+      const net = Number(p.stack ?? 0) - Number(p.starting_stack);
+      if (net < 0) {
+        lossTargets.push({
+          leftPct: stackLeftPct,
+          topPct: stackTopPct,
+          loss: Math.abs(net),
+          seatEl: node.root,
+        });
+      }
     }
   });
 
-  // At hand end, slowly ship the won chips from the center pot to each winner's stack
+  // At hand end, slowly ship won chips to winners and animate losses on losing players
   if (inHand && hand.phase === "HAND_OVER" && state.awardedHandId !== handId) {
     state.awardedHandId = handId;
-    if (awardTargets.length > 0) {
-      const awardDelay = anyBetSwept ? 620 : 120;
-      for (const target of awardTargets) {
-        animatePotAwardToStack(
-          target.leftPct,
-          target.topPct,
-          target.amount,
-          target.stackEl,
-          awardDelay
-        );
-      }
+    const awardDelay = anyBetSwept ? 620 : 120;
+    for (const target of awardTargets) {
+      animatePotAwardToStack(
+        target.leftPct,
+        target.topPct,
+        target.amount,
+        target.stackEl,
+        awardDelay
+      );
+    }
+    for (const target of lossTargets) {
+      animatePlayerLoss(
+        target.leftPct,
+        target.topPct,
+        target.loss,
+        target.seatEl,
+        awardDelay
+      );
     }
   }
 
