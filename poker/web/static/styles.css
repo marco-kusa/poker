@@ -8,6 +8,7 @@
   --felt-mid: #135c38;
   --felt-dark: #0a3822;
   --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.22);
   --text-main: #eef2f7;
   --text-muted: #8b98ab;
   --gold: #e5c16c;
@@ -215,6 +216,7 @@
   --bg-elevated: #efeae0;
   --bg-bar: rgba(250, 247, 240, 0.96);
   --border-subtle: rgba(24, 32, 44, 0.13);
+  --border-strong: rgba(24, 32, 44, 0.26);
   --text-main: #18202c;
   --text-muted: #5a6577;
   --gold: #a6761d;
@@ -247,6 +249,7 @@
   --bg-elevated: #edf1f7;
   --bg-bar: rgba(248, 250, 253, 0.96);
   --border-subtle: rgba(15, 23, 42, 0.12);
+  --border-strong: rgba(15, 23, 42, 0.25);
   --text-main: #0f172a;
   --text-muted: #526075;
   --gold: #9a6e19;
@@ -279,6 +282,7 @@
   --bg-elevated: #e5f0e9;
   --bg-bar: rgba(244, 250, 246, 0.96);
   --border-subtle: rgba(18, 38, 28, 0.13);
+  --border-strong: rgba(18, 38, 28, 0.26);
   --text-main: #13261c;
   --text-muted: #4b6357;
   --gold: #9a7018;
@@ -311,6 +315,7 @@
   --bg-elevated: #efe5d7;
   --bg-bar: rgba(251, 246, 238, 0.96);
   --border-subtle: rgba(38, 26, 16, 0.13);
+  --border-strong: rgba(38, 26, 16, 0.26);
   --text-main: #211710;
   --text-muted: #695748;
   --gold: #9e6718;
@@ -358,6 +363,10 @@
 :root[data-bg-theme="alabaster"] .admin-user-row,
 :root[data-bg-theme="sage_light"] .admin-user-row,
 :root[data-bg-theme="sand"] .admin-user-row,
+:root[data-bg-theme="ivory"] .lobby-table-row,
+:root[data-bg-theme="alabaster"] .lobby-table-row,
+:root[data-bg-theme="sage_light"] .lobby-table-row,
+:root[data-bg-theme="sand"] .lobby-table-row,
 :root[data-bg-theme="ivory"] .active-seat-row,
 :root[data-bg-theme="alabaster"] .active-seat-row,
 :root[data-bg-theme="sage_light"] .active-seat-row,
@@ -371,7 +380,149 @@
 :root[data-bg-theme="ivory"] .history-item .h-player.you,
 :root[data-bg-theme="alabaster"] .history-item .h-player.you,
 :root[data-bg-theme="sage_light"] .history-item .h-player.you,
-:root[data-bg-theme="sand"] .history-item .h-player.you {
+:root[data-bg-theme="sand"] .history-item .h-player.you,
+:root[data-bg-theme="ivory"] .prev-result-row .r-name.you,
+:root[data-bg-theme="alabaster"] .prev-result-row .r-name.you,
+:root[data-bg-theme="sage_light"] .prev-result-row .r-name.you,
+:root[data-bg-theme="sand"] .prev-result-row .r-name.you {
+  color: #1d4ed8;
+}
+:root[data-bg-theme="ivory"] .login-error,
+:root[data-bg-theme="alabaster"] .login-error,
+:root[data-bg-theme="sage_light"] .login-error,
+:root[data-bg-theme="sand"] .login-error {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(220, 38, 38, 0.45);
+  color: #991b1b;
+}
+:root[data-bg-theme="ivory"] .role-pill.admin,
+:root[data-bg-theme="alabaster"] .role-pill.admin,
+:root[data-bg-theme="sage_light"] .role-pill.admin,
+:root[data-bg-theme="sand"] .role-pill.admin {
+  background: rgba(126, 34, 206, 0.13);
+  color: #6b21a8;
+}
+:root[data-bg-theme="ivory"] .role-pill.user,
+:root[data-bg-theme="alabaster"] .role-pill.user,
+:root[data-bg-theme="sage_light"] .role-pill.user,
+:root[data-bg-theme="sand"] .role-pill.user,
+:root[data-bg-theme="ivory"] .role-pill.status-human-only,
+:root[data-bg-theme="alabaster"] .role-pill.status-human-only,
+:root[data-bg-theme="sage_light"] .role-pill.status-human-only,
+:root[data-bg-theme="sand"] .role-pill.status-human-only {
+  background: rgba(2, 132, 199, 0.13);
+  color: #0369a1;
+}
+:root[data-bg-theme="ivory"] .role-pill.status-joined,
+:root[data-bg-theme="alabaster"] .role-pill.status-joined,
+:root[data-bg-theme="sage_light"] .role-pill.status-joined,
+:root[data-bg-theme="sand"] .role-pill.status-joined,
+:root[data-bg-theme="ivory"] .role-pill.cash-pill,
+:root[data-bg-theme="alabaster"] .role-pill.cash-pill,
+:root[data-bg-theme="sage_light"] .role-pill.cash-pill,
+:root[data-bg-theme="sand"] .role-pill.cash-pill,
+:root[data-bg-theme="ivory"] .role-pill.gpu-table-pill,
+:root[data-bg-theme="alabaster"] .role-pill.gpu-table-pill,
+:root[data-bg-theme="sage_light"] .role-pill.gpu-table-pill,
+:root[data-bg-theme="sand"] .role-pill.gpu-table-pill {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+:root[data-bg-theme="ivory"] .role-pill.status-paused,
+:root[data-bg-theme="alabaster"] .role-pill.status-paused,
+:root[data-bg-theme="sage_light"] .role-pill.status-paused,
+:root[data-bg-theme="sand"] .role-pill.status-paused,
+:root[data-bg-theme="ivory"] .role-pill.tournament-pill,
+:root[data-bg-theme="alabaster"] .role-pill.tournament-pill,
+:root[data-bg-theme="sage_light"] .role-pill.tournament-pill,
+:root[data-bg-theme="sand"] .role-pill.tournament-pill {
+  background: rgba(217, 119, 6, 0.15);
+  color: #92400e;
+}
+:root[data-bg-theme="ivory"] .admin-reveal-toggle,
+:root[data-bg-theme="alabaster"] .admin-reveal-toggle,
+:root[data-bg-theme="sage_light"] .admin-reveal-toggle,
+:root[data-bg-theme="sand"] .admin-reveal-toggle {
+  color: #6b21a8;
+}
+:root[data-bg-theme="ivory"] .hero-info .hand-rank-pill,
+:root[data-bg-theme="alabaster"] .hero-info .hand-rank-pill,
+:root[data-bg-theme="sage_light"] .hero-info .hand-rank-pill,
+:root[data-bg-theme="sand"] .hero-info .hand-rank-pill {
+  background: rgba(2, 132, 199, 0.13);
+  border-color: rgba(2, 132, 199, 0.35);
+  color: #0369a1;
+}
+:root[data-bg-theme="ivory"] .seat-order-badge.order-bb,
+:root[data-bg-theme="alabaster"] .seat-order-badge.order-bb,
+:root[data-bg-theme="sage_light"] .seat-order-badge.order-bb,
+:root[data-bg-theme="sand"] .seat-order-badge.order-bb {
+  color: #c2410c;
+  border-color: rgba(194, 65, 12, 0.65);
+}
+:root[data-bg-theme="ivory"] .btn-default-action,
+:root[data-bg-theme="alabaster"] .btn-default-action,
+:root[data-bg-theme="sage_light"] .btn-default-action,
+:root[data-bg-theme="sand"] .btn-default-action,
+:root[data-bg-theme="ivory"] .btn-preselect.is-selected,
+:root[data-bg-theme="alabaster"] .btn-preselect.is-selected,
+:root[data-bg-theme="sage_light"] .btn-preselect.is-selected,
+:root[data-bg-theme="sand"] .btn-preselect.is-selected {
+  box-shadow: 0 0 0 2px var(--text-main), 0 0 12px color-mix(in srgb, var(--gold) 65%, transparent);
+}
+:root[data-bg-theme="ivory"] .street-preflop,
+:root[data-bg-theme="alabaster"] .street-preflop,
+:root[data-bg-theme="sage_light"] .street-preflop,
+:root[data-bg-theme="sand"] .street-preflop {
+  background: rgba(79, 70, 229, 0.14) !important;
+  color: #3730a3 !important;
+}
+:root[data-bg-theme="ivory"] .street-flop,
+:root[data-bg-theme="alabaster"] .street-flop,
+:root[data-bg-theme="sage_light"] .street-flop,
+:root[data-bg-theme="sand"] .street-flop {
+  background: rgba(5, 150, 105, 0.14) !important;
+  color: #065f46 !important;
+}
+:root[data-bg-theme="ivory"] .street-turn,
+:root[data-bg-theme="alabaster"] .street-turn,
+:root[data-bg-theme="sage_light"] .street-turn,
+:root[data-bg-theme="sand"] .street-turn {
+  background: rgba(217, 119, 6, 0.16) !important;
+  color: #92400e !important;
+}
+:root[data-bg-theme="ivory"] .street-river,
+:root[data-bg-theme="alabaster"] .street-river,
+:root[data-bg-theme="sage_light"] .street-river,
+:root[data-bg-theme="sand"] .street-river {
+  background: rgba(225, 29, 72, 0.14) !important;
+  color: #9f1239 !important;
+}
+:root[data-bg-theme="ivory"] .history-item .h-action.act-check,
+:root[data-bg-theme="alabaster"] .history-item .h-action.act-check,
+:root[data-bg-theme="sage_light"] .history-item .h-action.act-check,
+:root[data-bg-theme="sand"] .history-item .h-action.act-check { color: #0369a1; }
+:root[data-bg-theme="ivory"] .history-item .h-action.act-call,
+:root[data-bg-theme="alabaster"] .history-item .h-action.act-call,
+:root[data-bg-theme="sage_light"] .history-item .h-action.act-call,
+:root[data-bg-theme="sand"] .history-item .h-action.act-call { color: #1d4ed8; }
+:root[data-bg-theme="ivory"] .history-item .h-action.act-raise,
+:root[data-bg-theme="alabaster"] .history-item .h-action.act-raise,
+:root[data-bg-theme="sage_light"] .history-item .h-action.act-raise,
+:root[data-bg-theme="sand"] .history-item .h-action.act-raise { color: #b45309; }
+:root[data-bg-theme="ivory"] .history-item .h-action.act-allin,
+:root[data-bg-theme="alabaster"] .history-item .h-action.act-allin,
+:root[data-bg-theme="sage_light"] .history-item .h-action.act-allin,
+:root[data-bg-theme="sand"] .history-item .h-action.act-allin { color: #b91c1c; }
+:root[data-bg-theme="ivory"] .history-item .h-action.act-post,
+:root[data-bg-theme="alabaster"] .history-item .h-action.act-post,
+:root[data-bg-theme="sage_light"] .history-item .h-action.act-post,
+:root[data-bg-theme="sand"] .history-item .h-action.act-post { color: #6d28d9; }
+:root[data-bg-theme="ivory"] .prev-street-tag,
+:root[data-bg-theme="alabaster"] .prev-street-tag,
+:root[data-bg-theme="sage_light"] .prev-street-tag,
+:root[data-bg-theme="sand"] .prev-street-tag {
+  background: rgba(37, 99, 235, 0.14);
   color: #1d4ed8;
 }
 :root[data-bg-theme="ivory"] .tab-btn,
@@ -1163,18 +1314,13 @@ body.is-resizing-sidebar .table-stage-top-right {
 }
 
 .table-stage-top-right {
-  position: fixed;
-  top: 118px;
-  right: calc(var(--sidebar-width, 296px) + 32px);
+  position: absolute;
+  top: 10px;
+  right: 14px;
   z-index: 26;
   display: inline-flex;
   align-items: flex-start;
   gap: 8px;
-  transition: right 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.workspace.sidebar-collapsed .table-stage-top-right {
-  right: calc(52px * var(--ui-zoom, 1) + 24px);
 }
 
 .table-zoom-stack {
@@ -1464,7 +1610,7 @@ body.is-resizing-sidebar * {
   border-radius: 10px;
   background: rgba(10, 15, 24, 0.88);
   border: 1px solid rgba(229, 193, 108, 0.5);
-  color: var(--text-main);
+  color: #eef2f7;
   font-size: 13px;
   font-weight: 600;
   text-align: center;
@@ -3700,6 +3846,21 @@ body.is-resizing-sidebar * {
   border: 1px solid rgba(52, 211, 153, 0.5);
 }
 
+.role-pill.status-joined {
+  background: rgba(46, 204, 113, 0.18);
+  color: #6ee7b7;
+}
+
+.role-pill.status-paused {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+.role-pill.status-human-only {
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+}
+
 .lobby-gpu-switch {
   font-size: 11.5px;
   font-weight: 700;
@@ -3765,6 +3926,8 @@ body.is-resizing-sidebar * {
 
 .modal-card {
   width: min(480px, 100%);
+  max-height: calc((100vh - 32px) / var(--ui-zoom, 1));
+  overflow-y: auto;
   background: var(--bg-panel);
   border: 1px solid rgba(229, 193, 108, 0.35);
   border-radius: 14px;
@@ -3808,7 +3971,8 @@ body.is-resizing-sidebar * {
 
 .form-field input[type="text"],
 .form-field input[type="password"],
-.form-field input[type="number"] {
+.form-field input[type="number"],
+.form-field select {
   background: var(--bg-deep);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -3819,7 +3983,8 @@ body.is-resizing-sidebar * {
   outline: none;
 }
 
-.form-field input:focus {
+.form-field input:focus,
+.form-field select:focus {
   border-color: var(--gold);
 }
 
@@ -4020,7 +4185,7 @@ body.is-resizing-sidebar * {
 }
 
 /* Urgent background table tab pulse */
-.table-tab.urgent {
+.tab-btn.urgent {
   border-color: var(--gold) !important;
   animation: tabTurnPulse 1.35s ease-in-out infinite;
 }

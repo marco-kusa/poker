@@ -247,6 +247,7 @@ const els = {
   heroInfo: document.getElementById("hero-info"),
   betControls: document.getElementById("bet-controls"),
   betSlider: document.getElementById("bet-slider"),
+  betCurrencyPrefix: document.getElementById("bet-currency-prefix"),
   betInput: document.getElementById("bet-input"),
   actionButtons: document.getElementById("action-buttons"),
   kpiGrid: document.getElementById("kpi-grid"),
@@ -3134,6 +3135,9 @@ function syncBetControls(turn, table = null) {
   els.betSlider.dataset.minAmt = String(defaultVal);
   els.betSlider.dataset.maxAmt = String(maxVal);
   const betStep = Math.max(1, Math.min(10, Number(tbl?.small_blind || 10)));
+  if (els.betCurrencyPrefix) {
+    els.betCurrencyPrefix.classList.toggle("hidden", tbl?.game_type === "tournament");
+  }
   els.betInput.min = String(defaultVal);
   els.betInput.max = String(maxVal);
   els.betInput.step = String(betStep);
@@ -3771,11 +3775,11 @@ function renderEarningsChartSVG(curve) {
     <svg viewBox="0 0 ${W} ${H}" width="100%" height="185" xmlns="http://www.w3.org/2000/svg">
       <!-- Zero baseline -->
       <line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${W - padR}" y2="${zeroY.toFixed(1)}"
-            stroke="rgba(255,255,255,0.22)" stroke-dasharray="4 4" stroke-width="1"/>
+            stroke="var(--border-strong)" stroke-dasharray="4 4" stroke-width="1"/>
       <!-- Y labels -->
-      <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="10" fill="#8b98ab">${fmtSigned(Math.round(maxY))}</text>
-      <text x="${padL - 6}" y="${zeroY.toFixed(1)}" dy="3" text-anchor="end" font-size="10" fill="#e5c16c">$0</text>
-      <text x="${padL - 6}" y="${H - padB}" text-anchor="end" font-size="10" fill="#8b98ab">${fmtSigned(Math.round(minY))}</text>
+      <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="10" fill="var(--text-muted)">${fmtSigned(Math.round(maxY))}</text>
+      <text x="${padL - 6}" y="${zeroY.toFixed(1)}" dy="3" text-anchor="end" font-size="10" fill="var(--gold)">$0</text>
+      <text x="${padL - 6}" y="${H - padB}" text-anchor="end" font-size="10" fill="var(--text-muted)">${fmtSigned(Math.round(minY))}</text>
       <!-- Area & line -->
       ${pts.length > 1 ? `<path d="${areaPath}" fill="${fill}"/>` : ""}
       ${pts.length > 1 ? `<path d="${linePath}" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>` : ""}
@@ -4451,14 +4455,14 @@ function renderTablesLobby() {
         ? `<span class="role-pill opened-pill">Opened</span>`
         : "";
       const statusBadge = t.human_seated
-        ? `<span class="role-pill user" style="background:rgba(46,204,113,0.18);color:#6ee7b7;">Joined</span>`
+        ? `<span class="role-pill status-joined">Joined</span>`
         : isJoining
         ? `<span class="role-pill user">Joining</span>`
         : t.paused
-        ? `<span class="role-pill" style="background:rgba(245,158,11,0.18);color:#fcd34d;">Paused</span>`
+        ? `<span class="role-pill status-paused">Paused</span>`
         : "";
       const humanOnlyBadge = t.human_only
-        ? `<span class="role-pill" style="background:rgba(56,189,248,0.18);color:#7dd3fc;">Human-Only</span>`
+        ? `<span class="role-pill status-human-only">Human-Only</span>`
         : "";
       const isTournament = t.game_type === "tournament";
       const typeBadge = isTournament
