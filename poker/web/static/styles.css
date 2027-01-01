@@ -1375,12 +1375,19 @@ body.is-resizing-sidebar * {
 }
 
 .playing-card:hover {
-  scale: 1.3;
+  scale: 1.25;
   z-index: 60;
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
 }
 
-.seat:has(.playing-card:hover),
+/* On player hole cards, zoom both cards together as a hand */
+.seat-cards .playing-card:hover {
+  scale: 1;
+  z-index: 1;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+}
+
+.seat:has(.seat-cards:hover),
 .board-cards > *:has(.playing-card:hover) {
   z-index: 60;
 }
@@ -1544,6 +1551,20 @@ body.is-resizing-sidebar * {
   align-items: center;
   justify-content: center;
   min-height: 124px;
+  position: relative;
+  z-index: 1;
+  scale: 1;
+  transform-origin: center bottom;
+  transition: scale 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.seat-cards:has(.playing-card):hover {
+  scale: 1.25;
+  z-index: 60;
+}
+
+.seat-cards:has(.playing-card):hover .playing-card {
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
 }
 
 .seat-box {
