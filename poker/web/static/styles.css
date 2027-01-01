@@ -1257,6 +1257,47 @@ body.is-resizing-sidebar * {
   will-change: transform, opacity;
 }
 
+.flying-award-chips {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px 4px 8px;
+  border-radius: 999px;
+  background: rgba(8, 22, 16, 0.94);
+  border: 1.5px solid rgba(46, 204, 113, 0.82);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6), 0 0 14px rgba(46, 204, 113, 0.38);
+  pointer-events: none;
+  z-index: 13;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+
+.flying-award-amt {
+  color: #6ee7b7;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.table-chip-stack.stack-receive {
+  animation: stackReceivePulse 0.65s ease-out;
+}
+
+@keyframes stackReceivePulse {
+  0% {
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+  }
+  45% {
+    filter: drop-shadow(0 0 14px rgba(46, 204, 113, 0.95)) drop-shadow(0 0 6px rgba(253, 230, 138, 0.75));
+  }
+  100% {
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+  }
+}
+
 .table-chip-stack {
   position: absolute;
   transform: translate(-50%, -100%);

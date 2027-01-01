@@ -72,6 +72,7 @@ const state = {
   betNodes: new Map(),
   lastHandId: null,
   lastStreet: null,
+  awardedHandId: null,
   _potPulseTimer: null,
   // Active turn timer state synced from server
   activeTimer: null,
@@ -389,10 +390,11 @@ function resetTableCaches() {
   }
   state.betNodes.clear();
   if (els.betsLayer) {
-    els.betsLayer.querySelectorAll(".flying-bet-chips").forEach((n) => n.remove());
+    els.betsLayer.querySelectorAll(".flying-bet-chips, .flying-award-chips").forEach((n) => n.remove());
   }
   state.lastHandId = null;
   state.lastStreet = null;
+  state.awardedHandId = null;
   els.tableDealerBtn.classList.add("hidden");
   state.lastBoardKeys = ["", "", "", "", ""];
   state.lastPotsKey = "";
@@ -668,6 +670,58 @@ function animateBetMergeToPot(leftPct, topPct, amount) {
   }
 }
 
+function animatePotAwardToStack(targetLeftPct, targetTopPct, amount, stackNodeEl, delayMs = 0) {
+  if (!els.betsLayer || !amount || amount <= 0) return;
+  const layerRect = els.betsLayer.getBoundingClientRect();
+  if (!layerRect.width || !layerRect.height) return;
+
+  let startLeftPct = 50;
+  let startTopPct = 33;
+  const potRect = els.potsBar?.getBoundingClientRect();
+  if (potRect && potRect.width > 0 && potRect.height > 0) {
+    startLeftPct = ((potRect.left + potRect.width * 0.5 - layerRect.left) / layerRect.width) * 100;
+    startTopPct = ((potRect.top + potRect.height * 0.5 - layerRect.top) / layerRect.height) * 100;
+  }
+
+  const flyer = document.createElement("div");
+  flyer.className = "flying-award-chips";
+  flyer.style.left = `${startLeftPct}%`;
+  flyer.style.top = `${startTopPct}%`;
+  flyer.style.opacity = "0";
+  flyer.innerHTML = `<span class="table-bet-chips">${renderChipStackSVG(amount, { variant: "pot" })}</span><span class="flying-award-amt">+$${amount.toLocaleString()}</span>`;
+  els.betsLayer.appendChild(flyer);
+
+  // Target slightly above the bottom-anchored stack base
+  const destTopPct = targetTopPct - (16 / layerRect.height) * 100;
+  const dxPx = ((targetLeftPct - startLeftPct) / 100) * layerRect.width;
+  const dyPx = ((destTopPct - startTopPct) / 100) * layerRect.height;
+
+  const anim = flyer.animate(
+    [
+      { transform: "translate(-50%, -50%) scale(0.75)", opacity: 0 },
+      { transform: `translate(calc(-50% + ${dxPx * 0.14}px), calc(-50% + ${dyPx * 0.14}px)) scale(1.06)`, opacity: 1, offset: 0.14 },
+      { transform: `translate(calc(-50% + ${dxPx * 0.88}px), calc(-50% + ${dyPx * 0.88}px)) scale(1)`, opacity: 1, offset: 0.84 },
+      { transform: `translate(calc(-50% + ${dxPx}px), calc(-50% + ${dyPx}px)) scale(0.8)`, opacity: 0 },
+    ],
+    {
+      duration: 1150,
+      delay: delayMs,
+      easing: "cubic-bezier(0.22, 0.85, 0.3, 1)",
+      fill: "forwards",
+    }
+  );
+  anim.onfinish = () => flyer.remove();
+  anim.oncancel = () => flyer.remove();
+
+  if (stackNodeEl) {
+    setTimeout(() => {
+      stackNodeEl.classList.remove("stack-receive");
+      void stackNodeEl.offsetWidth;
+      stackNodeEl.classList.add("stack-receive");
+    }, delayMs + 900);
+  }
+}
+
 function createSeatNode(name) {
   const root = document.createElement("div");
   root.className = "seat";
@@ -791,6 +845,8 @@ function renderSeats(table) {
 
   let dealerStackCoord = null;
   let dealerStackNode = null;
+  let anyBetSwept = false;
+  const awardTargets = [];
   const disconnectedSet = new Set(table.disconnected_players || []);
 
   seats.forEach((p, i) => {
@@ -964,11 +1020,38 @@ function renderSeats(table) {
       // When bets clear on street advance or hand end, sweep the chips into the center pot
       if (bnode.lastBet > 0 && (streetOrHandChanged || !inHand || hand.phase === "HAND_OVER")) {
         animateBetMergeToPot(bnode.lastLeftPct, bnode.lastTopPct, bnode.lastBet);
+        anyBetSwept = true;
       }
       bnode.lastBet = 0;
       bnode.root.classList.add("hidden");
     }
+
+    if (isWinner && p.hand_winnings > 0) {
+      awardTargets.push({
+        leftPct: stackLeftPct,
+        topPct: stackTopPct,
+        amount: p.hand_winnings,
+        stackEl: snode.root,
+      });
+    }
   });
+
+  // At hand end, slowly ship the won chips from the center pot to each winner's stack
+  if (inHand && hand.phase === "HAND_OVER" && state.awardedHandId !== handId) {
+    state.awardedHandId = handId;
+    if (awardTargets.length > 0) {
+      const awardDelay = anyBetSwept ? 620 : 120;
+      for (const target of awardTargets) {
+        animatePotAwardToStack(
+          target.leftPct,
+          target.topPct,
+          target.amount,
+          target.stackEl,
+          awardDelay
+        );
+      }
+    }
+  }
 
   state.lastHandId = handId;
   state.lastStreet = curStreet;
