@@ -1102,7 +1102,7 @@ html, body {
 
 .table-stage-top-right {
   position: fixed;
-  top: 94px;
+  top: 118px;
   right: calc(var(--sidebar-width, 296px) + 32px);
   z-index: 26;
   display: inline-flex;
@@ -3267,20 +3267,27 @@ body.is-resizing-sidebar * {
 .pos { color: var(--green); }
 .neg { color: var(--red); }
 
-/* Action Dock — fixed height (-25%) so toggling bet controls never resizes the table */
+/* Action Dock — wraps cleanly at high UI zoom so controls never overflow off-screen */
 .action-dock {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  height: 51px;
-  padding: 0 18px;
+  gap: 6px 10px;
+  min-height: 51px;
+  height: auto;
+  max-width: 100%;
+  padding: 5px 14px;
   background: var(--bg-bar);
   border-top: 1px solid var(--border-subtle);
   position: relative;
   z-index: 40;
   overflow: visible;
+}
+
+.action-dock > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .hero-info {
@@ -3315,8 +3322,10 @@ body.is-resizing-sidebar * {
 
 .bet-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
+  max-width: 100%;
   background: var(--bg-elevated);
   padding: 3px 10px;
   border-radius: 10px;
@@ -3325,17 +3334,20 @@ body.is-resizing-sidebar * {
 
 .bet-presets {
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
 }
 
 .bet-slider-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 #bet-slider {
-  width: 136px;
+  width: clamp(72px, 10vw, 136px);
+  max-width: 100%;
   accent-color: var(--gold);
   cursor: pointer;
 }
@@ -3375,8 +3387,10 @@ body.is-resizing-sidebar * {
 
 .action-buttons {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 6px 7px;
+  max-width: 100%;
 }
 
 .action-buttons .btn {

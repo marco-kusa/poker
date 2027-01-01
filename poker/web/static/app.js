@@ -454,7 +454,7 @@ const DEFAULT_UI_ZOOM = 100;
 
 function applyUiZoom(pct, persist = true) {
   const num = Number(pct);
-  const clamped = Math.max(75, Math.min(150, Math.round(Number.isFinite(num) ? num : DEFAULT_UI_ZOOM)));
+  const clamped = Math.max(75, Math.min(200, Math.round(Number.isFinite(num) ? num : DEFAULT_UI_ZOOM)));
   document.documentElement.style.setProperty("--ui-zoom", String(clamped / 100));
   if (els.uiZoomSlider) {
     els.uiZoomSlider.value = String(clamped);
@@ -476,7 +476,7 @@ function applyUiZoom(pct, persist = true) {
   let savedUiZoom = DEFAULT_UI_ZOOM;
   try {
     const raw = Number(localStorage.getItem(UI_ZOOM_KEY));
-    if (Number.isFinite(raw) && raw >= 75 && raw <= 150) savedUiZoom = raw;
+    if (Number.isFinite(raw) && raw >= 75 && raw <= 200) savedUiZoom = raw;
   } catch {}
   applyUiZoom(savedUiZoom, false);
 }
