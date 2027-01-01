@@ -2459,6 +2459,8 @@ function renderHistoryAndSeatPanel(table) {
   const seatKey = JSON.stringify({
     tid: table.table_id,
     seated: table.human_seated,
+    humanAbsent: Boolean(table.human_absent),
+    tournStatus: table.tournament?.status || null,
     sittingOut: Boolean(table.sitting_out),
     pendingSitOut: Boolean(table.pending_sit_out),
     pendingReturn: Boolean(table.pending_return),
