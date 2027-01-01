@@ -2333,9 +2333,102 @@ async function bootstrapAuth() {
   }
 }
 
+function setupSidebarResizer() {
+  const resizer = document.getElementById("sidebar-resizer");
+  const workspace = els.tableView;
+  if (!resizer || !workspace) return;
+
+  const DEFAULT_WIDTH = 296;
+  const MIN_WIDTH = 240;
+  const STORAGE_KEY = "poker_sidebar_width";
+
+  const maxAllowed = () => Math.max(MIN_WIDTH + 60, Math.min(720, Math.floor(window.innerWidth * 0.55)));
+  const clampWidth = (w) => Math.round(Math.max(MIN_WIDTH, Math.min(maxAllowed(), w)));
+
+  let relayoutRaf = 0;
+  const scheduleRelayout = () => {
+    if (relayoutRaf) return;
+    relayoutRaf = requestAnimationFrame(() => {
+      relayoutRaf = 0;
+      const table = state.tableStates[state.selectedTab];
+      if (table) renderSeats(table);
+    });
+  };
+
+  const applyWidth = (w, persist = false) => {
+    const clamped = clampWidth(w);
+    workspace.style.setProperty("--sidebar-width", `${clamped}px`);
+    if (persist) {
+      try {
+        localStorage.setItem(STORAGE_KEY, String(clamped));
+      } catch (_) {}
+    }
+    scheduleRelayout();
+  };
+
+  try {
+    const saved = parseInt(localStorage.getItem(STORAGE_KEY) || "", 10);
+    if (Number.isFinite(saved) && saved >= MIN_WIDTH) {
+      workspace.style.setProperty("--sidebar-width", `${clampWidth(saved)}px`);
+    }
+  } catch (_) {}
+
+  let dragging = false;
+  let activePointerId = null;
+
+  const stopDrag = (persist) => {
+    if (!dragging) return;
+    dragging = false;
+    resizer.classList.remove("is-resizing");
+    document.body.classList.remove("is-resizing-sidebar");
+    if (activePointerId !== null) {
+      try { resizer.releasePointerCapture(activePointerId); } catch (_) {}
+      activePointerId = null;
+    }
+    if (persist) {
+      const current = parseInt(getComputedStyle(workspace).getPropertyValue("--sidebar-width"), 10);
+      if (Number.isFinite(current)) {
+        try { localStorage.setItem(STORAGE_KEY, String(clampWidth(current))); } catch (_) {}
+      }
+    }
+    scheduleRelayout();
+  };
+
+  resizer.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    dragging = true;
+    activePointerId = e.pointerId;
+    resizer.classList.add("is-resizing");
+    document.body.classList.add("is-resizing-sidebar");
+    try { resizer.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  resizer.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const rect = workspace.getBoundingClientRect();
+    applyWidth(rect.right - e.clientX, false);
+  });
+
+  resizer.addEventListener("pointerup", () => stopDrag(true));
+  resizer.addEventListener("pointercancel", () => stopDrag(true));
+
+  resizer.addEventListener("dblclick", () => {
+    applyWidth(DEFAULT_WIDTH, true);
+  });
+
+  window.addEventListener("resize", () => {
+    const current = parseInt(getComputedStyle(workspace).getPropertyValue("--sidebar-width"), 10);
+    if (Number.isFinite(current) && current > maxAllowed()) {
+      workspace.style.setProperty("--sidebar-width", `${clampWidth(current)}px`);
+    }
+  });
+}
+
 window.addEventListener("resize", () => {
   const table = state.tableStates[state.selectedTab];
   if (table) renderSeats(table);
 });
 
+setupSidebarResizer();
 bootstrapAuth();
