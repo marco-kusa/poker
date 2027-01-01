@@ -864,6 +864,8 @@ class PokerRoom:
         self.bankrolls: Dict[str, PlayerBankroll] = {}
         # Per-user, per-table display preferences: username -> { table_id -> {card_style, four_color} }
         self.user_table_prefs: Dict[str, Dict[str, dict]] = {}
+        # Per-user profile & default options (decoupled table display_name + defaults)
+        self.user_settings: Dict[str, dict] = {}
 
         restored = self.state_store.load() if self.state_store is not None else None
         if restored is not None and restored.get("version", 1) >= 2:
@@ -872,6 +874,7 @@ class PokerRoom:
             self._table_counter = restored.get("table_counter", 0)
             self.archived_tables = dict(restored.get("archived_tables", {}))
             self.user_table_prefs = dict(restored.get("user_table_prefs", {}))
+            self.user_settings = dict(restored.get("user_settings", {}))
             for uname in self.auth.users:
                 self._ensure_bankroll(uname)
             for t_snap in restored["tables"]:
@@ -946,6 +949,7 @@ class PokerRoom:
             "tables": [lt.to_snapshot() for lt in self.tables.values()],
             "archived_tables": dict(self.archived_tables),
             "user_table_prefs": dict(self.user_table_prefs),
+            "user_settings": dict(self.user_settings),
         }
         self.state_store.save_atomic(snapshot)
 
@@ -1109,6 +1113,7 @@ class PokerRoom:
             rows.append(
                 {
                     "username": uname,
+                    "display_name": self.get_display_name(uname),
                     "is_admin": acct.is_admin,
                     "balance": br.balance,
                     "chips_in_play": chips_in_play,
@@ -1428,26 +1433,142 @@ class PokerRoom:
                 )
         return seats
 
+    def get_user_settings(self, username: str) -> dict:
+        raw = self.user_settings.get(username, {})
+        display_name = (raw.get("display_name") or "").strip() or username
+        card_style = raw.get("default_card_style", "classic")
+        if card_style not in VALID_CARD_STYLES:
+            card_style = "classic"
+        back_style = raw.get("default_card_back_style", card_style)
+        if back_style not in VALID_CARD_BACK_STYLES:
+            back_style = card_style
+        bg_theme = raw.get("default_bg_theme", "midnight")
+        if bg_theme not in VALID_BG_THEMES:
+            bg_theme = "midnight"
+        table_theme = raw.get("default_table_theme", "emerald")
+        if table_theme not in VALID_TABLE_THEMES:
+            table_theme = "emerald"
+        buyin_bb = raw.get("default_buyin_bb", 100)
+        if buyin_bb not in (0, 50, 100, 150, 200):
+            buyin_bb = 100
+        return {
+            "display_name": display_name,
+            "default_card_style": card_style,
+            "default_card_back_style": back_style,
+            "default_four_color": bool(raw.get("default_four_color", False)),
+            "default_bg_theme": bg_theme,
+            "default_table_theme": table_theme,
+            "auto_focus_bet": bool(raw.get("auto_focus_bet", True)),
+            "default_buyin_bb": buyin_bb,
+        }
+
+    def get_display_name(self, username: str) -> str:
+        return self.get_user_settings(username)["display_name"]
+
+    def get_display_names_map(self) -> Dict[str, str]:
+        return {u: self.get_display_name(u) for u in self.auth.users}
+
+    def update_user_settings(
+        self,
+        username: str,
+        display_name: Optional[str] = None,
+        default_card_style: Optional[str] = None,
+        default_card_back_style: Optional[str] = None,
+        default_four_color: Optional[bool] = None,
+        default_bg_theme: Optional[str] = None,
+        default_table_theme: Optional[str] = None,
+        auto_focus_bet: Optional[bool] = None,
+        default_buyin_bb: Optional[int] = None,
+        apply_to_all_tables: bool = False,
+    ) -> dict:
+        if username not in self.auth.users:
+            raise InvalidActionError(f"Unknown user: {username!r}")
+        cur = self.get_user_settings(username)
+
+        if display_name is not None:
+            clean = display_name.strip()
+            if not clean or len(clean) > 20:
+                raise InvalidActionError(
+                    "Table display name must be between 1 and 20 characters"
+                )
+            lower = clean.lower()
+            for other in self.auth.users:
+                if other == username:
+                    continue
+                if other.lower() == lower or self.get_display_name(other).lower() == lower:
+                    raise InvalidActionError(
+                        f"Table name '{clean}' is already in use by another player"
+                    )
+            cur["display_name"] = clean
+
+        if default_card_style is not None:
+            if default_card_style not in VALID_CARD_STYLES:
+                raise InvalidActionError(f"Unknown card style: {default_card_style!r}")
+            cur["default_card_style"] = default_card_style
+        if default_card_back_style is not None:
+            if default_card_back_style not in VALID_CARD_BACK_STYLES:
+                raise InvalidActionError(
+                    f"Unknown card back style: {default_card_back_style!r}"
+                )
+            cur["default_card_back_style"] = default_card_back_style
+        if default_four_color is not None:
+            cur["default_four_color"] = bool(default_four_color)
+        if default_bg_theme is not None:
+            if default_bg_theme not in VALID_BG_THEMES:
+                raise InvalidActionError(f"Unknown background theme: {default_bg_theme!r}")
+            cur["default_bg_theme"] = default_bg_theme
+        if default_table_theme is not None:
+            if default_table_theme not in VALID_TABLE_THEMES:
+                raise InvalidActionError(f"Unknown table theme: {default_table_theme!r}")
+            cur["default_table_theme"] = default_table_theme
+        if auto_focus_bet is not None:
+            cur["auto_focus_bet"] = bool(auto_focus_bet)
+        if default_buyin_bb is not None:
+            if isinstance(default_buyin_bb, bool) or default_buyin_bb not in (0, 50, 100, 150, 200):
+                raise InvalidActionError("Default buy-in must be 50, 100, 150, 200 BB, or Max (0)")
+            cur["default_buyin_bb"] = int(default_buyin_bb)
+
+        self.user_settings[username] = cur
+
+        if apply_to_all_tables:
+            user_tables = self.user_table_prefs.get(username, {})
+            for tid, pref in list(user_tables.items()):
+                keep_reveal = bool(pref.get("reveal_cards", False))
+                user_tables[tid] = {
+                    "card_style": cur["default_card_style"],
+                    "card_back_style": cur["default_card_back_style"],
+                    "four_color": cur["default_four_color"],
+                    "bg_theme": cur["default_bg_theme"],
+                    "table_theme": cur["default_table_theme"],
+                    "reveal_cards": keep_reveal,
+                }
+
+        self._log("USER_SETTINGS_UPDATED", username=username, settings=cur)
+        self.save_state()
+        return cur
+
     def get_user_table_pref(self, username: str, table_id: str) -> dict:
         acct = self.auth.users.get(username)
         is_admin = bool(acct and acct.is_admin)
+        defaults = self.get_user_settings(username)
         prefs = self.user_table_prefs.get(username, {}).get(table_id, {})
-        style = prefs.get("card_style", "classic")
+        style = prefs.get("card_style", defaults["default_card_style"])
         if style not in VALID_CARD_STYLES:
-            style = "classic"
-        back_style = prefs.get("card_back_style", style)
+            style = defaults["default_card_style"]
+        back_style = prefs.get("card_back_style", defaults["default_card_back_style"])
         if back_style not in VALID_CARD_BACK_STYLES:
-            back_style = style
-        bg_theme = prefs.get("bg_theme", "midnight")
+            back_style = defaults["default_card_back_style"]
+        bg_theme = prefs.get("bg_theme", defaults["default_bg_theme"])
         if bg_theme not in VALID_BG_THEMES:
-            bg_theme = "midnight"
-        table_theme = prefs.get("table_theme", "emerald")
+            bg_theme = defaults["default_bg_theme"]
+        table_theme = prefs.get("table_theme", defaults["default_table_theme"])
         if table_theme not in VALID_TABLE_THEMES:
-            table_theme = "emerald"
+            table_theme = defaults["default_table_theme"]
+        four_color = prefs.get("four_color", defaults["default_four_color"])
         return {
             "card_style": style,
             "card_back_style": back_style,
-            "four_color": bool(prefs.get("four_color", False)),
+            "four_color": bool(four_color),
             "bg_theme": bg_theme,
             "table_theme": table_theme,
             "reveal_cards": bool(prefs.get("reveal_cards", False)) if is_admin else False,
@@ -1545,6 +1666,9 @@ class PokerRoom:
 
         summary = {
             "viewer": viewer,
+            "display_name": self.get_display_name(viewer),
+            "display_names": self.get_display_names_map(),
+            "settings": self.get_user_settings(viewer),
             "is_admin": acct.is_admin if acct else False,
             "tables": tables_summary,
             "bankroll": self.get_bankroll(viewer).to_dict(

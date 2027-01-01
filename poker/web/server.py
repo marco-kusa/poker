@@ -49,6 +49,18 @@ class SetPasswordBody(BaseModel):
     password: str
 
 
+class UpdateUserSettingsBody(BaseModel):
+    display_name: Optional[str] = None
+    default_card_style: Optional[str] = None
+    default_card_back_style: Optional[str] = None
+    default_four_color: Optional[bool] = None
+    default_bg_theme: Optional[str] = None
+    default_table_theme: Optional[str] = None
+    auto_focus_bet: Optional[bool] = None
+    default_buyin_bb: Optional[int] = None
+    apply_to_all_tables: bool = False
+
+
 class WebRoomHub(object):
     """Bridges `PokerRoom` multi-user events and authenticated WebSocket connections."""
 
@@ -237,6 +249,34 @@ def create_app(
     async def api_room(request: Request):
         user = _require_user(request)
         return hub.build_sync_payload(viewer=user.username)
+
+    @app.get("/api/user/settings")
+    async def api_get_user_settings(request: Request):
+        user = _require_user(request)
+        return {"settings": hub.room.get_user_settings(user.username)}
+
+    @app.patch("/api/user/settings")
+    async def api_update_user_settings(
+        body: UpdateUserSettingsBody, request: Request
+    ):
+        user = _require_user(request)
+        try:
+            updated = hub.room.update_user_settings(
+                username=user.username,
+                display_name=body.display_name,
+                default_card_style=body.default_card_style,
+                default_card_back_style=body.default_card_back_style,
+                default_four_color=body.default_four_color,
+                default_bg_theme=body.default_bg_theme,
+                default_table_theme=body.default_table_theme,
+                auto_focus_bet=body.auto_focus_bet,
+                default_buyin_bb=body.default_buyin_bb,
+                apply_to_all_tables=body.apply_to_all_tables,
+            )
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        await hub.broadcast_sync_all()
+        return {"settings": updated}
 
     @app.get("/api/tables/{table_id}/history")
     async def api_live_table_history(table_id: str, request: Request):

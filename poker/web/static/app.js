@@ -74,6 +74,7 @@ const els = {
   currentUserBadge: document.getElementById("current-user-badge"),
   btnLogout: document.getElementById("btn-logout"),
   btnNavBankroll: document.getElementById("btn-nav-bankroll"),
+  btnNavOptions: document.getElementById("btn-nav-options"),
   btnNavAdmin: document.getElementById("btn-nav-admin"),
   // Topbar & Views
   wsStatus: document.getElementById("ws-status"),
@@ -84,7 +85,20 @@ const els = {
   btnEmptyNewTable: document.getElementById("btn-empty-new-table"),
   btnEmptyHistory: document.getElementById("btn-empty-history"),
   bankrollView: document.getElementById("bankroll-view"),
+  optionsView: document.getElementById("options-view"),
   adminView: document.getElementById("admin-view"),
+  // User Options form
+  optionsForm: document.getElementById("user-options-form"),
+  optDisplayName: document.getElementById("opt-display-name"),
+  optLoginHint: document.getElementById("opt-login-hint"),
+  optCardStyle: document.getElementById("opt-card-style"),
+  optCardBack: document.getElementById("opt-card-back"),
+  optTableTheme: document.getElementById("opt-table-theme"),
+  optBgTheme: document.getElementById("opt-bg-theme"),
+  optBuyinBb: document.getElementById("opt-buyin-bb"),
+  optFourColor: document.getElementById("opt-four-color"),
+  optAutoFocus: document.getElementById("opt-auto-focus"),
+  optApplyAll: document.getElementById("opt-apply-all"),
   actionDock: document.getElementById("action-dock"),
   sidebarTableTitle: document.getElementById("sidebar-table-title"),
   btnLiveHistory: document.getElementById("btn-live-history"),
@@ -173,8 +187,14 @@ function fmtSigned(n) {
   return "$0";
 }
 
-function showToast(message) {
+function displayNameOf(username) {
+  if (!username) return "";
+  return state.room?.display_names?.[username] || username;
+}
+
+function showToast(message, isSuccess = false) {
   els.toast.textContent = message;
+  els.toast.classList.toggle("toast-ok", isSuccess);
   els.toast.classList.remove("hidden");
   clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => {
@@ -282,6 +302,7 @@ function connect() {
       state.tableStates = msg.table_states || {};
       if (
         state.selectedTab !== "bankroll" &&
+        state.selectedTab !== "options" &&
         state.selectedTab !== "admin" &&
         !state.tableStates[state.selectedTab]
       ) {
@@ -323,7 +344,7 @@ function selectTab(tabId) {
   if (location.pathname !== newPath) {
     history.replaceState(null, "", newPath);
   }
-  if (tabId !== "bankroll" && tabId !== "admin" && state.renderedTableId !== tabId) {
+  if (tabId !== "bankroll" && tabId !== "options" && tabId !== "admin" && state.renderedTableId !== tabId) {
     resetTableCaches();
   }
   renderAll();
@@ -446,7 +467,14 @@ function renderTopTabs() {
   const bankroll = state.room.bankroll;
   els.walletBalance.textContent = fmtMoney(bankroll.balance);
   els.btnNavBankroll.classList.toggle("active", state.selectedTab === "bankroll");
+  els.btnNavOptions.classList.toggle("active", state.selectedTab === "options");
   els.btnNavAdmin.classList.toggle("active", state.selectedTab === "admin");
+  if (state.user) {
+    const label = state.room.display_name || state.user.username;
+    els.currentUserBadge.textContent = state.user.is_admin
+      ? `${label} (Admin)`
+      : label;
+  }
 
   const tables = state.room.tables || [];
   const activeIds = new Set(tables.map((t) => t.id));
@@ -724,7 +752,7 @@ function renderSeats(table) {
       node.cardsKey = cardsKey;
     }
 
-    node.nameEl.textContent = `${p.name}${isHero ? " (YOU)" : ""}`;
+    node.nameEl.textContent = `${displayNameOf(p.name)}${isHero ? " (YOU)" : ""}`;
     node.botTagEl.classList.toggle("hidden", !p.is_bot);
     node.posEl.textContent = p.position || "";
     node.stackEl.textContent = fmtMoney(p.stack);
@@ -768,7 +796,7 @@ function renderSeats(table) {
       snode.key = stackChipsKey;
       if (p.stack > 0) {
         snode.root.innerHTML = renderChipStackSVG(p.stack, { variant: "stack" });
-        snode.root.title = `${p.name}: ${formatChipBreakdownTooltip(p.stack, { realistic: true })}`;
+        snode.root.title = `${displayNameOf(p.name)}: ${formatChipBreakdownTooltip(p.stack, { realistic: true })}`;
         snode.root.classList.remove("hidden");
       } else {
         snode.root.innerHTML = "";
@@ -874,13 +902,13 @@ function renderBoardAndPots(table) {
       const summary = winners
         .map((w) => {
           const entry = hand.showdown.find((s) => s.player === w.name);
-          return `${w.name} wins $${w.hand_winnings}${entry ? ` (${entry.hand_name})` : ""}`;
+          return `${displayNameOf(w.name)} wins $${w.hand_winnings}${entry ? ` (${entry.hand_name})` : ""}`;
         })
         .join(" • ");
       els.statusBanner.textContent = `SHOWDOWN — ${summary}`;
     } else {
       const summary = winners
-        .map((w) => `${w.name} wins $${w.hand_winnings} (uncontested)`)
+        .map((w) => `${displayNameOf(w.name)} wins $${w.hand_winnings} (uncontested)`)
         .join(" • ");
       els.statusBanner.textContent = summary || "Hand complete — dealing next hand...";
     }
@@ -921,9 +949,10 @@ function renderHistoryEntriesHtml(entries) {
       if (entry.length === 4) {
         const [, name, action] = entry;
         const aCls = getActionClass(action);
+        const label = displayNameOf(name);
         return `
           <div class="history-item">
-            <span class="h-player ${name === state.viewer ? "you" : ""}" title="${name}">${name}</span>
+            <span class="h-player ${name === state.viewer ? "you" : ""}" title="${label}">${label}</span>
             <span class="h-action ${aCls}">${action}</span>
             <span class="h-amt"></span>
           </div>`;
@@ -932,9 +961,10 @@ function renderHistoryEntriesHtml(entries) {
         const [, name, action, amt] = entry;
         const aCls = getActionClass(action);
         const amtHtml = amt ? `<span class="h-amt-box">$${amt}</span>` : "";
+        const label = displayNameOf(name);
         return `
           <div class="history-item">
-            <span class="h-player ${name === state.viewer ? "you" : ""}" title="${name}">${name}</span>
+            <span class="h-player ${name === state.viewer ? "you" : ""}" title="${label}">${label}</span>
             <span class="h-action ${aCls}">${action}</span>
             <span class="h-amt">${amtHtml}</span>
           </div>`;
@@ -974,9 +1004,10 @@ function renderPrevHandResultsHtml(players) {
         .map((p) => {
           const cls = p.net > 0 ? "pos" : p.net < 0 ? "neg" : "muted";
           const isYou = p.name === state.viewer;
+          const label = displayNameOf(p.name);
           return `
             <div class="prev-result-row">
-              <span class="r-name ${isYou ? "you" : ""}">${p.name}</span>
+              <span class="r-name ${isYou ? "you" : ""}">${label}</span>
               <span class="r-net ${cls}">${fmtSigned(p.net)}</span>
             </div>`;
         })
@@ -1115,9 +1146,13 @@ function renderHistoryAndSeatPanel(table) {
     };
   } else {
     const maxAffordable = Math.min(table.max_buy_in, wallet);
+    const prefBb = state.room?.settings?.default_buyin_bb ?? 100;
+    const bbMatch = String(table.blinds || "").match(/\/\$(\d+)/);
+    const bbVal = bbMatch ? Number(bbMatch[1]) : 20;
+    const desiredByPref = prefBb === 0 ? table.max_buy_in : bbVal * prefBb;
     const defaultVal = Math.max(
       table.min_buy_in,
-      Math.min(table.default_buy_in, maxAffordable)
+      Math.min(desiredByPref || table.default_buy_in, maxAffordable)
     );
     const canAfford = wallet >= table.min_buy_in;
     els.seatPanel.innerHTML = `
@@ -1236,10 +1271,12 @@ function syncBetControls(turn) {
   els.betSlider.value = String(amountToSliderPos(defaultVal, defaultVal, maxVal));
   els.betInput.value = String(defaultVal);
 
-  requestAnimationFrame(() => {
-    els.betInput.focus();
-    els.betInput.select();
-  });
+  if (state.room?.settings?.auto_focus_bet !== false) {
+    requestAnimationFrame(() => {
+      els.betInput.focus();
+      els.betInput.select();
+    });
+  }
 }
 
 function renderActionDock(table) {
@@ -1660,6 +1697,7 @@ function renderAdminScreen() {
         <div class="admin-user-row">
           <div>
             <strong>${u.username}</strong>
+            ${u.display_name && u.display_name !== u.username ? `<span class="muted" style="font-size:11px;">(${u.display_name})</span>` : ""}
             <span class="role-pill ${roleCls}">${roleLabel}</span>
             <div class="muted" style="font-size:11px; margin-top:2px;">
               Hands: ${u.hands_played} • P/L: <strong class="${netCls}">${fmtSigned(u.total_net)}</strong>
@@ -1798,23 +1836,43 @@ function renderAdminScreen() {
   }
 }
 
+function renderOptionsScreen() {
+  if (!state.room || !state.user) return;
+  const s = state.room.settings || {};
+  els.optDisplayName.value = s.display_name || state.user.username;
+  els.optLoginHint.textContent = `Login account: ${state.user.username} (unchanged by table display name)`;
+  els.optCardStyle.value = s.default_card_style || "classic";
+  els.optCardBack.value = s.default_card_back_style || "classic";
+  els.optTableTheme.value = s.default_table_theme || "emerald";
+  els.optBgTheme.value = s.default_bg_theme || "midnight";
+  els.optBuyinBb.value = String(s.default_buyin_bb ?? 100);
+  els.optFourColor.checked = Boolean(s.default_four_color);
+  els.optAutoFocus.checked = s.auto_focus_bet !== false;
+  els.optApplyAll.checked = false;
+}
+
 function renderAll() {
   renderTopTabs();
   const isBankroll = state.selectedTab === "bankroll";
+  const isOptions = state.selectedTab === "options";
   const isAdmin = state.selectedTab === "admin";
-  const hasTable = !isBankroll && !isAdmin && Boolean(state.tableStates[state.selectedTab]);
-  const isEmpty = !isBankroll && !isAdmin && !hasTable;
+  const hasTable =
+    !isBankroll && !isOptions && !isAdmin && Boolean(state.tableStates[state.selectedTab]);
+  const isEmpty = !isBankroll && !isOptions && !isAdmin && !hasTable;
 
   els.tableView.classList.toggle("hidden", !hasTable);
   els.emptyRoomView.classList.toggle("hidden", !isEmpty);
   els.actionDock.classList.toggle("hidden", !hasTable);
   els.bankrollView.classList.toggle("hidden", !isBankroll);
+  els.optionsView.classList.toggle("hidden", !isOptions);
   els.adminView.classList.toggle("hidden", !isAdmin);
 
   if (isEmpty) {
     els.btnEmptyHistory.classList.toggle("hidden", !state.user?.is_admin);
   } else if (isBankroll) {
     renderBankrollScreen();
+  } else if (isOptions) {
+    renderOptionsScreen();
   } else if (isAdmin) {
     renderAdminScreen();
   } else {
@@ -1825,7 +1883,37 @@ function renderAll() {
 /* ==================== GLOBAL UI LISTENERS ==================== */
 
 els.btnNavBankroll.addEventListener("click", () => selectTab("bankroll"));
+els.btnNavOptions.addEventListener("click", () => selectTab("options"));
 els.btnNavAdmin.addEventListener("click", () => selectTab("admin"));
+
+els.optionsForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    display_name: els.optDisplayName.value.trim(),
+    default_card_style: els.optCardStyle.value,
+    default_card_back_style: els.optCardBack.value,
+    default_table_theme: els.optTableTheme.value,
+    default_bg_theme: els.optBgTheme.value,
+    default_buyin_bb: Number(els.optBuyinBb.value),
+    default_four_color: els.optFourColor.checked,
+    auto_focus_bet: els.optAutoFocus.checked,
+    apply_to_all_tables: els.optApplyAll.checked,
+  };
+  const res = await apiFetch("/api/user/settings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    showToast(data.detail || "Failed to save options");
+    return;
+  }
+  state.lastHistoryKey = "";
+  state.lastSeatPanelKey = "";
+  els.optApplyAll.checked = false;
+  showToast("Options saved", true);
+});
 
 els.btnLogout.addEventListener("click", async () => {
   await apiFetch("/api/logout", { method: "POST" });

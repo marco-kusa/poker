@@ -386,6 +386,43 @@ class TestMultiUserWebRoom(unittest.TestCase):
             )
             self.assertEqual(live_hist_api.status_code, 200)
             self.assertTrue(live_hist_api.json()["live"])
+            # Verify user options: decoupled table display_name + default preferences
+            opt_res = admin_client.patch(
+                "/api/user/settings",
+                headers={"Authorization": f"Bearer {p1_token}"},
+                json={
+                    "display_name": "SharkOne",
+                    "default_card_style": "noir",
+                    "default_card_back_style": "vintage",
+                    "default_four_color": True,
+                    "default_table_theme": "crimson",
+                    "default_bg_theme": "obsidian",
+                    "default_buyin_bb": 150,
+                    "auto_focus_bet": False,
+                },
+            )
+            self.assertEqual(opt_res.status_code, 200)
+            self.assertEqual(opt_res.json()["settings"]["display_name"], "SharkOne")
+            # Duplicate display_name for another user is rejected
+            dup_res = admin_client.patch(
+                "/api/user/settings",
+                headers={"Authorization": f"Bearer {admin_token}"},
+                json={"display_name": "sharkone"},
+            )
+            self.assertEqual(dup_res.status_code, 400)
+            # Room sync reflects decoupled display_name and inherited table defaults
+            p1_sync = admin_client.get(
+                "/api/room", headers={"Authorization": f"Bearer {p1_token}"}
+            ).json()
+            self.assertEqual(p1_sync["room"]["viewer"], "player1")
+            self.assertEqual(p1_sync["room"]["display_name"], "SharkOne")
+            self.assertEqual(p1_sync["room"]["display_names"]["player1"], "SharkOne")
+            self.assertEqual(p1_sync["table_states"]["main"]["card_style"], "noir")
+            self.assertEqual(p1_sync["table_states"]["main"]["card_back_style"], "vintage")
+            self.assertEqual(p1_sync["table_states"]["main"]["table_theme"], "crimson")
+            self.assertEqual(p1_sync["table_states"]["main"]["bg_theme"], "obsidian")
+            self.assertTrue(p1_sync["table_states"]["main"]["four_color"])
+
             # Restore admin cookie for the rest of the test
             self.assertEqual(
                 _login(

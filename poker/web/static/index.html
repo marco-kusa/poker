@@ -48,6 +48,9 @@
             <span>Bankroll</span>
             <strong id="wallet-balance" class="pos">$0</strong>
           </button>
+          <button id="btn-nav-options" class="nav-pill-btn nav-options" title="Open User Options & Defaults">
+            <span>Options</span>
+          </button>
           <button id="btn-nav-admin" class="nav-pill-btn nav-admin hidden" title="Open Admin Panel">
             <span>Admin</span>
           </button>
@@ -273,6 +276,102 @@
           </div>
           <div id="admin-history-list" class="admin-users-list"></div>
         </section>
+      </div>
+    </main>
+
+    <!-- View 4: User Options & Defaults -->
+    <main id="options-view" class="bankroll-view hidden">
+      <div class="bankroll-container" style="max-width: 780px;">
+        <div class="bankroll-header">
+          <div>
+            <h2>Player Options &amp; Defaults</h2>
+            <p class="muted">Choose your table display name (separate from your login account) and default table preferences.</p>
+          </div>
+        </div>
+
+        <form id="user-options-form" class="card-panel options-form">
+          <div class="form-field">
+            <label for="opt-display-name">Table Display Name</label>
+            <input id="opt-display-name" type="text" maxlength="20" placeholder="Name shown at poker tables" required />
+            <span id="opt-login-hint" class="muted" style="font-size:11px;"></span>
+          </div>
+
+          <div class="options-grid-2">
+            <div class="form-field">
+              <label for="opt-card-style">Default Card Front</label>
+              <select id="opt-card-style" class="deck-select">
+                <option value="classic">Classic French</option>
+                <option value="vintage">Vintage Parchment</option>
+                <option value="modern">Modern Jumbo</option>
+                <option value="noir">Noir Gold</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="opt-card-back">Default Card Rear</label>
+              <select id="opt-card-back" class="deck-select">
+                <option value="classic">Classic Navy</option>
+                <option value="vintage">Vintage Crimson</option>
+                <option value="modern">Modern Slate</option>
+                <option value="noir">Noir Gold</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="opt-table-theme">Default Table Felt</label>
+              <select id="opt-table-theme" class="deck-select">
+                <option value="emerald">Emerald</option>
+                <option value="royal_blue">Royal Blue</option>
+                <option value="crimson">Crimson</option>
+                <option value="amethyst">Amethyst</option>
+                <option value="charcoal">Charcoal</option>
+                <option value="teal">Ocean Teal</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="opt-bg-theme">Default Background</label>
+              <select id="opt-bg-theme" class="deck-select">
+                <option value="midnight">Midnight</option>
+                <option value="obsidian">Obsidian</option>
+                <option value="emerald_dark">Deep Forest</option>
+                <option value="burgundy">Burgundy</option>
+                <option value="navy">Royal Navy</option>
+                <option value="mahogany">Espresso</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="opt-buyin-bb">Default Buy-In</label>
+              <select id="opt-buyin-bb" class="deck-select">
+                <option value="50">50 BB</option>
+                <option value="100">100 BB (Standard)</option>
+                <option value="150">150 BB</option>
+                <option value="200">200 BB (Deep)</option>
+                <option value="0">Table Max</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="options-toggles">
+            <label class="toggle-label">
+              <input id="opt-four-color" type="checkbox" />
+              <span>Default to 4-Color Deck</span>
+            </label>
+            <label class="toggle-label">
+              <input id="opt-auto-focus" type="checkbox" />
+              <span>Auto-focus bet input on my turn</span>
+            </label>
+            <label class="toggle-label">
+              <input id="opt-apply-all" type="checkbox" />
+              <span>Apply visual defaults to all currently open tables</span>
+            </label>
+          </div>
+
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">Save Options</button>
+          </div>
+        </form>
       </div>
     </main>
 
