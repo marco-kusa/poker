@@ -3258,7 +3258,7 @@ function syncBetControls(turn, table = null) {
 
   if (state.room?.settings?.auto_focus_bet !== false) {
     requestAnimationFrame(() => {
-      els.betInput.focus();
+      els.betInput.focus({ preventScroll: true });
       els.betInput.select();
     });
   }
