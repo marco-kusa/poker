@@ -1104,9 +1104,9 @@ function renderSeats(table) {
       bnode.root.classList.remove("hidden");
 
       // Slide chips smoothly forward from the player's stack when newly placed or raised
-      if (p.curbet > prevBet && canvasRect.width > 0 && canvasRect.height > 0) {
-        const fromDx = ((stackLeftPct - betLeftPct) / 100) * canvasRect.width;
-        const fromDy = ((stackTopPct - betTopPct) / 100) * canvasRect.height;
+      if (p.curbet > prevBet && canvasW > 0 && canvasH > 0) {
+        const fromDx = ((stackLeftPct - betLeftPct) / 100) * canvasW;
+        const fromDy = ((stackTopPct - betTopPct) / 100) * canvasH;
         bnode.root.animate(
           [
             { transform: `translate(calc(-50% + ${fromDx}px), calc(-50% + ${fromDy}px)) scale(0.86)`, opacity: 0.75 },
