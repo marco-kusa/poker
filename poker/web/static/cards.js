@@ -1152,25 +1152,13 @@ export function renderCardBack({ style = "classic", extraClass = "" } = {}) {
       <div class="playing-card card-back ${extraClass}" aria-label="Hidden card">
         <svg viewBox="0 0 100 140" xmlns="http://www.w3.org/2000/svg" role="img" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
           <defs>
-            <linearGradient id="${uid}_bg" x1="0" y1="0" x2="100" y2="140" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="${pal.bg1}"/>
-              <stop offset="100%" stop-color="${pal.bg2}"/>
-            </linearGradient>
-            <pattern id="${uid}_grid" width="14" height="14" patternUnits="userSpaceOnUse">
-              <path d="M7,0 L14,7 L7,14 L0,7 Z" fill="none" stroke="${pal.accent}" stroke-opacity="0.34" stroke-width="0.9"/>
-              <circle cx="7" cy="7" r="1.4" fill="#c82b24" fill-opacity="0.55"/>
-            </pattern>
+            <clipPath id="tarot_back_clip">
+              <rect x="1" y="1" width="98" height="138" rx="9"/>
+            </clipPath>
           </defs>
-          <rect x="1" y="1" width="98" height="138" rx="9" fill="${pal.rim}" stroke="#141210" stroke-width="1.6"/>
-          <rect x="6.5" y="6.5" width="87" height="127" rx="4" fill="url(#${uid}_bg)" stroke="#141210" stroke-width="1.3"/>
-          <rect x="10.5" y="10.5" width="79" height="119" rx="2" fill="url(#${uid}_grid)" stroke="${pal.accent}" stroke-width="1"/>
-          <g transform="translate(50, 70)">
-            <circle cx="0" cy="0" r="21" fill="${pal.bg2}" stroke="${pal.accent}" stroke-width="1.4"/>
-            <path d="M0,-19 L4.5,-5.5 L19,0 L4.5,5.5 L0,19 L-4.5,5.5 L-19,0 L-4.5,-5.5 Z" fill="${pal.accent}" stroke="#141210" stroke-width="0.8"/>
-            <path d="M-13,-13 L-3,-3 M13,-13 L3,-3 M-13,13 L-3,3 M13,13 L3,3" stroke="#c82b24" stroke-width="1.8" stroke-linecap="round"/>
-            <circle cx="0" cy="0" r="6" fill="#c82b24" stroke="${pal.accent}" stroke-width="1.2"/>
-            <circle cx="0" cy="0" r="2.2" fill="${pal.rim}"/>
-          </g>
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="#16294b"/>
+          <image href="/static/assets/tarot/BACK.svg" x="1" y="1" width="98" height="138" preserveAspectRatio="xMidYMid slice" clip-path="url(#tarot_back_clip)"/>
+          <rect x="1" y="1" width="98" height="138" rx="9" fill="none" stroke="rgba(20,18,16,0.4)" stroke-width="1.2"/>
         </svg>
       </div>
     `;
