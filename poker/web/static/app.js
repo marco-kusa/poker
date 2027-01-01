@@ -1439,6 +1439,23 @@ function renderSeats(table) {
   }
   const disconnectedSet = new Set(table.disconnected_players || []);
   const streetBetActions = computeStreetBetActions(hand);
+  let streetAggressorName = null;
+  if (inHand && Array.isArray(hand.history)) {
+    for (const row of hand.history) {
+      if (!Array.isArray(row) || row.length < 2) continue;
+      if (row[0] === "New Street:") {
+        streetAggressorName = null;
+        continue;
+      }
+      if (
+        row.length >= 3 &&
+        row[0] !== "Hand Id:" &&
+        (row[2] === "Bet" || row[2] === "Raise" || row[2] === "MinRaise" || row[2] === "AllIn")
+      ) {
+        streetAggressorName = row[1];
+      }
+    }
+  }
   const hasActingPlayer = Boolean(
     inHand &&
       hand.phase === "WAITING_FOR_ACTION" &&
@@ -1467,6 +1484,7 @@ function renderSeats(table) {
     const isWinner = Boolean(hand && hand.phase === "HAND_OVER" && p.hand_winnings > 0) && !isSittingOut;
     const isFolded = Boolean(p.folded) && !isSittingOut;
     const isOpponentLive = Boolean(hasActingPlayer && !isActive && !isFolded && !isSittingOut);
+    const isAggressor = Boolean(isOpponentLive && streetAggressorName && p.name === streetAggressorName);
     const isDisconnected = !p.is_bot && disconnectedSet.has(p.name);
 
     if (isDealer) {
@@ -1482,6 +1500,7 @@ function renderSeats(table) {
       isDealer ? "is-dealer" : "",
       isActive ? "is-active" : "",
       isOpponentLive ? "is-opponent-live" : "",
+      isAggressor ? "is-aggressor" : "",
       isWinner ? "is-winner" : "",
       isFolded ? "is-folded" : "",
       isSittingOut ? "is-sitting-out" : "",
