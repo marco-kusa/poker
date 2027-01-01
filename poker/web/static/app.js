@@ -1146,6 +1146,31 @@ function submitPlayerAction(action, turn) {
   sendMsg({ type: "ACTION", table_id: state.selectedTab, action, amount });
 }
 
+// Logarithmic bet slider mapping (0..1000 -> [min, max]): fine control at low/mid bets
+const SLIDER_STEPS = 1000;
+const SLIDER_LOG_K = 18;
+const SLIDER_LOG_DENOM = Math.log(1 + SLIDER_LOG_K);
+
+function sliderPosToAmount(pos, minVal, maxVal, step = 10) {
+  const span = Math.max(0, maxVal - minVal);
+  if (span === 0) return minVal;
+  const t = Math.max(0, Math.min(1, Number(pos) / SLIDER_STEPS));
+  if (t <= 0) return minVal;
+  if (t >= 1) return maxVal;
+  const norm = (Math.exp(t * SLIDER_LOG_DENOM) - 1) / SLIDER_LOG_K;
+  const raw = minVal + span * norm;
+  const rounded = Math.round(raw / step) * step;
+  return Math.max(minVal, Math.min(maxVal, rounded));
+}
+
+function amountToSliderPos(amount, minVal, maxVal) {
+  const span = Math.max(0, maxVal - minVal);
+  if (span === 0) return 0;
+  const norm = Math.max(0, Math.min(1, (Number(amount) - minVal) / span));
+  const t = Math.log(1 + SLIDER_LOG_K * norm) / SLIDER_LOG_DENOM;
+  return Math.round(t * SLIDER_STEPS);
+}
+
 function syncBetControls(turn) {
   const hasBetOrRaise = turn.options.includes("Bet") || turn.options.includes("Raise");
   if (!hasBetOrRaise) {
@@ -1162,11 +1187,14 @@ function syncBetControls(turn) {
   state.betAmountModified = false;
 
   els.betControls.classList.remove("hidden");
-  els.betSlider.min = String(defaultVal);
-  els.betSlider.max = String(maxVal);
+  els.betSlider.min = "0";
+  els.betSlider.max = String(SLIDER_STEPS);
+  els.betSlider.step = "1";
+  els.betSlider.dataset.minAmt = String(defaultVal);
+  els.betSlider.dataset.maxAmt = String(maxVal);
   els.betInput.min = String(defaultVal);
   els.betInput.max = String(maxVal);
-  els.betSlider.value = String(defaultVal);
+  els.betSlider.value = String(amountToSliderPos(defaultVal, defaultVal, maxVal));
   els.betInput.value = String(defaultVal);
 
   requestAnimationFrame(() => {
@@ -1885,15 +1913,21 @@ els.tableFreezeToggle.addEventListener("change", () => {
 });
 
 els.betSlider.addEventListener("input", () => {
-  els.betInput.value = els.betSlider.value;
-  state.betAmountModified = Number(els.betSlider.value) > state.turnDefaultAmount;
+  const minAmt = Number(els.betSlider.dataset.minAmt || 0);
+  const maxAmt = Number(els.betSlider.dataset.maxAmt || 0);
+  const step = Number(els.betInput.step || 10);
+  const amt = sliderPosToAmount(els.betSlider.value, minAmt, maxAmt, step);
+  els.betInput.value = String(amt);
+  state.betAmountModified = amt > state.turnDefaultAmount;
   updateDefaultActionHighlight();
 });
 
 els.betInput.addEventListener("input", () => {
   const val = Number(els.betInput.value);
   if (Number.isFinite(val)) {
-    els.betSlider.value = String(val);
+    const minAmt = Number(els.betSlider.dataset.minAmt || 0);
+    const maxAmt = Number(els.betSlider.dataset.maxAmt || 0);
+    els.betSlider.value = String(amountToSliderPos(val, minAmt, maxAmt));
   }
   state.betAmountModified = Number.isFinite(val) && val > state.turnDefaultAmount;
   updateDefaultActionHighlight();
@@ -1925,10 +1959,14 @@ document.querySelectorAll(".btn-preset").forEach((btn) => {
     const preset = btn.dataset.preset;
     if (preset === "half") target = Math.round((pot * 0.5) / 10) * 10;
     else if (preset === "pot") target = Math.round(pot / 10) * 10;
+    else if (preset === "pot15") target = Math.round((pot * 1.5) / 10) * 10;
+    else if (preset === "pot2") target = Math.round((pot * 2.0) / 10) * 10;
     else if (preset === "max") target = maxVal;
 
     const clamped = Math.max(minVal, Math.min(maxVal, target));
-    els.betSlider.value = String(clamped);
+    const minAmt = Number(els.betSlider.dataset.minAmt || 0);
+    const maxAmt = Number(els.betSlider.dataset.maxAmt || maxVal);
+    els.betSlider.value = String(amountToSliderPos(clamped, minAmt, maxAmt));
     els.betInput.value = String(clamped);
     state.betAmountModified = clamped > state.turnDefaultAmount;
     updateDefaultActionHighlight();
