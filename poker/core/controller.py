@@ -194,8 +194,10 @@ class AsyncTableController(object):
                 ctx = hand.get_turn_context()
                 options = list(ctx["options"])
 
-            # Run potentially CPU-heavy Monte Carlo off the event loop first
+            # Run potentially CPU-heavy DCFR solver / Monte Carlo off the event loop first
+            t_start = time.monotonic()
             action, amount = await asyncio.to_thread(bot.decide, hand, actor, options)
+            solve_elapsed = time.monotonic() - t_start
 
             # Use context-aware human think time if available, else fall back to delay tuple
             if hasattr(bot, "think_time"):
@@ -205,8 +207,9 @@ class AsyncTableController(object):
             else:
                 wait_s = 0.0
 
-            if wait_s > 0:
-                await asyncio.sleep(wait_s)
+            remaining_wait = max(0.0, wait_s - solve_elapsed)
+            if remaining_wait > 0:
+                await asyncio.sleep(remaining_wait)
 
             async with self.lock:
                 # Re-verify state didn't change (or pause) while bot was thinking

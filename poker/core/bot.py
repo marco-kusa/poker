@@ -1,6 +1,14 @@
 import random
 from typing import Optional
 
+from poker.core.preflop_gto import gto_preflop_probs
+from poker.core.ranges import (
+    card_to_ascii,
+    fast_range_equity,
+    format_solver_range,
+    infer_player_range,
+)
+from poker.core.solver_bridge import get_postflop_solver
 from poker.core.strategy import (
     OpponentStatsTracker,
     POLAR_3BET_BLUFFS,
@@ -172,6 +180,7 @@ class PokerBot(object):
         simulations: int = 130,
         delay=(1.8, 6.75),
         tracker: Optional[OpponentStatsTracker] = None,
+        use_solver: Optional[bool] = None,
     ):
         if style is None:
             style = _pick_default_style()
@@ -182,6 +191,9 @@ class PokerBot(object):
         # None disables delays (used in tests); tuple (min_s, max_s) scales human pacing
         self.delay = delay
         self.tracker = tracker
+        # Enable real-time Rust DCFR solver automatically in live play (when delay is set),
+        # or explicitly when use_solver=True/False is passed.
+        self.use_solver = (delay is not None) if use_solver is None else bool(use_solver)
 
         cfg = STYLES[style]
         self.tightness = cfg["tightness"]
@@ -341,10 +353,20 @@ class PokerBot(object):
                 narrative,
             )
 
-        # --- POST-FLOP (Range-Weighted Equity + Texture + Draws + Blockers + SPR) ---
-        opp_floors = self._estimate_opponent_floors(hand, player, narrative)
-        range_equity = range_monte_carlo_equity(
-            player.cards, hand.comcards, opp_floors, simulations=self.simulations
+        # --- POST-FLOP (Real-Time Rust DCFR Solver for HU + Fast Bayesian Range Equity) ---
+        if num_opponents == 1 and self.use_solver and hand.street in (3, 4, 5):
+            solved = self._solve_postflop_hu(
+                hand, player, options, to_call, pot, bb, chip_unit, stack, narrative
+            )
+            if solved is not None:
+                return solved
+
+        opp_ranges = self._build_opponent_ranges(hand, player)
+        range_equity = fast_range_equity(
+            player.cards,
+            hand.comcards,
+            opp_ranges,
+            iterations=max(320, self.simulations * 3),
         )
         analysis = analyze_board_and_hand(player.cards, hand.comcards)
         return self._decide_postflop(
@@ -365,6 +387,197 @@ class PokerBot(object):
             narrative,
         )
 
+    def _build_opponent_ranges(self, hand, player):
+        """Reconstruct 169-hand weighted Bayesian ranges for all remaining opponents."""
+        action_log = getattr(hand, "action_log", []) or []
+        ranges = []
+        for opp in hand.players:
+            if opp is player or opp.curbet == "Fold":
+                continue
+            vpip = None
+            pfr = None
+            if self.tracker is not None:
+                st = self.tracker.get_player_stats(opp.name)
+                if st.hands >= 8:
+                    vpip = st.vpip
+                    pfr = st.pfr
+            ranges.append(
+                infer_player_range(
+                    opp.name,
+                    opp.position or "",
+                    action_log,
+                    opp_vpip=vpip,
+                    opp_pfr=pfr,
+                )
+            )
+        return ranges
+
+    def _solve_postflop_hu(
+        self, hand, player, options, to_call, pot, bb, chip_unit, stack, narrative
+    ):
+        """
+        Invoke the Rust Discounted-CFR postflop solver for a heads-up Flop/Turn/River spot.
+        Returns `(action, amount)` or `None` if solver is unavailable or cannot map spot.
+        """
+        solver = get_postflop_solver()
+        if not solver.is_available():
+            return None
+
+        opps = [p for p in hand.players if p is not player and p.curbet != "Fold"]
+        if len(opps) != 1:
+            return None
+        villain = opps[0]
+        if len(hand.comcards) < 3 or len(player.cards) < 2:
+            return None
+
+        street_map = {3: "Flop", 4: "Turn", 5: "River"}
+        street_name = street_map.get(hand.street)
+        if not street_name:
+            return None
+
+        hero_is_ip = is_in_position(hand, player)
+        action_log = getattr(hand, "action_log", []) or []
+        hero_canon = canonical_hand(player.cards)
+
+        v_vpip = None
+        v_pfr = None
+        if self.tracker is not None:
+            st = self.tracker.get_player_stats(villain.name)
+            if st.hands >= 8:
+                v_vpip = st.vpip
+                v_pfr = st.pfr
+
+        hero_rdict = infer_player_range(
+            player.name,
+            player.position or "",
+            action_log,
+            ensure_canonical=hero_canon,
+        )
+        villain_rdict = infer_player_range(
+            villain.name,
+            villain.position or "",
+            action_log,
+            opp_vpip=v_vpip,
+            opp_pfr=v_pfr,
+        )
+
+        hero_rstr = format_solver_range(hero_rdict, ensure_canonical=hero_canon)
+        villain_rstr = format_solver_range(villain_rdict)
+        oop_range, ip_range = (
+            (villain_rstr, hero_rstr) if hero_is_ip else (hero_rstr, villain_rstr)
+        )
+
+        # Compute pot and effective stack at the START of the current street
+        hero_cur = player.curbet if isinstance(player.curbet, int) else 0
+        vill_cur = villain.curbet if isinstance(villain.curbet, int) else 0
+        street_pot = max(bb, pot - hero_cur - vill_cur)
+        eff_stack = max(
+            1,
+            min(player.stack.value + hero_cur, villain.stack.value + vill_cur),
+        )
+        if eff_stack < bb:
+            return None
+
+        board_ascii = [card_to_ascii(c) for c in hand.comcards]
+        flop_str = "".join(board_ascii[:3])
+        turn_str = board_ascii[3] if len(board_ascii) >= 4 else None
+        river_str = board_ascii[4] if len(board_ascii) >= 5 else None
+        hero_hand_str = card_to_ascii(player.cards[0]) + card_to_ascii(player.cards[1])
+
+        max_iters = {"Flop": 20, "Turn": 80, "River": 160}[street_name]
+        solved_actions = solver.solve(
+            street=street_name,
+            flop=flop_str,
+            turn=turn_str,
+            river=river_str,
+            oop_range=oop_range,
+            ip_range=ip_range,
+            starting_pot=street_pot,
+            effective_stack=eff_stack,
+            hero_is_ip=hero_is_ip,
+            hero_hand=hero_hand_str,
+            facing_bet=to_call,
+            checked_to=(to_call == 0 and hero_is_ip),
+            max_iterations=max_iters,
+        )
+        if not solved_actions:
+            return None
+
+        # Subtle style/exploit modulation on top of GTO mixed strategy
+        bluff_mult, _, call_wider = self._exploit_adjustments(hand, player, narrative)
+        weighted = []
+        for entry in solved_actions:
+            act = entry.get("action", "")
+            amt = int(entry.get("amount", 0))
+            prob = float(entry.get("prob", 0.0))
+            if prob <= 1e-4:
+                continue
+            if act in ("Bet", "Raise"):
+                prob *= 0.85 + 0.30 * self.aggression
+            elif act == "Call" and call_wider > 0:
+                prob *= 1.0 + call_wider * 2.5
+            elif act == "Fold" and bluff_mult < 0.7:
+                prob *= 0.92
+            weighted.append((act, amt, prob))
+
+        if not weighted:
+            return None
+
+        total_w = sum(w for _, _, w in weighted)
+        if total_w <= 0:
+            return None
+
+        r = random.random() * total_w
+        acc = 0.0
+        chosen_act, chosen_amt = weighted[-1][0], weighted[-1][1]
+        for act, amt, w in weighted:
+            acc += w
+            if r <= acc:
+                chosen_act, chosen_amt = act, amt
+                break
+
+        # Map solver action cleanly onto legal engine options
+        if chosen_act == "Check":
+            if "Check" in options:
+                return "Check", None
+            return None
+        if chosen_act == "Fold":
+            if "Fold" in options:
+                return "Fold", None
+            return None
+        if chosen_act == "Call":
+            if "Call" in options:
+                return "Call", None
+            if "Check" in options:
+                return "Check", None
+            if "AllIn" in options:
+                return "AllIn", None
+            return None
+        if chosen_act == "AllIn":
+            if "AllIn" in options:
+                return "AllIn", None
+            if "Call" in options:
+                return "Call", None
+            return None
+        if chosen_act in ("Bet", "Raise"):
+            # `chosen_amt` from solver is total street commitment; convert to additional chips
+            add_chips = max(1, chosen_amt - hero_cur)
+            if chosen_act == "Bet" and "Bet" in options:
+                min_add = max(1, bb)
+                size = self._size_bet(add_chips, min_add, stack, chip_unit)
+                if size >= stack and "AllIn" in options:
+                    return "AllIn", None
+                return "Bet", size
+            if "Raise" in options:
+                min_add = max(1, player.GetMinRaise(hand) - hero_cur)
+                size = self._size_bet(add_chips, min_add, stack, chip_unit)
+                if size >= stack and "AllIn" in options:
+                    return "AllIn", None
+                return "Raise", size
+            if "AllIn" in options:
+                return "AllIn", None
+        return None
+
     def _decide_preflop(
         self,
         hand,
@@ -383,25 +596,30 @@ class PokerBot(object):
     ):
         code = canonical_hand(player.cards)
         tier = preflop_tier(player.cards)
-        pct = preflop_percentile(player.cards)
         pos_idx = position_index(player.position)
         in_pos = is_in_position(hand, player)
         is_bb = "Big Blind" in (player.position or "")
         is_sb = "Small Blind" in (player.position or "")
+        eff_bb = stack / max(1.0, float(bb))
 
-        bluff_mult, _, _ = self._exploit_adjustments(hand, player, narrative)
+        bluff_mult, _, call_wider = self._exploit_adjustments(hand, player, narrative)
 
-        # Max tier to open-raise first-in by position (UTG=3, MP=3..4, HJ=4, CO=4..5, BTN=5..6)
-        rfi_max_tier_by_pos = {0: 3, 1: 3, 2: 4, 3: 5, 4: 5}
-        max_open_tier = rfi_max_tier_by_pos.get(pos_idx, 4)
-        if self.tightness <= -0.02 and pos_idx >= 3:
-            max_open_tier = min(6, max_open_tier + 1)
-        elif self.tightness >= 0.10:
-            max_open_tier = max(2, max_open_tier - 1)
+        # Identify opener position from preflop action log for accurate vs-RFI GTO chart
+        opener_pos = "CO"
+        for entry in getattr(hand, "action_log", []) or []:
+            if entry.get("street") == "PreFlop" and entry.get("action") in (
+                "Raise",
+                "Bet",
+                "AllIn",
+                "MinRaise",
+            ):
+                opener_pos = entry.get("position") or opener_pos
+                break
 
         # Case A: Checked to BB (unraised limped pot)
         if to_call == 0:
-            if (tier <= 3 or (tier == 4 and random.random() < self.aggression * 0.6)) and "Raise" in options:
+            p_iso, _, _ = gto_preflop_probs(code, "BB", "rfi", eff_bb=eff_bb)
+            if p_iso > 0 and random.random() < min(1.0, p_iso * (0.85 + 0.35 * self.aggression)) and "Raise" in options:
                 min_add = max(1, player.GetMinRaise(hand) - player.curbet)
                 limpers = max(1, (pot - (hand.small_blind + bb)) // max(1, bb))
                 desired = int(bb * (3.0 + 0.8 * limpers))
@@ -415,24 +633,26 @@ class PokerBot(object):
         # Case B: Unopened pot (or limpers only -> aggressions == 0)
         if aggressions == 0:
             limpers = max(0, (pot - (hand.small_blind + bb)) // max(1, bb))
-            should_open = tier <= max_open_tier or (
-                tier == max_open_tier + 1
-                and pos_idx >= 3
-                and random.random() < (0.35 + self.aggression * 0.25)
-            )
-            if should_open and "Raise" in options:
-                min_add = max(1, player.GetMinRaise(hand) - player.curbet)
-                # Modern GTO open sizing: 2.3x-2.5x BTN/CO, 2.5x-2.8x EP/MP, 3x SB, +0.8x per limper
-                base_mult = 3.0 if is_sb else (2.4 if pos_idx >= 3 else 2.6)
-                target_total = int(bb * (base_mult + 0.8 * limpers))
-                desired_add = max(min_add, target_total - player.curbet)
-                size = self._size_bet(desired_add, min_add, stack, chip_unit)
-                if size < stack:
-                    return "Raise", size
-                if tier <= 2 and "AllIn" in options:
-                    return "AllIn", None
+            p_open, _, _ = gto_preflop_probs(code, player.position or "", "rfi", eff_bb=eff_bb)
+            # Adjust open probability gently for bot style (tightness / aggression)
+            if p_open > 0:
+                p_open = max(0.0, min(1.0, p_open - self.tightness * 1.4 + (self.aggression - 0.6) * 0.25))
 
-            # Disciplined: only complete SB or over-limp very cheaply with speculative hands
+            if p_open > 0 and random.random() < p_open:
+                if eff_bb <= 16.0 and "AllIn" in options:
+                    return "AllIn", None
+                if "Raise" in options:
+                    min_add = max(1, player.GetMinRaise(hand) - player.curbet)
+                    base_mult = 3.0 if is_sb else (2.35 if pos_idx >= 3 else 2.55)
+                    target_total = int(bb * (base_mult + 0.8 * limpers))
+                    desired_add = max(min_add, target_total - player.curbet)
+                    size = self._size_bet(desired_add, min_add, stack, chip_unit)
+                    if size < stack:
+                        return "Raise", size
+                    if "AllIn" in options:
+                        return "AllIn", None
+
+            # Disciplined SB complete or cheap over-limp with playable suited/pair hands
             if (
                 (is_sb or limpers >= 1)
                 and tier <= 5
@@ -446,92 +666,84 @@ class PokerBot(object):
 
         # Case C: Facing an open raise (aggressions == 1)
         if aggressions == 1:
-            # Value 3-bet range: Tier 1 always, Tier 2 frequently (especially IP or vs late opens)
-            is_value_3bet = tier == 1 or (
-                tier == 2 and random.random() < (0.45 + self.aggression * 0.45)
+            scenario = "vs_shove" if (call_stack_ratio >= 0.85 or eff_bb <= 16.0) else "vs_rfi"
+            p_3b, p_call, _ = gto_preflop_probs(
+                code,
+                player.position or "",
+                scenario,
+                opener_pos=opener_pos,
+                in_position=in_pos,
+                eff_bb=eff_bb,
             )
-            # Polarized 3-bet bluffs with blockers (A5s-A2s, suited connectors/broadways)
-            is_bluff_3bet = (
-                code in POLAR_3BET_BLUFFS
-                and num_opponents <= 2
-                and call_stack_ratio < 0.12
-                and random.random() < (self.bluff_freq * 0.75 * bluff_mult)
-            )
+            # Modulate 3-bet / call frequencies slightly by style and opponent exploits
+            p_3b = max(0.0, min(1.0, p_3b * (0.8 + 0.35 * self.aggression) * (bluff_mult if tier >= 3 else 1.0)))
+            p_call = max(0.0, min(1.0 - p_3b, p_call + self.call_looseness * 1.2 + call_wider - self.tightness * 0.8))
+            if call_stack_ratio > 0.14 and tier >= 3:
+                p_call *= 0.35
 
-            if (is_value_3bet or is_bluff_3bet) and "Raise" in options:
+            roll = random.random()
+            if roll < p_3b and "Raise" in options:
                 min_add = max(1, player.GetMinRaise(hand) - player.curbet)
                 highest = max(
                     (p.curbet for p in hand.players if isinstance(p.curbet, int)),
                     default=bb,
                 )
-                # GTO 3-bet sizing: ~3.0x IP, ~3.8x OOP
-                mult = random.uniform(2.8, 3.2) if in_pos else random.uniform(3.4, 4.0)
+                mult = random.uniform(2.9, 3.2) if in_pos else random.uniform(3.5, 4.0)
                 target_total = int(highest * mult)
                 desired_add = max(min_add, target_total - player.curbet)
                 size = self._size_bet(desired_add, min_add, stack, chip_unit)
-                if size < stack * 0.60:
+                if size < stack * 0.65:
                     return "Raise", size
-                if tier == 1 and "AllIn" in options:
+                if "AllIn" in options:
                     return "AllIn", None
 
-            # Calling an open raise: BB gets a good price; IP flats playable hands; OOP folds weak offsuit
-            if is_bb and call_stack_ratio <= 0.08:
-                defend_tier = 5 if to_call <= bb * 2.5 else 4
-                if self.call_looseness >= 0.04:
-                    defend_tier = min(6, defend_tier + 1)
-                if tier <= defend_tier and "Call" in options:
+            if roll < p_3b + p_call:
+                if "Call" in options:
                     return "Call", None
-            elif in_pos and call_stack_ratio <= 0.09:
-                flat_tier = 4 if self.tightness >= 0.05 else 5
-                if tier <= flat_tier and "Call" in options:
-                    return "Call", None
-            else:
-                # Out of position or facing a large open: stay tight
-                call_needed = max(0.58, pot_odds + 0.18 + call_stack_ratio * 0.35)
-                if pct + self.call_looseness - self.tightness >= call_needed:
-                    if "Call" in options:
-                        return "Call", None
-                    if "AllIn" in options and tier == 1:
-                        return "AllIn", None
+                if "AllIn" in options and tier == 1:
+                    return "AllIn", None
 
             return "Fold", None
 
         # Case D: Facing a 3-bet / 4-bet+ (aggressions >= 2)
-        is_4bet_value = code in ("AA", "KK", "QQ", "AKs") or (
-            code == "AKo" and aggressions == 2 and random.random() < 0.65
+        scenario = (
+            "vs_shove"
+            if call_stack_ratio >= 0.85
+            else ("vs_3bet" if aggressions == 2 else "vs_4bet")
         )
-        is_4bet_bluff = (
-            aggressions == 2
-            and code in POLAR_4BET_BLUFFS
-            and call_stack_ratio < 0.18
-            and random.random() < (self.bluff_freq * 0.35 * bluff_mult)
+        p_reraise, p_call, _ = gto_preflop_probs(
+            code,
+            player.position or "",
+            scenario,
+            opener_pos=opener_pos,
+            in_position=in_pos,
+            eff_bb=eff_bb,
         )
+        p_reraise = max(0.0, min(1.0, p_reraise * (0.85 + 0.25 * self.aggression)))
+        p_call = max(0.0, min(1.0 - p_reraise, p_call + call_wider))
 
-        if (is_4bet_value or is_4bet_bluff) and aggressions < 4:
+        roll = random.random()
+        if roll < p_reraise and aggressions < 4:
+            if scenario == "vs_4bet" and "AllIn" in options:
+                return "AllIn", None
             if "Raise" in options:
                 min_add = max(1, player.GetMinRaise(hand) - player.curbet)
                 highest = max(
                     (p.curbet for p in hand.players if isinstance(p.curbet, int)),
                     default=bb,
                 )
-                desired_add = max(min_add, int(highest * 2.3) - player.curbet)
+                desired_add = max(min_add, int(highest * 2.25) - player.curbet)
                 size = self._size_bet(desired_add, min_add, stack, chip_unit)
-                if size < stack * 0.75:
+                if size < stack * 0.72:
                     return "Raise", size
-            if "AllIn" in options and code in ("AA", "KK", "QQ", "AKs"):
+            if "AllIn" in options:
                 return "AllIn", None
 
-        # Calling a 3-bet (IP with strong suited hands/pairs; tighter OOP or vs 4-bet)
-        if aggressions == 2 and call_stack_ratio <= 0.20:
-            if tier == 1 or (tier == 2 and (in_pos or call_stack_ratio <= 0.12)):
-                if "Call" in options:
-                    return "Call", None
-            if in_pos and tier == 3 and call_stack_ratio <= 0.11 and random.random() < 0.55:
-                if "Call" in options:
-                    return "Call", None
-
-        if "AllIn" in options and code in ("AA", "KK"):
-            return "AllIn", None
+        if roll < p_reraise + p_call:
+            if "Call" in options:
+                return "Call", None
+            if "AllIn" in options and code in ("AA", "KK", "QQ", "AKs"):
+                return "AllIn", None
 
         return "Fold", None
 

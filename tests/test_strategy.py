@@ -115,6 +115,90 @@ class TestStrategyAndStrongBots(unittest.TestCase):
         self.assertIsNotNone(amt)
         self.assertGreaterEqual(amt, 40)
 
+    def test_gto_preflop_charts_position_and_scenarios(self):
+        from poker.core.preflop_gto import gto_preflop_probs
+
+        # UTG should fold K7o while BTN opens K8o+; AA always raises
+        self.assertEqual(gto_preflop_probs("K7o", "UTG", "rfi")[0], 0.0)
+        self.assertGreater(gto_preflop_probs("K8o", "Dealer", "rfi")[0], 0.5)
+        self.assertEqual(gto_preflop_probs("AA", "UTG", "rfi")[0], 1.0)
+        self.assertGreater(gto_preflop_probs("AA", "CutOff", "vs_rfi", opener_pos="UTG")[0], 0.9)
+        self.assertEqual(gto_preflop_probs("72o", "Big Blind", "vs_rfi", opener_pos="UTG")[2], 1.0)
+        # BB defends wide vs BTN open (e.g., 97s should not fold)
+        r3b, rcall, rfold = gto_preflop_probs("97s", "Big Blind", "vs_rfi", opener_pos="Dealer")
+        self.assertGreater(r3b + rcall, 0.8)
+        self.assertLess(rfold, 0.2)
+
+    def test_bayesian_range_and_fast_phevaluator_equity(self):
+        from poker.core.ranges import fast_range_equity, format_solver_range, infer_player_range
+
+        log = [
+            {"street": "PreFlop", "player": "Villain", "position": "UTG", "action": "Raise"},
+            {"street": "PreFlop", "player": "Hero", "position": "Dealer", "action": "Call"},
+        ]
+        v_range = infer_player_range("Villain", "UTG", log)
+        r_str = format_solver_range(v_range)
+        self.assertIn("AA", v_range)
+        self.assertNotIn("72o", v_range)
+        self.assertIn("AA", r_str)
+
+        # AA vs UTG opening range on dry 8-5-2 rainbow should be strong favorite
+        eq = fast_range_equity(
+            [_c("As"), _c("Ah")],
+            [_c("8c"), _c("5d"), _c("2h")],
+            [v_range],
+            iterations=400,
+        )
+        self.assertGreater(eq, 0.72)
+
+    def test_rust_dcfr_postflop_solver_bridge_and_bot(self):
+        from poker.core.solver_bridge import get_postflop_solver
+
+        solver = get_postflop_solver()
+        if not solver.is_available():
+            self.skipTest("Rust poker-solver binary not built")
+
+        self.assertTrue(solver.ping())
+        # River spot: KsJs has nut straight on Td9d6h Qc 7s facing a 120 bet -> must never fold
+        actions = solver.solve(
+            street="River",
+            flop="Td9d6h",
+            turn="Qc",
+            river="7s",
+            oop_range="66+,A8s+,AJo+,K9s+,KQo,QTs+,JTs",
+            ip_range="QQ-22,AQs-A2s,ATo+,K5s+,KJo+,Q8s+,J8s+,T7s+",
+            starting_pot=200,
+            effective_stack=900,
+            hero_is_ip=True,
+            hero_hand="KsJs",
+            facing_bet=120,
+            checked_to=False,
+            max_iterations=120,
+        )
+        self.assertIsNotNone(actions)
+        fold_prob = next((a["prob"] for a in actions if a["action"] == "Fold"), 0.0)
+        raise_or_jam = sum(
+            a["prob"] for a in actions if a["action"] in ("Raise", "AllIn")
+        )
+        self.assertLess(fold_prob, 0.01)
+        self.assertGreater(raise_or_jam, 0.75)
+
+        # End-to-end PokerBot with use_solver=True on a heads-up River spot
+        bot = PokerBot(style="GTO_PRO", delay=None, use_solver=True)
+        p1 = Player("OOP", ValueContainer(1800), agent=bot, is_bot=True)
+        p2 = Player("IP", ValueContainer(1800), agent=bot, is_bot=True)
+        hand = Hand([p1, p2], dealer_idx=1, small_blind=10, clear_screen=False)
+        hand.start()
+        hand.street = 5
+        hand.comcards = [_c("Td"), _c("9d"), _c("6h"), _c("Qc"), _c("7s")]
+        p1.curbet = 0
+        p2.curbet = 0
+        p2.cards = [_c("Ks"), _c("Js")]
+        hand.pots[0].players_stakes[p1] = ValueContainer(100)
+        hand.pots[0].players_stakes[p2] = ValueContainer(100)
+        action, amt = bot.decide(hand, p2, ["Check", "Bet", "AllIn"])
+        self.assertIn(action, ("Bet", "AllIn"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
