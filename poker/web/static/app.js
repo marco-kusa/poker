@@ -344,8 +344,8 @@ if (els.loginForm) {
 }
 
 const TABLE_ZOOM_KEY = "poker_table_zoom";
-const DEFAULT_TABLE_ZOOM = 95;
-let tableZoomAuto = true;
+const DEFAULT_TABLE_ZOOM = 130;
+let tableZoomAuto = false;
 
 function computeAutoFitZoom() {
   const stage = els.tableFitBox?.parentElement;
@@ -408,9 +408,8 @@ function applyAutoFitZoom() {
     tableZoomAuto = false;
     applyTableZoom(savedZoom, false);
   } else {
-    tableZoomAuto = true;
+    tableZoomAuto = false;
     applyTableZoom(DEFAULT_TABLE_ZOOM, false);
-    requestAnimationFrame(applyAutoFitZoom);
   }
 }
 
@@ -440,17 +439,14 @@ if (els.btnZoomIn) {
 }
 if (els.btnZoomReset) {
   els.btnZoomReset.addEventListener("click", () => {
-    tableZoomAuto = true;
-    try {
-      localStorage.removeItem(TABLE_ZOOM_KEY);
-    } catch {}
-    applyAutoFitZoom();
+    tableZoomAuto = false;
+    applyTableZoom(DEFAULT_TABLE_ZOOM, true);
   });
 }
 
 // Independent zoom control for non-game GUI elements (topbar, sidebar, action dock, views, modals)
 const UI_ZOOM_KEY = "poker_ui_zoom";
-const DEFAULT_UI_ZOOM = 135;
+const DEFAULT_UI_ZOOM = 130;
 
 function applyUiZoom(pct, persist = true) {
   const num = Number(pct);
