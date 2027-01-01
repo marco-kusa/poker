@@ -2897,21 +2897,55 @@ body.is-resizing-sidebar * {
 }
 
 .live-hand-card {
+  display: block;
   border: 1px solid rgba(46, 204, 113, 0.42);
   border-left: 3.5px solid #2ecc71;
   border-radius: 10px;
   background: rgba(46, 204, 113, 0.06);
-  padding: 7px 8px 8px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+  overflow: hidden;
 }
 
 .live-hand-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 7px;
-  padding-bottom: 6px;
-  margin-bottom: 6px;
+  padding: 7px 9px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.live-hand-head::-webkit-details-marker {
+  display: none;
+}
+
+.live-hand-head:hover {
+  background: rgba(46, 204, 113, 0.1);
+}
+
+.live-hand-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.live-hand-card[open] .live-hand-head {
   border-bottom: 1px solid rgba(46, 204, 113, 0.22);
+}
+
+.live-hand-card[open] .prev-caret {
+  transform: rotate(90deg);
+}
+
+.live-hand-meta {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .live-hand-pill {
@@ -2948,6 +2982,7 @@ body.is-resizing-sidebar * {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding: 7px 8px 8px;
 }
 
 .prev-hands-section-divider {

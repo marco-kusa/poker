@@ -392,8 +392,14 @@ def create_app(
     @app.middleware("http")
     async def no_stale_static_cache(request: Request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith("/static/") or request.url.path == "/":
-            response.headers["Cache-Control"] = "no-store"
+        if (
+            request.url.path.startswith("/static/")
+            or request.url.path == "/"
+            or response.headers.get("content-type", "").startswith("text/html")
+        ):
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
         return response
 
     def _render_index_html() -> HTMLResponse:
@@ -404,7 +410,14 @@ def create_app(
             rf"/static/\1?v={v}",
             raw,
         )
-        return HTMLResponse(content=raw, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(
+            content=raw,
+            headers={
+                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                "Pragma": "no-cache",
+                "Expires": "0",
+            },
+        )
 
     @app.get("/static/app.js")
     async def serve_app_js():
@@ -418,7 +431,11 @@ def create_app(
         return PlainTextResponse(
             content=raw,
             media_type="application/javascript; charset=utf-8",
-            headers={"Cache-Control": "no-store"},
+            headers={
+                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                "Pragma": "no-cache",
+                "Expires": "0",
+            },
         )
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

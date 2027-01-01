@@ -46,10 +46,18 @@ const TOKEN_STORAGE_KEY = "poker_session_token";
 
 function initTabTokenFromUrl() {
   const params = new URLSearchParams(location.search);
+  let dirty = false;
   const urlToken = params.get("token");
   if (urlToken) {
     sessionStorage.setItem(TOKEN_STORAGE_KEY, urlToken);
     params.delete("token");
+    dirty = true;
+  }
+  if (params.has("_r")) {
+    params.delete("_r");
+    dirty = true;
+  }
+  if (dirty) {
     const qs = params.toString();
     history.replaceState(null, "", `${location.pathname}${qs ? `?${qs}` : ""}`);
   }
@@ -101,6 +109,7 @@ const state = {
   lastActionKey: "",
   lastSeatPanelKey: "",
   lastHistoryKey: "",
+  liveHandExpanded: false,
   expandedPrevHands: new Set(),
   seatNodes: new Map(),
   betNodes: new Map(),
@@ -2602,19 +2611,26 @@ function renderHistoryAndSeatPanel(table) {
 
     let html = "";
 
-    // Current live hand always expanded in its own highlighted card at the top
+    // Current live hand collapsed by default in its own highlighted card so it never shifts size
     const isTournTable = table.game_type === "tournament";
     if (history.length > 0) {
+      const actionCount = history.filter(
+        (row) => Array.isArray(row) && row[0] !== "Hand Id:" && row[0] !== "New Street:"
+      ).length;
       html += `
-        <div class="live-hand-card">
-          <div class="live-hand-head">
-            <span class="live-hand-pill"><span class="live-hand-dot"></span>LIVE</span>
-            <span class="live-hand-title">Hand #${table.hand_number || 0}</span>
-          </div>
+        <details class="live-hand-card" data-live-hand="1" ${state.liveHandExpanded ? "open" : ""}>
+          <summary class="live-hand-head">
+            <span class="live-hand-head-left">
+              <span class="prev-caret">▸</span>
+              <span class="live-hand-pill"><span class="live-hand-dot"></span>LIVE</span>
+              <span class="live-hand-title">Hand #${table.hand_number || 0}</span>
+            </span>
+            <span class="live-hand-meta">${actionCount} ${actionCount === 1 ? "act" : "acts"}</span>
+          </summary>
           <div class="live-hand-body">
             ${renderHistoryEntriesHtml(history, isTournTable)}
           </div>
-        </div>`;
+        </details>`;
     }
 
     // Up to 20 previous completed hands newest-first below a clear divider
@@ -2656,6 +2672,12 @@ function renderHistoryAndSeatPanel(table) {
     }
 
     els.historyLog.innerHTML = html;
+    const liveDet = els.historyLog.querySelector("details[data-live-hand]");
+    if (liveDet) {
+      liveDet.addEventListener("toggle", () => {
+        state.liveHandExpanded = liveDet.open;
+      });
+    }
     els.historyLog.querySelectorAll("details[data-prev-hand]").forEach((det) => {
       det.addEventListener("toggle", () => {
         const hid = det.dataset.prevHand;
@@ -3854,6 +3876,24 @@ function renderBankrollScreen() {
   }
 }
 
+let fullReloadPending = false;
+
+function triggerHardPageReload(version) {
+  if (fullReloadPending) return;
+  fullReloadPending = true;
+  const v = String(version || Date.now());
+  showToast("Reloading updated interface...", "ok");
+  setTimeout(() => {
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set("_r", v);
+      location.replace(u.toString());
+    } catch (_) {
+      location.reload();
+    }
+  }, 200);
+}
+
 async function applyHotAssetReload(assetVersion, mode = "soft") {
   const v = String(assetVersion || Date.now());
   state.assetVersion = v;
@@ -3862,8 +3902,7 @@ async function applyHotAssetReload(assetVersion, mode = "soft") {
   }
 
   if (mode === "full") {
-    showToast("Reloading updated interface...", "ok");
-    setTimeout(() => location.reload(), 250);
+    triggerHardPageReload(v);
     return;
   }
 
@@ -4593,14 +4632,24 @@ if (els.btnAdminSoftReload) {
 
 if (els.btnAdminFullReload) {
   els.btnAdminFullReload.addEventListener("click", async () => {
-    const res = await apiFetch("/api/admin/reload-assets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode: "full" }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showToast(err.detail || "Failed to reload UI");
+    els.btnAdminFullReload.disabled = true;
+    try {
+      const res = await apiFetch("/api/admin/reload-assets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "full" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.detail || "Failed to reload UI");
+        els.btnAdminFullReload.disabled = false;
+        return;
+      }
+      // Guarantee the initiating admin tab reloads even if WS broadcast was delayed/missed
+      triggerHardPageReload(data.asset_version || Date.now());
+    } catch (_) {
+      showToast("Failed to reach server for UI reload");
+      els.btnAdminFullReload.disabled = false;
     }
   });
 }
