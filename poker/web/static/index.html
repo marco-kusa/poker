@@ -704,6 +704,15 @@
           </div>
 
           <div class="form-field">
+            <label>Tournament Bots (Fixed at Creation)</label>
+            <div class="inline-field">
+              <span class="muted">Bots:</span>
+              <input id="new-tourn-bots" type="number" min="0" max="9" step="1" value="5" style="width:68px;" />
+              <span id="new-tourn-seats-summary" class="muted">5 bots + 1 human seat (starts at 6/6)</span>
+            </div>
+          </div>
+
+          <div class="form-field">
             <label>Payout Structure &amp; Registration</label>
             <div class="buyin-grid">
               <select id="new-tourn-payout">
@@ -735,7 +744,7 @@
           </div>
         </div>
 
-        <div class="form-field">
+        <div id="cash-human-only-field" class="form-field">
           <label class="toggle-label" style="text-transform:none; letter-spacing:0; font-size:12px;">
             <input id="new-table-human-only" type="checkbox" />
             <span>Human-only table (no bots — waits for 2+ players)</span>

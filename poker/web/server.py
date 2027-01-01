@@ -974,6 +974,7 @@ def create_app(
                         late_reg_levels = msg.get("late_reg_levels", 2)
                         payout_structure = str(msg.get("payout_structure", "standard") or "standard")
                         allow_rebuy = bool(msg.get("allow_rebuy", False))
+                        bot_count = msg.get("bot_count")
                         try:
                             if isinstance(sb, bool):
                                 raise ValueError
@@ -1000,6 +1001,10 @@ def create_app(
                             if isinstance(late_reg_levels, bool):
                                 raise ValueError
                             late_reg_levels = int(late_reg_levels)
+                            if bot_count is not None:
+                                if isinstance(bot_count, bool):
+                                    raise ValueError
+                                bot_count = int(bot_count)
                         except (TypeError, ValueError):
                             raise InvalidActionError("Invalid table numeric parameters")
 
@@ -1016,6 +1021,7 @@ def create_app(
                             payout_structure=payout_structure,
                             allow_rebuy=allow_rebuy,
                             late_reg_levels=late_reg_levels,
+                            bot_count=bot_count,
                         )
                         await hub.broadcast_sync_all()
                         await hub._send_safe(

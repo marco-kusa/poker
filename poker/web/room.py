@@ -334,6 +334,9 @@ class LiveTable:
             self.payout_structure = "standard"
         self.allow_rebuy = bool(config.get("allow_rebuy", False))
         self.late_reg_levels = max(0, int(config.get("late_reg_levels", 2)))
+        default_tourn_bots = 0 if self.human_only else self.max_seats
+        raw_bot_count = config.get("bot_count", default_tourn_bots)
+        self.tournament_bot_count = max(0, min(self.max_seats, int(raw_bot_count)))
         self.initial_small_blind = int(config.get("initial_small_blind", self.small_blind))
         self.blind_schedule = build_tournament_blind_schedule(self.initial_small_blind)
         self.blind_level = 1
@@ -344,9 +347,7 @@ class LiveTable:
         self.total_entrants = 0
         self.eliminations: List[dict] = []
         self.tournament_winner: Optional[str] = None
-        self.tournament_status = (
-            "registering" if (self.game_type == "tournament" and self.human_only) else "running"
-        )
+        self.tournament_status = "running"
 
         self.get_bankroll = get_bankroll
         self._local_bot_bankrolls: Dict[str, PlayerBankroll] = {}
@@ -376,12 +377,22 @@ class LiveTable:
         self.stats_tracker = OpponentStatsTracker()
 
         seats = []
-        if initial_bots and not self.human_only:
-            for _ in range(self.max_seats):
+        if initial_bots:
+            initial_bot_target = (
+                self.tournament_bot_count
+                if self.game_type == "tournament"
+                else (0 if self.human_only else self.max_seats)
+            )
+            for _ in range(initial_bot_target):
                 bot = self._make_bot()
                 if bot is None:
                     break
                 seats.append(bot)
+        if self.game_type == "tournament":
+            if len(seats) >= self.max_seats:
+                self.tournament_status = "running"
+            else:
+                self.tournament_status = "registering"
         self.table = Table(
             seats=seats,
             dealer_idx=0,
@@ -389,6 +400,8 @@ class LiveTable:
             persist=persist,
             clear_screen=False,
         )
+        if self.game_type == "tournament" and self.tournament_status == "registering":
+            self.table.status = "waiting_for_players"
         self.controller = AsyncTableController(self.table, turn_timeout=turn_timeout)
         self.controller.subscribe(self._on_engine_event)
 
@@ -571,11 +584,21 @@ class LiveTable:
                 if seat is not None:
                     self.table.seats.remove(seat)
                 if self.game_type == "tournament":
-                    # Leaving a live tournament forfeits tournament chips (no cash-out of chips)
-                    remaining = len(self.table.seats) + sum(
-                        1 for u, i in self.human_seats.items() if u != uname and i.get("sitting_out")
-                    )
-                    self._record_tournament_elimination(uname, is_bot=False, remaining_after=remaining)
+                    if self.tournament_status == "registering":
+                        # Leaving before tournament starts refunds the entry fee cleanly
+                        entry_fee = int(info.get("buy_in", self.tournament_buy_in))
+                        if entry_fee > 0:
+                            self.prize_pool = max(0, self.prize_pool - entry_fee)
+                            self.get_bankroll(uname).deposit_cash_out(
+                                entry_fee, self.id, f"{self.name} (Entry Refund)"
+                            )
+                        self.total_entrants = max(0, self.total_entrants - 1)
+                    else:
+                        # Leaving a live tournament forfeits tournament chips (no cash-out of chips)
+                        remaining = len(self.table.seats) + sum(
+                            1 for u, i in self.human_seats.items() if u != uname and i.get("sitting_out")
+                        )
+                        self._record_tournament_elimination(uname, is_bot=False, remaining_after=remaining)
                 else:
                     self.get_bankroll(uname).deposit_cash_out(
                         cash_out_amt, self.id, self.name
@@ -727,17 +750,17 @@ class LiveTable:
                 if bname not in active_bots:
                     self.bot_gpu_pending.pop(bname, None)
 
-        # 3. Seat queued human players (each replacing a bot seat if full)
+        # 3. Seat queued human players (cash replaces a bot if full; tournament takes open human seats)
         for uname in list(self.pending_sit_ins.keys()):
             if uname in self.human_seats:
                 continue
             bot_to_replace = (
                 next((p for p in self.table.seats if p.is_bot), None)
-                if (self.game_type == "cash" or len(self.table.seats) >= self.max_seats)
+                if self.game_type == "cash"
                 else None
             )
             if bot_to_replace is None and len(self.table.seats) >= self.max_seats:
-                # Table is completely full of humans; refund queued buy-in
+                # Table is completely full; refund queued buy-in
                 refund = self.pending_sit_ins.pop(uname)
                 self.get_bankroll(uname).deposit_cash_out(refund, self.id, self.name)
                 continue
@@ -748,10 +771,7 @@ class LiveTable:
                 uname, ValueContainer(seat_stack), agent=None, is_bot=False
             )
             if bot_to_replace is not None:
-                self._cash_out_bot(
-                    bot_to_replace,
-                    refund_tournament_entry=(self.game_type == "tournament"),
-                )
+                self._cash_out_bot(bot_to_replace)
                 idx = self.table.seats.index(bot_to_replace)
                 self.table.seats[idx] = human_player
             else:
@@ -761,9 +781,9 @@ class LiveTable:
                 self.total_entrants += 1
             self.human_seats[uname] = {"buy_in": buy_in, "pending_leave": False}
 
-        # 4. Keep table playable (or crown tournament champion when 1 player remains)
+        # 4. Keep table playable (or start/finish tournament based on exact player count)
         if self.game_type == "tournament":
-            if self.tournament_status == "registering" and len(self.table.seats) >= 2:
+            if self.tournament_status == "registering" and len(self.table.seats) >= self.max_seats:
                 self.tournament_status = "running"
                 now_ts = time.time()
                 self.level_started_at = now_ts
@@ -783,6 +803,9 @@ class LiveTable:
                 self.paused = True
                 self.pause_reason = f"Tournament Complete — {champ.name} wins!"
                 self.controller._paused = True
+                return
+            if self.tournament_status == "registering":
+                self.table.status = "waiting_for_players"
                 return
 
         if self.table.seats:
@@ -920,7 +943,10 @@ class LiveTable:
                             hand = self.table.current_hand
                             if hand is None or hand.phase == "HAND_OVER":
                                 self._prepare_seats_for_next_hand()
-                                if len(self.table.seats) >= 2:
+                                if len(self.table.seats) >= 2 and (
+                                    self.game_type != "tournament"
+                                    or self.tournament_status == "running"
+                                ):
                                     should_deal = True
                                 elif hand is not None and hand.phase == "HAND_OVER":
                                     self.table.current_hand = None
@@ -975,10 +1001,8 @@ class LiveTable:
         if self.game_type == "tournament":
             if self.tournament_status == "finished":
                 raise InvalidActionError("This tournament has already finished")
-            if self.table.hand_number > 0 and self.blind_level > self.late_reg_levels:
-                raise InvalidActionError(
-                    f"Tournament registration closed after Level {self.late_reg_levels}"
-                )
+            if self.tournament_status != "registering":
+                raise InvalidActionError("Tournament is full and already running")
             amount = self.tournament_buy_in
         else:
             amount = self.default_buy_in if buy_in is None else int(buy_in)
@@ -990,7 +1014,12 @@ class LiveTable:
         async with self.controller.lock:
             if username in self.human_seats or username in self.pending_sit_ins:
                 raise InvalidActionError(f"Already seated at {self.name}")
-            if len(self.human_seats) + len(self.pending_sit_ins) >= self.max_seats:
+            occupied = (
+                len(self.table.seats) + len(self.pending_sit_ins)
+                if self.game_type == "tournament"
+                else len(self.human_seats) + len(self.pending_sit_ins)
+            )
+            if occupied >= self.max_seats:
                 raise InvalidActionError(f"{self.name} is full")
             if amount > 0:
                 self.get_bankroll(username).withdraw_buy_in(amount, self.id, self.name)
@@ -1264,6 +1293,8 @@ class LiveTable:
             "payout_structure": self.payout_structure,
             "allow_rebuy": self.allow_rebuy,
             "late_reg_levels": self.late_reg_levels,
+            "bot_count": self.tournament_bot_count,
+            "required_players": self.max_seats,
             "prize_pool": self.prize_pool,
             "payouts": payouts,
             "total_entrants": total,
@@ -1523,6 +1554,7 @@ class LiveTable:
                 "payout_structure": self.payout_structure,
                 "allow_rebuy": self.allow_rebuy,
                 "late_reg_levels": self.late_reg_levels,
+                "bot_count": self.tournament_bot_count,
             },
             "tournament_state": {
                 "status": self.tournament_status,
@@ -2035,6 +2067,7 @@ class PokerRoom:
         payout_structure: str = "standard",
         allow_rebuy: bool = False,
         late_reg_levels: int = 2,
+        bot_count: Optional[int] = None,
     ) -> LiveTable:
         clean_name = (name or "").strip() or self._generate_table_name()
         if len(clean_name) > 32:
@@ -2073,6 +2106,16 @@ class PokerRoom:
             lvl_mins = int(blind_level_minutes) if blind_level_minutes is not None else 5
             if lvl_mins < 1 or lvl_mins > 120:
                 raise InvalidActionError("Blind level duration must be between 1 and 120 minutes")
+            if bot_count is None:
+                resolved_bots = 0 if human_only else max_seats
+            else:
+                if isinstance(bot_count, bool) or not isinstance(bot_count, int):
+                    raise InvalidActionError("Number of bots must be an integer")
+                if bot_count < 0 or bot_count > max_seats:
+                    raise InvalidActionError(
+                        f"Number of bots must be between 0 and {max_seats}"
+                    )
+                resolved_bots = bot_count
             resolved_min = tourn_buy_in
             resolved_default = tourn_buy_in
             resolved_max = tourn_buy_in
@@ -2080,6 +2123,7 @@ class PokerRoom:
             tourn_buy_in = 0
             tourn_chips = 5000
             lvl_mins = 5
+            resolved_bots = 0 if human_only else max_seats
             resolved_min = int(min_buy_in) if min_buy_in is not None else bb * 20
             resolved_default = int(default_buy_in) if default_buy_in is not None else bb * 100
             resolved_max = (
@@ -2105,13 +2149,14 @@ class PokerRoom:
             "max_seats": max_seats,
             "card_style": card_style,
             "four_color": bool(four_color),
-            "human_only": bool(human_only),
+            "human_only": bool(human_only) if game_type == "cash" else (resolved_bots == 0),
             "tournament_buy_in": tourn_buy_in,
             "starting_chips": tourn_chips,
             "blind_level_minutes": lvl_mins,
             "payout_structure": payout_structure,
             "allow_rebuy": bool(allow_rebuy),
             "late_reg_levels": max(0, int(late_reg_levels)),
+            "bot_count": resolved_bots,
         }
         lt = LiveTable(
             config=cfg,

@@ -287,6 +287,9 @@ const els = {
   newTournPayout: document.getElementById("new-tourn-payout"),
   newTournLatereg: document.getElementById("new-tourn-latereg"),
   newTournRebuy: document.getElementById("new-tourn-rebuy"),
+  newTournBots: document.getElementById("new-tourn-bots"),
+  newTournSeatsSummary: document.getElementById("new-tourn-seats-summary"),
+  cashHumanOnlyField: document.getElementById("cash-human-only-field"),
   toast: document.getElementById("toast"),
 };
 
@@ -1991,7 +1994,12 @@ function renderBoardAndPots(table) {
         state.lastBoardKeys[i] = "empty";
       }
     }
-    if (table.human_only && (table.seats || []).length < 2) {
+    if (table.game_type === "tournament" && table.tournament?.status === "registering") {
+      const req = table.tournament.required_players || table.max_seats || 6;
+      const seatedN = (table.seats || []).length;
+      const need = Math.max(0, req - seatedN);
+      els.statusBanner.textContent = `Tournament Registering — ${seatedN}/${req} players seated (waiting for ${need} more to start)`;
+    } else if (table.human_only && (table.seats || []).length < 2) {
       els.statusBanner.textContent = `Human-Only Table — Waiting for players (${(table.seats || []).length}/2 to start)`;
     } else {
       els.statusBanner.textContent = "Dealing next hand...";
@@ -2493,15 +2501,13 @@ function renderHistoryAndSeatPanel(table) {
       const tInfo = table.tournament;
       const buyIn = tInfo.buy_in || 0;
       const canAfford = wallet >= buyIn;
-      const closed =
-        tInfo.status === "finished" ||
-        (table.hand_number > 0 && tInfo.blind_level > tInfo.late_reg_levels);
+      const closed = tInfo.status !== "registering";
       const statusMsg =
         tInfo.status === "finished"
           ? `Tournament finished — ${esc(tInfo.winner || "")} won!`
           : closed
-          ? `Late registration closed after Level ${tInfo.late_reg_levels}.`
-          : `Entry: <strong>${fmtMoney(buyIn)}</strong> &rarr; <strong>${Number(tInfo.starting_chips || 5000).toLocaleString()}</strong> chips`;
+          ? `Tournament is full and already running.`
+          : `Entry: <strong>${fmtMoney(buyIn)}</strong> &rarr; <strong>${Number(tInfo.starting_chips || 5000).toLocaleString()}</strong> chips (${tInfo.players_remaining}/${tInfo.required_players || table.max_seats} registered)`;
       els.seatPanel.innerHTML = `
         <div class="muted" style="font-size:12px;">${statusMsg}</div>
         ${
@@ -3128,7 +3134,22 @@ function renderTournamentHud(table) {
   }
   if (!table || table.game_type !== "tournament" || !table.tournament) {
     els.tournamentHud.classList.add("hidden");
+    if (t.status === "registering") {
     els.tournamentHud.classList.remove("is-finished");
+    const req = t.required_players || table.max_seats || 6;
+    els.tournamentHud.innerHTML = `
+      <span class="t-lvl">🏆 REGISTERING</span>
+      <span><strong>${t.players_remaining}/${req}</strong> Players</span>
+      <span class="t-sep">|</span>
+      <span>Entry <strong>${fmtMoney(t.buy_in)}</strong></span>
+      <span class="t-sep">|</span>
+      <span>Prize <strong>${fmtMoney(t.prize_pool)}</strong></span>
+      <span class="t-sep">|</span>
+      <span>Blinds ${esc(table.blinds)} (${t.blind_level_minutes}m)</span>
+    `;
+    return;
+  }
+  els.tournamentHud.classList.remove("is-finished");
     return;
   }
   const t = table.tournament;
@@ -3140,6 +3161,21 @@ function renderTournamentHud(table) {
       <span class="t-lvl">🏆 Champion: ${esc(t.winner || "—")}</span>
       <span class="t-sep">|</span>
       <span>Prize Pool <strong>${fmtMoney(t.prize_pool)}</strong>${payoutStr ? ` (${payoutStr})` : ""}</span>
+    `;
+    return;
+  }
+  if (t.status === "registering") {
+    els.tournamentHud.classList.remove("is-finished");
+    const req = t.required_players || table.max_seats || 6;
+    els.tournamentHud.innerHTML = `
+      <span class="t-lvl">🏆 REGISTERING</span>
+      <span><strong>${t.players_remaining}/${req}</strong> Players</span>
+      <span class="t-sep">|</span>
+      <span>Entry <strong>${fmtMoney(t.buy_in)}</strong></span>
+      <span class="t-sep">|</span>
+      <span>Prize <strong>${fmtMoney(t.prize_pool)}</strong></span>
+      <span class="t-sep">|</span>
+      <span>Blinds ${esc(table.blinds)} (${t.blind_level_minutes}m)</span>
     `;
     return;
   }
@@ -4641,6 +4677,20 @@ function syncTournamentModalDerived() {
   const chips = Math.max(100, Math.trunc(Number(els.newTournChips?.value) || 5000));
   const sb = Math.max(1, Math.trunc(Number(els.newTournSb?.value) || 25));
   const bb = sb * 2;
+  if (els.newTournBots) {
+    els.newTournBots.max = String(selectedSeatCount);
+    const curBots = Math.max(0, Math.min(selectedSeatCount, Math.trunc(Number(els.newTournBots.value) || 0)));
+    if (String(curBots) !== els.newTournBots.value && els.newTournBots.value !== "") {
+      els.newTournBots.value = String(curBots);
+    }
+    const humanSlots = Math.max(0, selectedSeatCount - curBots);
+    if (els.newTournSeatsSummary) {
+      els.newTournSeatsSummary.textContent =
+        humanSlots === 0
+          ? `${curBots} bots (starts immediately)`
+          : `${curBots} bot${curBots === 1 ? "" : "s"} + ${humanSlots} human seat${humanSlots === 1 ? "" : "s"} (starts at ${selectedSeatCount}/${selectedSeatCount})`;
+    }
+  }
   if (els.newTournPoolPreview) {
     els.newTournPoolPreview.textContent = `Est. Prize Pool: ${fmtMoney(buyIn * selectedSeatCount)}`;
   }
@@ -4662,6 +4712,9 @@ function setModalGameType(type) {
   if (els.cashTableFields) {
     els.cashTableFields.classList.toggle("hidden", selectedGameType !== "cash");
   }
+  if (els.cashHumanOnlyField) {
+    els.cashHumanOnlyField.classList.toggle("hidden", selectedGameType !== "cash");
+  }
   if (els.tournamentTableFields) {
     els.tournamentTableFields.classList.toggle("hidden", selectedGameType !== "tournament");
   }
@@ -4682,6 +4735,7 @@ function openCreateTableModal() {
   if (els.newTournPayout) els.newTournPayout.value = "standard";
   if (els.newTournLatereg) els.newTournLatereg.value = "2";
   if (els.newTournRebuy) els.newTournRebuy.checked = false;
+  if (els.newTournBots) els.newTournBots.value = "5";
   if (els.newTableHumanOnly) els.newTableHumanOnly.checked = false;
   selectedSeatCount = 6;
   els.blindPresets.querySelectorAll(".choice-pill").forEach((b) => {
@@ -4755,7 +4809,7 @@ if (els.tournSpeedPresets) {
     });
   });
 }
-[els.newTournBuyin, els.newTournChips, els.newTournSb].forEach((inp) => {
+[els.newTournBuyin, els.newTournChips, els.newTournSb, els.newTournBots].forEach((inp) => {
   if (inp) inp.addEventListener("input", syncTournamentModalDerived);
 });
 
@@ -4803,19 +4857,21 @@ els.createForm.addEventListener("submit", (e) => {
     const sb = Math.trunc(Number(els.newTournSb?.value ?? 25));
     const lvlMins = Math.trunc(Number(els.newTournLvlMins?.value ?? 5));
     const lateReg = Math.trunc(Number(els.newTournLatereg?.value ?? 2));
+    const bots = Math.max(0, Math.min(selectedSeatCount, Math.trunc(Number(els.newTournBots?.value ?? 0))));
     sendMsg({
       type: "CREATE_TABLE",
       name,
       game_type: "tournament",
       small_blind: sb,
       max_seats: selectedSeatCount,
+      bot_count: bots,
       default_buy_in: buyIn,
       starting_chips: chips,
       blind_level_minutes: lvlMins,
       payout_structure: els.newTournPayout?.value || "standard",
       late_reg_levels: lateReg,
       allow_rebuy: Boolean(els.newTournRebuy?.checked),
-      human_only: Boolean(els.newTableHumanOnly?.checked),
+      human_only: bots === 0,
     });
     return;
   }

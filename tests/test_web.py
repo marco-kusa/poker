@@ -1073,6 +1073,7 @@ class TestMultiUserWebRoom(unittest.TestCase):
                     game_type="tournament",
                     small_blind=25,
                     max_seats=4,
+                    bot_count=3,
                     default_buy_in=100,
                     starting_chips=5000,
                     blind_level_minutes=5,
@@ -1082,12 +1083,17 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 )
                 self.assertEqual(lt.game_type, "tournament")
                 self.assertEqual(lt._blinds_label(), "25 / 50")
-                self.assertEqual(lt.prize_pool, 400)
-                self.assertEqual(len(lt.table.seats), 4)
+                # 3 bots seated, waiting for 1 human to reach 4/4 before starting
+                self.assertEqual(lt.tournament_status, "registering")
+                self.assertEqual(lt.prize_pool, 300)
+                self.assertEqual(len(lt.table.seats), 3)
                 self.assertTrue(all(p.stack.value == 5000 for p in lt.table.seats))
 
-                # Top-ups are rejected in tournaments
+                # Alice registers as 4th player -> tournament starts (4/4) and top-ups are rejected
                 await lt.sit_in("alice")
+                self.assertEqual(lt.tournament_status, "running")
+                self.assertEqual(lt.prize_pool, 400)
+                self.assertEqual(len(lt.table.seats), 4)
                 self.assertEqual(room.get_bankroll("alice").balance, 4900)
                 self.assertEqual(lt._find_seat("alice").stack.value, 5000)
                 with self.assertRaises(InvalidActionError):
