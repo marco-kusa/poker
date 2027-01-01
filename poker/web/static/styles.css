@@ -1467,6 +1467,7 @@ body.is-resizing-sidebar * {
   padding: 158px 76px 108px;
   flex-shrink: 0;
   zoom: 0.95;
+  overflow: clip;
 }
 
 .admin-reveal-warning {
