@@ -649,7 +649,7 @@ function animateBetMergeToPot(leftPct, topPct, amount) {
       { transform: `translate(calc(-50% + ${dxPx}px), calc(-50% + ${dyPx}px)) scale(0.6)`, opacity: 0 },
     ],
     {
-      duration: 420,
+      duration: 840,
       easing: "cubic-bezier(0.22, 1, 0.36, 1)",
       fill: "forwards",
     }
@@ -664,7 +664,7 @@ function animateBetMergeToPot(leftPct, topPct, amount) {
       els.potsBar.classList.remove("pot-absorb");
       void els.potsBar.offsetWidth;
       els.potsBar.classList.add("pot-absorb");
-    }, 280);
+    }, 580);
   }
 }
 
@@ -953,7 +953,7 @@ function renderSeats(table) {
             { transform: `translate(calc(-50% + ${fromDx}px), calc(-50% + ${fromDy}px)) scale(0.86)`, opacity: 0.75 },
             { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
           ],
-          { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+          { duration: 440, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
         );
       }
 

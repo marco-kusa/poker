@@ -72,7 +72,7 @@ class WebRoomHub(object):
     def __init__(
         self,
         table_configs: Optional[List[dict]] = None,
-        bot_delay: Optional[Tuple[float, float]] = (1.2, 4.5),
+        bot_delay: Optional[Tuple[float, float]] = (1.8, 6.75),
         turn_timeout: Optional[float] = PLAYER_TURN_TIMEOUT,
         between_hand_delay: float = BETWEEN_HAND_DELAY,
         starting_balance: int = 15000,
@@ -149,7 +149,7 @@ class WebRoomHub(object):
 
 def create_app(
     table_configs: Optional[List[dict]] = None,
-    bot_delay: Optional[Tuple[float, float]] = (1.2, 4.5),
+    bot_delay: Optional[Tuple[float, float]] = (1.8, 6.75),
     turn_timeout: Optional[float] = PLAYER_TURN_TIMEOUT,
     between_hand_delay: float = BETWEEN_HAND_DELAY,
     starting_balance: int = 15000,

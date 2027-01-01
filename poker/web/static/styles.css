@@ -818,7 +818,7 @@ body.is-resizing-sidebar * {
 }
 
 .pots-bar.pot-absorb .pot-pill {
-  animation: potAbsorbPulse 0.36s ease-out;
+  animation: potAbsorbPulse 0.65s ease-out;
 }
 
 @keyframes potAbsorbPulse {

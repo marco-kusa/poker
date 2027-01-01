@@ -170,7 +170,7 @@ class PokerBot(object):
         self,
         style: Optional[str] = None,
         simulations: int = 130,
-        delay=(1.2, 4.5),
+        delay=(1.8, 6.75),
         tracker: Optional[OpponentStatsTracker] = None,
     ):
         if style is None:
