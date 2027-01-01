@@ -1097,6 +1097,7 @@ function renderSeats(table) {
   }
 
   let dealerSeatNode = null;
+  let dealerLeftPct = 50;
   let anyBetSwept = false;
   const awardTargets = [];
   const lossTargets = [];
@@ -1131,6 +1132,7 @@ function renderSeats(table) {
 
     if (isDealer) {
       dealerSeatNode = node;
+      dealerLeftPct = leftPct;
     }
 
     node.root.style.left = `${leftPct}%`;
@@ -1367,13 +1369,14 @@ function renderSeats(table) {
   state.lastHandId = handId;
   state.lastStreet = curStreet;
 
-  // Anchor the Dealer button to the bottom-left corner of the dealer's player box
+  // Anchor the Dealer button outside the external bottom corner of the dealer's player box
   if (dealerSeatNode && dealerSeatNode.boxEl) {
     if (els.tableDealerBtn.parentElement !== dealerSeatNode.boxEl) {
       dealerSeatNode.boxEl.appendChild(els.tableDealerBtn);
     }
     els.tableDealerBtn.style.left = "";
     els.tableDealerBtn.style.top = "";
+    els.tableDealerBtn.classList.toggle("dealer-btn-right", dealerLeftPct > 55);
     els.tableDealerBtn.classList.remove("hidden");
   } else {
     els.tableDealerBtn.classList.add("hidden");
