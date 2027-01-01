@@ -147,16 +147,21 @@ def position_index(position_str: Optional[str]) -> int:
 
 
 def is_in_position(hand, player) -> bool:
-    """Return True if `player` acts last (or near-last) among remaining non-folded players."""
+    """Return True if `player` acts last postflop among remaining non-folded players."""
     active = [p for p in hand.players if p.curbet != "Fold"]
     if len(active) <= 1:
         return True
-    # Dealer acts last postflop; players earlier in `hand.players` act earlier postflop
+    if getattr(hand, "street", 3) == 2:
+        if getattr(hand, "start_players_n", len(hand.players)) == 2:
+            return bool(getattr(player, "isdealer", False))
+        ordered = sorted(active, key=lambda p: getattr(p, "flop_index", 0))
+    else:
+        ordered = active
     try:
-        idx = active.index(player)
+        idx = ordered.index(player)
     except ValueError:
         return False
-    return idx >= len(active) - 1
+    return idx >= len(ordered) - 1
 
 
 def analyze_board_and_hand(hole_cards, board_cards) -> dict:

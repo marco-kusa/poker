@@ -356,8 +356,11 @@ def gpu_multiway_ev_decide(
         opp_stack = torch.stack(opp_scores, dim=1)  # (M, n_opps)
         best_opp_score = opp_stack.max(dim=1).values  # (M,)
 
-        # Exact multiway equity against ALL opponents
-        wins_all = (hero_score > best_opp_score).float() + 0.5 * (hero_score == best_opp_score).float()
+        # Exact multiway equity against ALL opponents (split ties by 1 / (1 + num_tied_opps))
+        tied_opps = (opp_stack == hero_score.unsqueeze(1)).sum(dim=1).float()
+        wins_all = (hero_score > best_opp_score).float() + (
+            (hero_score == best_opp_score).float() / (1.0 + tied_opps)
+        )
         eq_all = float(wins_all.mean().item())
 
         # Conditional equity when facing strong continuing ranges (top 55%, top 35%, top 20% of villains)

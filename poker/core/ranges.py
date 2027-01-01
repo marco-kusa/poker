@@ -253,16 +253,20 @@ def fast_range_equity(
 
         hero_score = evaluate_cards(hero_ascii[0], hero_ascii[1], *runout)
         best_opp = 999999
+        num_tied_best = 0
         for oc1, oc2 in opp_hands:
             s = evaluate_cards(oc1, oc2, *runout)
             if s < best_opp:
                 best_opp = s
+                num_tied_best = 1
+            elif s == best_opp:
+                num_tied_best += 1
 
         # In phevaluator, LOWER score is STRONGER
         if hero_score < best_opp:
             wins += 1.0
         elif hero_score == best_opp:
-            wins += 0.5
+            wins += 1.0 / (1.0 + num_tied_best)
         valid += 1
 
     return (wins / valid) if valid > 0 else 0.5
