@@ -148,8 +148,22 @@ def create_app(
         data_dir=data_dir,
     )
 
+    def _get_session_token(request: Request) -> Optional[str]:
+        auth_hdr = request.headers.get("authorization", "")
+        if auth_hdr.lower().startswith("bearer "):
+            tok = auth_hdr[7:].strip()
+            if tok:
+                return tok
+        hdr_tok = request.headers.get("x-poker-token")
+        if hdr_tok:
+            return hdr_tok.strip()
+        q_tok = request.query_params.get("token")
+        if q_tok:
+            return q_tok.strip()
+        return request.cookies.get(SESSION_COOKIE_NAME)
+
     def _get_current_user(request: Request) -> Optional[UserAccount]:
-        token = request.cookies.get(SESSION_COOKIE_NAME)
+        token = _get_session_token(request)
         return hub.room.auth.get_user_for_token(token)
 
     def _require_user(request: Request) -> UserAccount:
@@ -204,14 +218,15 @@ def create_app(
             path="/",
         )
         hub.room._log("USER_LOGIN", username=user.username, is_admin=user.is_admin)
-        return {"authenticated": True, "user": user.to_public_dict()}
+        return {"authenticated": True, "user": user.to_public_dict(), "token": token}
 
     @app.post("/api/logout")
     async def api_logout(request: Request, response: Response):
-        token = request.cookies.get(SESSION_COOKIE_NAME)
+        token = _get_session_token(request)
         user = hub.room.auth.get_user_for_token(token)
         hub.room.auth.revoke_session(token)
-        response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+        if request.cookies.get(SESSION_COOKIE_NAME) == token:
+            response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
         if user is not None:
             hub.room._log("USER_LOGOUT", username=user.username)
         return {"authenticated": False}
@@ -490,7 +505,7 @@ def create_app(
 
     @app.websocket("/ws")
     async def websocket_endpoint(ws: WebSocket):
-        token = ws.cookies.get(SESSION_COOKIE_NAME)
+        token = ws.query_params.get("token") or ws.cookies.get(SESSION_COOKIE_NAME)
         user = hub.room.auth.get_user_for_token(token)
         if user is None:
             await ws.close(code=4401, reason="Authentication required")

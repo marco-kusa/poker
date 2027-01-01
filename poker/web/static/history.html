@@ -103,6 +103,16 @@
 
   <script>
     const tableId = decodeURIComponent(location.pathname.split("/").pop());
+    const urlParams = new URLSearchParams(location.search);
+    const urlToken = urlParams.get("token");
+    if (urlToken) {
+      sessionStorage.setItem("poker_session_token", urlToken);
+      urlParams.delete("token");
+      const qs = urlParams.toString();
+      history.replaceState(null, "", `${location.pathname}${qs ? `?${qs}` : ""}`);
+    }
+    const tabToken = sessionStorage.getItem("poker_session_token") || null;
+
     const elName = document.getElementById("tbl-name");
     const elId = document.getElementById("tbl-id");
     const elMeta = document.getElementById("tbl-meta");
@@ -110,7 +120,9 @@
     const elJson = document.getElementById("raw-json-link");
     const elHands = document.getElementById("hands-container");
 
-    elJson.href = `/api/tables/${encodeURIComponent(tableId)}/history`;
+    elJson.href = tabToken
+      ? `/api/tables/${encodeURIComponent(tableId)}/history?token=${encodeURIComponent(tabToken)}`
+      : `/api/tables/${encodeURIComponent(tableId)}/history`;
 
     function esc(s) {
       return String(s ?? "")
@@ -200,7 +212,8 @@
       if (fetchPending) return;
       fetchPending = true;
       try {
-        const res = await fetch(`/api/tables/${encodeURIComponent(tableId)}/history`);
+        const headers = tabToken ? { Authorization: `Bearer ${tabToken}` } : {};
+        const res = await fetch(`/api/tables/${encodeURIComponent(tableId)}/history`, { headers });
         if (res.status === 401) {
           location.href = "/";
           return;
@@ -219,7 +232,10 @@
 
     function connectWs() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      const ws = new WebSocket(`${proto}//${location.host}/ws`);
+      const wsUrl = tabToken
+        ? `${proto}//${location.host}/ws?token=${encodeURIComponent(tabToken)}`
+        : `${proto}//${location.host}/ws`;
+      const ws = new WebSocket(wsUrl);
       ws.addEventListener("message", (ev) => {
         const msg = JSON.parse(ev.data);
         if (

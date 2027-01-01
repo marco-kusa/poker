@@ -15,6 +15,20 @@ const ACTION_KEYS = {
   AllIn: "6",
 };
 
+const TOKEN_STORAGE_KEY = "poker_session_token";
+
+function initTabTokenFromUrl() {
+  const params = new URLSearchParams(location.search);
+  const urlToken = params.get("token");
+  if (urlToken) {
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, urlToken);
+    params.delete("token");
+    const qs = params.toString();
+    history.replaceState(null, "", `${location.pathname}${qs ? `?${qs}` : ""}`);
+  }
+  return sessionStorage.getItem(TOKEN_STORAGE_KEY) || null;
+}
+
 function getInitialTabFromUrl() {
   const seg = decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, ""));
   if (!seg || seg.includes("/")) return "main";
@@ -24,6 +38,7 @@ function getInitialTabFromUrl() {
 const state = {
   ws: null,
   reconnectTimer: null,
+  token: initTabTokenFromUrl(),
   user: null, // { username, is_admin }
   viewer: null,
   room: null, // { viewer, is_admin, tables: [...], bankroll: {...}, admin_users?: [...], archived_tables?: [...] }
@@ -175,6 +190,20 @@ function sendMsg(payload) {
   state.ws.send(JSON.stringify(payload));
 }
 
+function apiFetch(url, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (state.token) {
+    headers.set("Authorization", `Bearer ${state.token}`);
+  }
+  return fetch(url, { ...options, headers });
+}
+
+function withTokenUrl(path) {
+  if (!state.token) return path;
+  const sep = path.includes("?") ? "&" : "?";
+  return `${path}${sep}token=${encodeURIComponent(state.token)}`;
+}
+
 function showLoginScreen(errorMessage = "") {
   clearTimeout(state.reconnectTimer);
   if (state.ws) {
@@ -183,6 +212,8 @@ function showLoginScreen(errorMessage = "") {
     } catch (_) {}
     state.ws = null;
   }
+  state.token = null;
+  sessionStorage.removeItem(TOKEN_STORAGE_KEY);
   state.user = null;
   state.viewer = null;
   state.room = null;
@@ -198,7 +229,11 @@ function showLoginScreen(errorMessage = "") {
   requestAnimationFrame(() => els.loginUsername.focus());
 }
 
-function enterAuthenticatedApp(user) {
+function enterAuthenticatedApp(user, token = null) {
+  if (token) {
+    state.token = token;
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+  }
   state.user = user;
   state.viewer = user.username;
   els.currentUserBadge.textContent = user.is_admin
@@ -214,7 +249,10 @@ function connect() {
   if (!state.user) return;
   clearTimeout(state.reconnectTimer);
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const ws = new WebSocket(`${proto}//${location.host}/ws`);
+  const wsUrl = state.token
+    ? `${proto}//${location.host}/ws?token=${encodeURIComponent(state.token)}`
+    : `${proto}//${location.host}/ws`;
+  const ws = new WebSocket(wsUrl);
   state.ws = ws;
 
   ws.addEventListener("open", () => {
@@ -383,7 +421,7 @@ function createTableTabNode(t) {
   btn.addEventListener("click", () => selectTab(t.id));
   popoutEl.addEventListener("click", (e) => {
     e.stopPropagation();
-    window.open(`/${encodeURIComponent(t.id)}`, "_blank", "noopener");
+    window.open(withTokenUrl(`/${encodeURIComponent(t.id)}`), "_blank", "noopener");
   });
   closeEl.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -970,7 +1008,7 @@ function renderHistoryAndSeatPanel(table) {
   const handId = hand ? hand.hand_id : null;
   const fourColor = Boolean(table.four_color);
   els.sidebarTableTitle.textContent = `${table.table_name} (${table.blinds})`;
-  els.btnLiveHistory.href = `/table-history/${encodeURIComponent(table.table_id)}`;
+  els.btnLiveHistory.href = withTokenUrl(`/table-history/${encodeURIComponent(table.table_id)}`);
   els.handBadge.textContent = `#${table.hand_number || 0}`;
   const curStreet = hand ? hand.street : "—";
   els.streetBadge.textContent = curStreet;
@@ -1650,7 +1688,7 @@ function renderAdminScreen() {
       const uname = btn.dataset.saveBal;
       const inp = els.adminUsersList.querySelector(`[data-bal-input="${uname}"]`);
       const balance = Number(inp.value);
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(uname)}/bankroll`, {
+      const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}/bankroll`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ balance }),
@@ -1667,7 +1705,7 @@ function renderAdminScreen() {
       const uname = btn.dataset.resetPw;
       const pw = prompt(`Enter new password for "${uname}" (min 3 chars):`);
       if (!pw) return;
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(uname)}/password`, {
+      const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}/password`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password: pw }),
@@ -1683,7 +1721,7 @@ function renderAdminScreen() {
     btn.onclick = async () => {
       const uname = btn.dataset.delUser;
       if (!confirm(`Delete user "${uname}"?`)) return;
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(uname)}`, {
+      const res = await apiFetch(`/api/admin/users/${encodeURIComponent(uname)}`, {
         method: "DELETE",
       });
       if (!res.ok) {
@@ -1702,7 +1740,7 @@ function renderAdminScreen() {
     els.adminHistoryList.innerHTML = archived
       .map((t) => {
         const dt = new Date(t.archived_at * 1000).toLocaleString();
-        const historyUrl = `/admin/table-history/${encodeURIComponent(t.id)}`;
+        const historyUrl = withTokenUrl(`/admin/table-history/${encodeURIComponent(t.id)}`);
         return `
           <div class="admin-user-row">
             <div>
@@ -1732,7 +1770,7 @@ function renderAdminScreen() {
     els.adminHistoryList.querySelectorAll("[data-resume-table]").forEach((btn) => {
       btn.onclick = async () => {
         const tid = btn.dataset.resumeTable;
-        const res = await fetch(`/api/admin/table-history/${encodeURIComponent(tid)}/resume`, {
+        const res = await apiFetch(`/api/admin/table-history/${encodeURIComponent(tid)}/resume`, {
           method: "POST",
         });
         if (!res.ok) {
@@ -1748,7 +1786,7 @@ function renderAdminScreen() {
       btn.onclick = async () => {
         const tid = btn.dataset.purgeTable;
         if (!confirm(`Permanently purge archived table "${tid}" from history?`)) return;
-        const res = await fetch(`/api/admin/table-history/${encodeURIComponent(tid)}`, {
+        const res = await apiFetch(`/api/admin/table-history/${encodeURIComponent(tid)}`, {
           method: "DELETE",
         });
         if (!res.ok) {
@@ -1790,7 +1828,7 @@ els.btnNavBankroll.addEventListener("click", () => selectTab("bankroll"));
 els.btnNavAdmin.addEventListener("click", () => selectTab("admin"));
 
 els.btnLogout.addEventListener("click", async () => {
-  await fetch("/api/logout", { method: "POST" });
+  await apiFetch("/api/logout", { method: "POST" });
   showLoginScreen();
 });
 
@@ -1812,7 +1850,7 @@ els.loginForm.addEventListener("submit", async (e) => {
       return;
     }
     els.loginPassword.value = "";
-    enterAuthenticatedApp(data.user);
+    enterAuthenticatedApp(data.user, data.token);
   } catch (_) {
     els.loginError.textContent = "Unable to reach server";
     els.loginError.classList.remove("hidden");
@@ -1826,7 +1864,7 @@ els.adminCreateForm.addEventListener("submit", async (e) => {
   const balance = Number(els.adminNewBalance.value);
   const is_admin = els.adminNewIsAdmin.checked;
 
-  const res = await fetch("/api/admin/users", {
+  const res = await apiFetch("/api/admin/users", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username, password, balance, is_admin }),
@@ -2111,11 +2149,17 @@ els.createForm.addEventListener("submit", (e) => {
 });
 
 async function bootstrapAuth() {
+  // Each browser tab maintains its own independent session in sessionStorage so
+  // multiple accounts can be logged in simultaneously across tabs in the same browser.
+  if (!state.token) {
+    showLoginScreen();
+    return;
+  }
   try {
-    const res = await fetch("/api/me");
+    const res = await apiFetch("/api/me");
     const data = await res.json();
     if (data.authenticated && data.user) {
-      enterAuthenticatedApp(data.user);
+      enterAuthenticatedApp(data.user, state.token);
     } else {
       showLoginScreen();
     }

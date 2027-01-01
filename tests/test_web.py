@@ -348,21 +348,51 @@ class TestMultiUserWebRoom(unittest.TestCase):
             )
 
             # Verify non-admin cannot access admin archived table history,
-            # but CAN access live table history for active tables
-            admin_cookies = dict(admin_client.cookies)
-            admin_client.cookies.clear()
-            self.assertEqual(_login(admin_client, "player1", "pw1").status_code, 200)
+            # but CAN access live table history for active tables, and that
+            # two simultaneous per-tab Bearer tokens work independently
+            admin_login = _login(
+                admin_client, DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD
+            ).json()
+            admin_token = admin_login["token"]
+            p1_login = _login(admin_client, "player1", "pw1").json()
+            p1_token = p1_login["token"]
+
+            # Even though cookie is now player1, Bearer admin_token still authenticates as admin!
             self.assertEqual(
-                admin_client.get("/api/admin/table-history").status_code, 403
+                admin_client.get(
+                    "/api/me", headers={"Authorization": f"Bearer {admin_token}"}
+                ).json()["user"]["username"],
+                DEFAULT_ADMIN_USERNAME,
             )
-            live_hist_page = admin_client.get("/table-history/main")
+            self.assertEqual(
+                admin_client.get(
+                    "/api/me", headers={"Authorization": f"Bearer {p1_token}"}
+                ).json()["user"]["username"],
+                "player1",
+            )
+            self.assertEqual(
+                admin_client.get(
+                    "/api/admin/table-history",
+                    headers={"Authorization": f"Bearer {p1_token}"},
+                ).status_code,
+                403,
+            )
+            live_hist_page = admin_client.get(f"/table-history/main?token={p1_token}")
             self.assertEqual(live_hist_page.status_code, 200)
             self.assertIn("Live Table History", live_hist_page.text)
-            live_hist_api = admin_client.get("/api/tables/main/history")
+            live_hist_api = admin_client.get(
+                "/api/tables/main/history",
+                headers={"Authorization": f"Bearer {p1_token}"},
+            )
             self.assertEqual(live_hist_api.status_code, 200)
             self.assertTrue(live_hist_api.json()["live"])
-            admin_client.cookies.clear()
-            admin_client.cookies.update(admin_cookies)
+            # Restore admin cookie for the rest of the test
+            self.assertEqual(
+                _login(
+                    admin_client, DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD
+                ).status_code,
+                200,
+            )
 
             with admin_client.websocket_connect("/ws") as ws:
                 sync = ws.receive_json()
