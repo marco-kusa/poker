@@ -1850,6 +1850,23 @@ body.is-resizing-sidebar * {
   will-change: transform, opacity;
 }
 
+.flying-call-badge {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: #fef08a;
+  text-shadow:
+    0 0 10px rgba(250, 204, 21, 0.95),
+    0 0 20px rgba(234, 179, 8, 0.75),
+    0 2px 5px rgba(0, 0, 0, 0.95);
+  pointer-events: none;
+  z-index: 17;
+  will-change: transform, opacity;
+}
+
 .flying-bet-chips {
   position: absolute;
   transform: translate(-50%, -50%);

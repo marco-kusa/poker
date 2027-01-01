@@ -760,7 +760,7 @@ function resetTableCaches() {
   }
   state.betNodes.clear();
   if (els.betsLayer) {
-    els.betsLayer.querySelectorAll(".flying-bet-chips, .flying-award-chips, .flying-loss-badge, .flying-fold-badge").forEach((n) => n.remove());
+    els.betsLayer.querySelectorAll(".flying-bet-chips, .flying-award-chips, .flying-loss-badge, .flying-fold-badge, .flying-call-badge").forEach((n) => n.remove());
   }
   state.lastHandId = null;
   state.lastStreet = null;
@@ -990,7 +990,29 @@ function createBetNode(name) {
     lastTopPct: 50,
     lastCheckKey: "",
     lastFoldKey: "",
+    lastCallKey: "",
   };
+}
+
+function spawnCallFeltAnimation(betLeftPct, betTopPct) {
+  if (!els.betsLayer) return;
+  const el = document.createElement("div");
+  el.className = "flying-call-badge";
+  el.textContent = "CALL";
+  el.style.left = `${betLeftPct}%`;
+  el.style.top = `${betTopPct}%`;
+  els.betsLayer.appendChild(el);
+
+  const anim = el.animate(
+    [
+      { transform: "translate(-50%, calc(-50% - 10px)) scale(0.82)", opacity: 0 },
+      { transform: "translate(-50%, calc(-50% - 22px)) scale(1.08)", opacity: 1, offset: 0.2 },
+      { transform: "translate(-50%, calc(-50% - 26px)) scale(1)", opacity: 0.96, offset: 0.6 },
+      { transform: "translate(-50%, calc(-50% - 38px)) scale(0.96)", opacity: 0 },
+    ],
+    { duration: 1650, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
+  );
+  anim.onfinish = () => el.remove();
 }
 
 function spawnFoldFeltAnimation(betLeftPct, betTopPct, stackLeftPct, stackTopPct) {
@@ -1701,6 +1723,13 @@ function renderSeats(table) {
           ],
           { duration: 1320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
         );
+      }
+
+      // Bright yellow fading CALL animation when player calls
+      const callKey = `${streetKey}:${p.curbet}`;
+      if (betActInfo?.label === "CALL" && bnode.lastCallKey !== callKey) {
+        bnode.lastCallKey = callKey;
+        spawnCallFeltAnimation(betLeftPct, betTopPct);
       }
 
       bnode.lastBet = p.curbet;
