@@ -426,7 +426,7 @@ class LiveTable:
         self.controller = AsyncTableController(
             self.table,
             turn_timeout=turn_timeout,
-            runout_delay=1.7 if bot_delay else 0.0,
+            runout_delay=2.8 if bot_delay else 0.0,
             is_player_absent=self.is_user_absent,
             absent_delay=0.65 if bot_delay else 0.05,
         )

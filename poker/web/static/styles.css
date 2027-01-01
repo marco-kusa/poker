@@ -1376,23 +1376,25 @@ body.is-resizing-sidebar * {
   width: 90px;
   height: 124px;
   border-radius: 7px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.5));
   flex-shrink: 0;
   scale: 1;
-  transition: scale 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
+  transition: scale 0.18s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease;
 }
 
 .playing-card:hover {
   scale: 1.25;
   z-index: 60;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.72));
 }
 
 /* On player hole cards, zoom both cards together as a hand */
 .seat-cards .playing-card:hover {
   scale: 1;
   z-index: 1;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.5));
 }
 
 .seat:has(.seat-cards:hover),
@@ -1401,11 +1403,11 @@ body.is-resizing-sidebar * {
 }
 
 .playing-card.card-enter {
-  animation: cardDeal 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cardDeal 1.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .seat-cards .playing-card.card-enter:nth-child(2) {
-  animation-delay: 140ms;
+  animation-delay: 350ms;
 }
 
 /* Elegant throw-and-flip 3D dealing animation from bottom-left corner */
@@ -1416,9 +1418,9 @@ body.is-resizing-sidebar * {
   box-shadow: none;
 }
 
-/* Turn / River single board card: 0.6s glide from bottom-left + flip on arrival */
+/* Turn / River single board card: 1.5s glide from bottom-left + flip on arrival */
 .playing-card.card-board-deal {
-  animation: boardCardThrow 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: boardCardThrow 1.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .playing-card.card-board-deal .card-deal-inner {
@@ -1426,31 +1428,31 @@ body.is-resizing-sidebar * {
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  animation: boardCardFlip 0.6s cubic-bezier(0.25, 0.8, 0.3, 1) both;
+  animation: boardCardFlip 1.5s cubic-bezier(0.25, 0.8, 0.3, 1) both;
 }
 
 /* Flop cards: all 3 glide face-down first, then flip face-up together */
 .playing-card.card-board-deal.is-flop {
-  animation: boardCardThrow 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: boardCardThrow 1.05s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .playing-card.card-board-deal.is-flop.deal-delay-1 {
-  animation-delay: 110ms;
+  animation-delay: 275ms;
 }
 
 .playing-card.card-board-deal.is-flop.deal-delay-2 {
-  animation-delay: 220ms;
+  animation-delay: 550ms;
 }
 
 .playing-card.card-board-deal.is-flop .card-deal-inner,
 .playing-card.card-board-deal.is-flop.deal-delay-1 .card-deal-inner,
 .playing-card.card-board-deal.is-flop.deal-delay-2 .card-deal-inner {
-  animation: flopFlipTogether 0.38s cubic-bezier(0.25, 0.8, 0.3, 1) 660ms both;
+  animation: flopFlipTogether 0.95s cubic-bezier(0.25, 0.8, 0.3, 1) 1650ms both;
 }
 
-/* Hero / face-up hole cards: 0.6s glide from bottom-left + flip on arrival */
+/* Hero / face-up hole cards: 1.5s glide from bottom-left + flip on arrival */
 .playing-card.card-hole-deal {
-  animation: holeCardThrow 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: holeCardThrow 1.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .playing-card.card-hole-deal .card-deal-inner {
@@ -1458,12 +1460,12 @@ body.is-resizing-sidebar * {
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  animation: holeCardFlip 0.6s cubic-bezier(0.25, 0.8, 0.3, 1) both;
+  animation: holeCardFlip 1.5s cubic-bezier(0.25, 0.8, 0.3, 1) both;
 }
 
 .seat-cards .playing-card.card-hole-deal:nth-child(2),
 .seat-cards .playing-card.card-hole-deal:nth-child(2) .card-deal-inner {
-  animation-delay: 140ms;
+  animation-delay: 350ms;
 }
 
 .playing-card.card-board-deal:hover,
@@ -1473,7 +1475,7 @@ body.is-resizing-sidebar * {
 
 .playing-card.card-board-deal:hover .card-flip-face,
 .seat-cards:has(.playing-card):hover .card-flip-face {
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
+  box-shadow: none;
 }
 
 /* 2-second 3D flip reveal animation (1s linear flip + 1s pause face-up) */
@@ -1504,7 +1506,8 @@ body.is-resizing-sidebar * {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   border-radius: 7px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  background: transparent;
+  box-shadow: none;
   overflow: hidden;
 }
 
@@ -1719,7 +1722,7 @@ body.is-resizing-sidebar * {
 }
 
 .seat-cards:has(.playing-card):hover .playing-card {
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.72));
 }
 
 .seat-box {
