@@ -749,6 +749,31 @@ const TAROT_FULL_CARDS = {
   "T♥": "/static/assets/tarot/TH.svg",
 };
 
+// 4-color deck overrides for full-card Tarot SVGs (blue Diamonds, green Clubs).
+const TAROT_FULL_CARDS_4C = {
+  "A♦": "/static/assets/tarot/4c/AD.svg",
+  "2♦": "/static/assets/tarot/4c/2D.svg",
+  "3♦": "/static/assets/tarot/4c/3D.svg",
+  "4♦": "/static/assets/tarot/4c/4D.svg",
+  "5♦": "/static/assets/tarot/4c/5D.svg",
+  "6♦": "/static/assets/tarot/4c/6D.svg",
+  "7♦": "/static/assets/tarot/4c/7D.svg",
+  "8♦": "/static/assets/tarot/4c/8D.svg",
+  "9♦": "/static/assets/tarot/4c/9D.svg",
+  "T♦": "/static/assets/tarot/4c/TD.svg",
+  "J♦": "/static/assets/tarot/4c/JD.svg",
+  "A♣": "/static/assets/tarot/4c/AC.svg",
+  "2♣": "/static/assets/tarot/4c/2C.svg",
+  "3♣": "/static/assets/tarot/4c/3C.svg",
+  "4♣": "/static/assets/tarot/4c/4C.svg",
+  "5♣": "/static/assets/tarot/4c/5C.svg",
+  "6♣": "/static/assets/tarot/4c/6C.svg",
+  "7♣": "/static/assets/tarot/4c/7C.svg",
+  "8♣": "/static/assets/tarot/4c/8C.svg",
+  "9♣": "/static/assets/tarot/4c/9C.svg",
+  "T♣": "/static/assets/tarot/4c/TC.svg",
+};
+
 // Figure-only vectorized Tarot artwork rendered inside the Marseille frame + indices.
 const TAROT_CUSTOM_ART = {
   "Q♦": "/static/assets/tarot/QD.svg",
@@ -972,7 +997,8 @@ export function renderCardSVG(
   const gradId = `cf_${style}`;
 
   if (style === "tarot") {
-    const fullUrl = TAROT_FULL_CARDS[`${rank}${suit}`];
+    const key = `${rank}${suit}`;
+    const fullUrl = (fourColor && TAROT_FULL_CARDS_4C[key]) || TAROT_FULL_CARDS[key];
     if (fullUrl) {
       return `
         <div class="playing-card ${extraClass}" data-card="${cardStr}" aria-label="${displayRank}${suit}">
