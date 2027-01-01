@@ -1182,7 +1182,7 @@ body.is-resizing-sidebar * {
   50% { opacity: 0.45; }
 }
 
-/* Hero's current made hand displayed cleanly to the right of hero's seat box */
+/* Hero's (and admin-revealed players') current made hand badge beside seat box */
 .hero-hand-badge {
   position: absolute;
   left: calc(100% + 10px);
@@ -1198,6 +1198,16 @@ body.is-resizing-sidebar * {
   white-space: nowrap;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
   pointer-events: none;
+}
+
+.hero-hand-badge.hand-badge-left {
+  left: auto;
+  right: calc(100% + 10px);
+}
+
+.hero-hand-badge.is-admin-peek {
+  border-color: rgba(229, 193, 108, 0.45);
+  color: #fde68a;
 }
 
 /* Table-felt Dealer button (pure SVG casino puck) */

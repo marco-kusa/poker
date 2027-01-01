@@ -1008,8 +1008,13 @@ function renderSeats(table) {
     node.stackEl.className = `seat-stack${p.stack === 0 ? " zero" : ""}`;
     node.thinkingDotEl.classList.toggle("hidden", !(isActive && p.is_bot));
 
-    if (isHero && inHand && !isFolded && p.hand_name) {
+    const showHandRank = Boolean(
+      (isHero || table.reveal_cards) && inHand && !isFolded && p.hand_name
+    );
+    if (showHandRank) {
       node.handRankEl.textContent = p.hand_name;
+      node.handRankEl.classList.toggle("hand-badge-left", !isHero && leftPct > 65);
+      node.handRankEl.classList.toggle("is-admin-peek", !isHero);
       node.handRankEl.classList.remove("hidden");
     } else {
       node.handRankEl.classList.add("hidden");
