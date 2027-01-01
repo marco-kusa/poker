@@ -853,25 +853,10 @@ function renderTarotCard(rank, displayRank, suit, color, theme) {
 
   const customArtUrl = TAROT_CUSTOM_ART[`${rank}${suit}`];
   if (customArtUrl) {
-    const fourCornerIndices = `
-      ${indices}
-      <text x="87.5" y="21.5" text-anchor="middle" font-family="${theme.font}"
-            font-size="${rankFontSize}" font-weight="800" fill="${color}" letter-spacing="-0.6">${displayRank}</text>
-      <g transform="translate(87.5, 31.5) scale(0.5)">
-        <path d="${suitPath}" fill="${color}" stroke="${ink}" stroke-width="1.1"/>
-      </g>
-      <g transform="rotate(180, 50, 70)">
-        <text x="87.5" y="21.5" text-anchor="middle" font-family="${theme.font}"
-              font-size="${rankFontSize}" font-weight="800" fill="${color}" letter-spacing="-0.6">${displayRank}</text>
-        <g transform="translate(87.5, 31.5) scale(0.5)">
-          <path d="${suitPath}" fill="${color}" stroke="${ink}" stroke-width="1.1"/>
-        </g>
-      </g>
-    `;
     return `
       ${tarotFrame}
       <image href="${customArtUrl}" x="18" y="13.5" width="64" height="113" preserveAspectRatio="xMidYMid meet"/>
-      ${fourCornerIndices}
+      ${indices}
     `;
   }
 
@@ -966,24 +951,9 @@ export function renderCardSVG(
               <clipPath id="tarot_full_clip">
                 <rect x="1" y="1" width="98" height="138" rx="9"/>
               </clipPath>
-              <clipPath id="tarot_tr_clip">
-                <rect x="83.6" y="1" width="15.4" height="43"/>
-              </clipPath>
-              <clipPath id="tarot_bl_clip">
-                <rect x="1" y="96" width="15.4" height="43"/>
-              </clipPath>
             </defs>
-            <g clip-path="url(#tarot_full_clip)">
-              <rect x="1" y="1" width="98" height="138" fill="#faf6ea"/>
-              <image href="${fullUrl}" x="1" y="1" width="98" height="138" preserveAspectRatio="xMidYMid slice"/>
-              <!-- Mirror exact top-left index to top-right & bottom-right index to bottom-left -->
-              <g clip-path="url(#tarot_tr_clip)">
-                <image href="${fullUrl}" x="83.6" y="1" width="98" height="138" preserveAspectRatio="xMidYMid slice"/>
-              </g>
-              <g clip-path="url(#tarot_bl_clip)">
-                <image href="${fullUrl}" x="-81.6" y="1" width="98" height="138" preserveAspectRatio="xMidYMid slice"/>
-              </g>
-            </g>
+            <rect x="1" y="1" width="98" height="138" rx="9" fill="#faf6ea"/>
+            <image href="${fullUrl}" x="1" y="1" width="98" height="138" preserveAspectRatio="xMidYMid slice" clip-path="url(#tarot_full_clip)"/>
             <rect x="1" y="1" width="98" height="138" rx="9" fill="none" stroke="rgba(20,18,16,0.35)" stroke-width="1.2"/>
           </svg>
         </div>
