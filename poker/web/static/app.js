@@ -114,6 +114,8 @@ const state = {
   // Bet input tracking for default Enter action
   turnDefaultAmount: 0,
   betAmountModified: false,
+  betTypedStreetKey: null,
+  betTypedInTurn: false,
   // Display amounts in BB vs $ (persisted)
   displayInBB: localStorage.getItem("poker_display_bb") === "1",
   // Pre-action selections per table: table_id -> { type, handId }
@@ -2447,6 +2449,7 @@ function syncBetControls(turn) {
     els.betControls.classList.add("hidden");
     state.turnDefaultAmount = turn.to_call || 0;
     state.betAmountModified = false;
+    state.betTypedInTurn = false;
     return;
   }
 
@@ -2455,6 +2458,7 @@ function syncBetControls(turn) {
 
   state.turnDefaultAmount = defaultVal;
   state.betAmountModified = false;
+  state.betTypedInTurn = false;
 
   els.betControls.classList.remove("hidden");
   els.betSlider.min = "0";
@@ -3987,6 +3991,27 @@ document.querySelectorAll(".btn-preset").forEach((btn) => {
   });
 });
 
+function syncBetInputFromKey(nextStr) {
+  els.betInput.value = nextStr;
+  const val = Number(nextStr);
+  if (nextStr !== "" && Number.isFinite(val)) {
+    const minAmt = Number(els.betSlider.dataset.minAmt || 0);
+    const maxAmt = Number(els.betSlider.dataset.maxAmt || 0);
+    els.betSlider.value = String(amountToSliderPos(val, minAmt, maxAmt));
+  }
+  state.betAmountModified = nextStr !== "" && Number.isFinite(val) && val > state.turnDefaultAmount;
+  updateDefaultActionHighlight();
+  if (document.activeElement !== els.betInput) {
+    els.betInput.focus();
+  }
+  try {
+    const len = els.betInput.value.length;
+    els.betInput.setSelectionRange(len, len);
+  } catch {
+    // input[type=number] does not support setSelectionRange in some browsers
+  }
+}
+
 window.addEventListener(
   "keydown",
   (e) => {
@@ -4014,6 +4039,30 @@ window.addEventListener(
     const table = state.tableStates[state.selectedTab];
     const turn = table?.hand?.turn;
     if (!turn || turn.player !== state.viewer) return;
+
+    const betVisible = els.betControls && !els.betControls.classList.contains("hidden");
+    if (betVisible && /^[0-9]$/.test(e.key)) {
+      const streetKey = `${table.table_id}:${table.hand?.hand_id || ""}:${table.hand?.street || ""}`;
+      if (state.betTypedStreetKey !== streetKey || !state.betTypedInTurn) {
+        e.preventDefault();
+        state.betTypedStreetKey = streetKey;
+        state.betTypedInTurn = true;
+        syncBetInputFromKey(e.key);
+        return;
+      }
+      if (document.activeElement !== els.betInput) {
+        e.preventDefault();
+        syncBetInputFromKey(`${els.betInput.value || ""}${e.key}`);
+        return;
+      }
+      return;
+    }
+    if (betVisible && e.key === "Backspace" && document.activeElement !== els.betInput) {
+      e.preventDefault();
+      const cur = String(els.betInput.value || "");
+      syncBetInputFromKey(cur.slice(0, -1));
+      return;
+    }
 
     if (e.key === "Enter") {
       const tag = e.target?.tagName;
