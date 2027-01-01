@@ -707,7 +707,9 @@ function renderSwissMinimalCard(rank, displayRank, suit, color, theme) {
 // Vectorized custom Tarot de Marseille artwork registry ("<rank><suit>" -> SVG path).
 // Add new vectorized face cards here as they are created.
 const TAROT_CUSTOM_ART = {
+  "A♠": "/static/assets/tarot/AS.svg",
   "Q♦": "/static/assets/tarot/QD.svg",
+  "J♦": "/static/assets/tarot/JD.svg",
 };
 
 /**
@@ -837,6 +839,15 @@ function renderTarotCard(rank, displayRank, suit, color, theme) {
     </g>
   `;
 
+  const customArtUrl = TAROT_CUSTOM_ART[`${rank}${suit}`];
+  if (customArtUrl) {
+    return `
+      ${tarotFrame}
+      <image href="${customArtUrl}" x="18" y="13.5" width="64" height="113" preserveAspectRatio="xMidYMid meet"/>
+      ${indices}
+    `;
+  }
+
   if (rank === "A") {
     return `
       ${tarotFrame}
@@ -860,15 +871,6 @@ function renderTarotCard(rank, displayRank, suit, color, theme) {
           <path d="${suitPath}" fill="${color}" stroke="${ink}" stroke-width="0.95"/>
         </g>
       </g>
-    `;
-  }
-
-  const customArtUrl = TAROT_CUSTOM_ART[`${rank}${suit}`];
-  if (customArtUrl) {
-    return `
-      ${tarotFrame}
-      <image href="${customArtUrl}" x="18" y="13.5" width="64" height="113" preserveAspectRatio="xMidYMid meet"/>
-      ${indices}
     `;
   }
 
