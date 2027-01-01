@@ -985,8 +985,6 @@ def create_app(
                                 raise InvalidActionError("Bet amount must be an integer")
                         await lt.submit_action(username, action, amount=amount)
                     elif mtype == "CREATE_TABLE":
-                        if not user.is_admin:
-                            raise InvalidActionError("Only admins can create tables")
                         name = msg.get("name", "")
                         game_type = str(msg.get("game_type", "cash") or "cash")
                         sb = msg.get("small_blind", 25 if game_type == "tournament" else 10)
@@ -1046,6 +1044,7 @@ def create_app(
                             allow_rebuy=allow_rebuy,
                             late_reg_levels=late_reg_levels,
                             bot_count=bot_count,
+                            created_by=username,
                         )
                         await hub.broadcast_sync_all()
                         await hub._send_safe(

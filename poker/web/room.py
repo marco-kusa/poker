@@ -324,6 +324,7 @@ class LiveTable:
         self.four_color = bool(config.get("four_color", False))
         self.human_only = bool(config.get("human_only", False))
         self.full_gpu = bool(config.get("full_gpu", False)) and is_gpu_available()
+        self.created_by: Optional[str] = config.get("created_by")
 
         # Tournament-specific configuration & live state
         self.tournament_buy_in = int(config.get("tournament_buy_in", self.default_buy_in))
@@ -1568,6 +1569,7 @@ class LiveTable:
             "default_buy_in": self.default_buy_in,
             "min_buy_in": self.min_buy_in,
             "max_buy_in": self.max_buy_in,
+            "created_by": self.created_by,
         }
 
     def to_snapshot(self) -> dict:
@@ -1576,6 +1578,7 @@ class LiveTable:
                 "id": self.id,
                 "name": self.name,
                 "game_type": self.game_type,
+                "created_by": self.created_by,
                 "small_blind": self.small_blind,
                 "initial_small_blind": self.initial_small_blind,
                 "default_buy_in": self.default_buy_in,
@@ -2115,7 +2118,16 @@ class PokerRoom:
         allow_rebuy: bool = False,
         late_reg_levels: int = 2,
         bot_count: Optional[int] = None,
+        created_by: Optional[str] = None,
     ) -> LiveTable:
+        if created_by:
+            acct = self.auth.users.get(created_by)
+            if not (acct and acct.is_admin):
+                owned = sum(1 for lt in self.tables.values() if lt.created_by == created_by)
+                if owned >= 2:
+                    raise InvalidActionError(
+                        "Standard users can create at most 2 active tables at a time."
+                    )
         clean_name = (name or "").strip() or self._generate_table_name()
         if len(clean_name) > 32:
             raise InvalidActionError("Table title must be 32 characters or fewer")
@@ -2204,6 +2216,7 @@ class PokerRoom:
             "allow_rebuy": bool(allow_rebuy),
             "late_reg_levels": max(0, int(late_reg_levels)),
             "bot_count": resolved_bots,
+            "created_by": created_by,
         }
         lt = LiveTable(
             config=cfg,

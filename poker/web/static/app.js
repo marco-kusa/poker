@@ -2033,23 +2033,27 @@ function renderBoardAndPots(table) {
     return;
   }
 
-  const pots = (hand.pots || []).filter((pot, idx) => pot.value > 0 || idx === 0);
-  const potsKey = `${state.displayInBB ? "bb" : "usd"}:${pots.map((p) => p.value).join(",")}`;
+  const pots = (hand.pots || []).filter((pot) => pot.value > 0);
+  const potsKey = `${table.game_type || "cash"}:${state.displayInBB ? "bb" : "usd"}:${pots.map((p) => p.value).join(",")}`;
   if (potsKey !== state.lastPotsKey) {
-    const multiPot = pots.length > 1;
-    els.potsBar.innerHTML = pots
-      .map((pot, idx) => {
-        const chipsSvg = pot.value > 0 ? renderChipStackSVG(pot.value, { variant: "pot" }) : "";
-        const tip = formatChipBreakdownTooltip(pot.value);
-        const amtText = fmtTableChip(pot.value, table);
-        const label = idx === 0 ? (multiPot ? `MAIN: ${amtText}` : amtText) : `SIDE ${idx}: ${amtText}`;
-        return `
-          <div class="pot-pill" title="${tip}">
-            ${chipsSvg ? `<span class="pot-chips-wrap">${chipsSvg}</span>` : ""}
-            <span>${label}</span>
-          </div>`;
-      })
-      .join("");
+    if (!pots.length) {
+      els.potsBar.innerHTML = "";
+    } else {
+      const multiPot = pots.length > 1;
+      els.potsBar.innerHTML = pots
+        .map((pot, idx) => {
+          const chipsSvg = renderChipStackSVG(pot.value, { variant: "pot" });
+          const tip = formatChipBreakdownTooltip(pot.value);
+          const amtText = fmtTableChip(pot.value, table);
+          const label = idx === 0 ? (multiPot ? `MAIN: ${amtText}` : amtText) : `SIDE ${idx}: ${amtText}`;
+          return `
+            <div class="pot-pill" title="${tip}">
+              ${chipsSvg ? `<span class="pot-chips-wrap">${chipsSvg}</span>` : ""}
+              <span>${label}</span>
+            </div>`;
+        })
+        .join("");
+    }
     state.lastPotsKey = potsKey;
   }
 
@@ -3849,7 +3853,20 @@ function renderTablesLobby() {
   const isAdmin = Boolean(state.user?.is_admin);
   els.tablesLobbyCount.textContent = `${tables.length} active`;
   if (els.btnTablesNewTable) {
-    els.btnTablesNewTable.classList.toggle("hidden", !isAdmin);
+    els.btnTablesNewTable.classList.remove("hidden");
+    if (isAdmin) {
+      els.btnTablesNewTable.disabled = false;
+      els.btnTablesNewTable.textContent = "+ New Table";
+      els.btnTablesNewTable.title = "Create a new cash or tournament table";
+    } else {
+      const myCreatedCount = tables.filter((t) => t.created_by === state.viewer).length;
+      const atLimit = myCreatedCount >= 2;
+      els.btnTablesNewTable.disabled = atLimit;
+      els.btnTablesNewTable.textContent = `+ New Table (${myCreatedCount}/2)`;
+      els.btnTablesNewTable.title = atLimit
+        ? "Standard users can have at most 2 active tables at a time"
+        : `Create a new table (${2 - myCreatedCount} slot${2 - myCreatedCount === 1 ? "" : "s"} remaining)`;
+    }
   }
   if (els.btnTablesDeleteAll) {
     els.btnTablesDeleteAll.classList.toggle("hidden", !isAdmin);
@@ -3857,11 +3874,7 @@ function renderTablesLobby() {
   }
 
   if (!tables.length) {
-    els.tablesLobbyList.innerHTML = `<div class="muted" style="font-size:12px;">${
-      isAdmin
-        ? 'No active tables right now. Click "+ New Table" to start one.'
-        : "No active tables right now."
-    }</div>`;
+    els.tablesLobbyList.innerHTML = `<div class="muted" style="font-size:12px;">No active tables right now. Click "+ New Table" to start one.</div>`;
   } else {
     els.tablesLobbyList.innerHTML = tables
     .map((t) => {
