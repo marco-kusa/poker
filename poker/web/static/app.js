@@ -5398,11 +5398,13 @@ function setupSidebarResizer() {
     });
   }
 
+  let historyCollapsed = true;
   try {
-    if (localStorage.getItem(HISTORY_COLLAPSE_KEY) === "1") {
-      setHistoryCollapsed(true, false);
+    if (localStorage.getItem(HISTORY_COLLAPSE_KEY) === "0") {
+      historyCollapsed = false;
     }
   } catch (_) {}
+  setHistoryCollapsed(historyCollapsed, false);
 
   const setCollapsed = (collapsed, persist = false) => {
     workspace.classList.toggle("sidebar-collapsed", collapsed);
