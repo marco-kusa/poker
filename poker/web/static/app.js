@@ -98,6 +98,7 @@ const els = {
   optBuyinBb: document.getElementById("opt-buyin-bb"),
   optFourColor: document.getElementById("opt-four-color"),
   optAutoFocus: document.getElementById("opt-auto-focus"),
+  optSquaredUi: document.getElementById("opt-squared-ui"),
   optApplyAll: document.getElementById("opt-apply-all"),
   actionDock: document.getElementById("action-dock"),
   sidebarTableTitle: document.getElementById("sidebar-table-title"),
@@ -243,6 +244,7 @@ function showLoginScreen(errorMessage = "") {
   state.tableStates = {};
   els.appShell.classList.add("hidden");
   els.loginScreen.classList.remove("hidden");
+  applyUiShape(false);
   if (errorMessage) {
     els.loginError.textContent = errorMessage;
     els.loginError.classList.remove("hidden");
@@ -303,6 +305,7 @@ function connect() {
       state.room = msg.room;
       state.viewer = msg.room.viewer;
       state.tableStates = msg.table_states || {};
+      applyUiShape(Boolean(state.room?.settings?.squared_ui));
       if (
         state.selectedTab !== "bankroll" &&
         state.selectedTab !== "options" &&
@@ -1893,6 +1896,14 @@ function renderAdminScreen() {
   }
 }
 
+function applyUiShape(squared) {
+  if (squared) {
+    document.documentElement.dataset.uiShape = "square";
+  } else {
+    delete document.documentElement.dataset.uiShape;
+  }
+}
+
 function renderOptionsScreen() {
   if (!state.room || !state.user) return;
   const s = state.room.settings || {};
@@ -1905,6 +1916,7 @@ function renderOptionsScreen() {
   els.optBuyinBb.value = String(s.default_buyin_bb ?? 100);
   els.optFourColor.checked = Boolean(s.default_four_color);
   els.optAutoFocus.checked = s.auto_focus_bet !== false;
+  els.optSquaredUi.checked = Boolean(s.squared_ui);
   els.optApplyAll.checked = false;
 }
 
@@ -1954,6 +1966,7 @@ els.optionsForm.addEventListener("submit", async (e) => {
     default_buyin_bb: Number(els.optBuyinBb.value),
     default_four_color: els.optFourColor.checked,
     auto_focus_bet: els.optAutoFocus.checked,
+    squared_ui: els.optSquaredUi.checked,
     apply_to_all_tables: els.optApplyAll.checked,
   };
   const res = await apiFetch("/api/user/settings", {
@@ -1968,6 +1981,7 @@ els.optionsForm.addEventListener("submit", async (e) => {
   }
   state.lastHistoryKey = "";
   state.lastSeatPanelKey = "";
+  applyUiShape(Boolean(data.settings?.squared_ui));
   els.optApplyAll.checked = false;
   showToast("Options saved", true);
 });

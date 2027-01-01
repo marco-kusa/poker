@@ -2218,6 +2218,16 @@ body.is-resizing-sidebar * {
   background: rgba(21, 128, 61, 0.95);
 }
 
+/* Squared UI Mode (sharp corners for all UI controls/panels/buttons, preserving cards) */
+:root[data-ui-shape="square"] *:not(.playing-card):not(.board-slot):not(.table-dealer-btn):not(.ws-dot):not(.tab-seated-dot):not(.seat-thinking-dot):not(.swatch-dot) {
+  border-radius: 0 !important;
+}
+
+:root[data-ui-shape="square"] ::-webkit-scrollbar-track,
+:root[data-ui-shape="square"] ::-webkit-scrollbar-thumb {
+  border-radius: 0 !important;
+}
+
 @media (max-width: 980px) {
   .workspace { grid-template-columns: 1fr; }
   .sidebar,

@@ -61,6 +61,7 @@ class UpdateUserSettingsBody(BaseModel):
     default_bg_theme: Optional[str] = None
     default_table_theme: Optional[str] = None
     auto_focus_bet: Optional[bool] = None
+    squared_ui: Optional[bool] = None
     default_buyin_bb: Optional[int] = None
     apply_to_all_tables: bool = False
 
@@ -274,6 +275,7 @@ def create_app(
                 default_bg_theme=body.default_bg_theme,
                 default_table_theme=body.default_table_theme,
                 auto_focus_bet=body.auto_focus_bet,
+                squared_ui=body.squared_ui,
                 default_buyin_bb=body.default_buyin_bb,
                 apply_to_all_tables=body.apply_to_all_tables,
             )

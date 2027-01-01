@@ -1501,6 +1501,7 @@ class PokerRoom:
             "default_bg_theme": bg_theme,
             "default_table_theme": table_theme,
             "auto_focus_bet": bool(raw.get("auto_focus_bet", True)),
+            "squared_ui": bool(raw.get("squared_ui", False)),
             "default_buyin_bb": buyin_bb,
         }
 
@@ -1520,6 +1521,7 @@ class PokerRoom:
         default_bg_theme: Optional[str] = None,
         default_table_theme: Optional[str] = None,
         auto_focus_bet: Optional[bool] = None,
+        squared_ui: Optional[bool] = None,
         default_buyin_bb: Optional[int] = None,
         apply_to_all_tables: bool = False,
     ) -> dict:
@@ -1565,6 +1567,8 @@ class PokerRoom:
             cur["default_table_theme"] = default_table_theme
         if auto_focus_bet is not None:
             cur["auto_focus_bet"] = bool(auto_focus_bet)
+        if squared_ui is not None:
+            cur["squared_ui"] = bool(squared_ui)
         if default_buyin_bb is not None:
             if isinstance(default_buyin_bb, bool) or default_buyin_bb not in (0, 50, 100, 150, 200):
                 raise InvalidActionError("Default buy-in must be 50, 100, 150, 200 BB, or Max (0)")
