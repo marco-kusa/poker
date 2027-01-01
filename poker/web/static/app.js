@@ -359,12 +359,12 @@ function computeAutoFitZoom() {
   const natH = target.offsetHeight || 900;
   const rawPct = Math.min(innerW / natW, innerH / natH) * 100;
   const stepped = Math.floor(rawPct * 2) / 2;
-  return Math.max(60, Math.min(130, stepped));
+  return Math.max(60, Math.min(200, stepped));
 }
 
 function applyTableZoom(pct, persist = true) {
   const num = Number(pct);
-  const clamped = Math.max(60, Math.min(130, Math.round((Number.isFinite(num) ? num : DEFAULT_TABLE_ZOOM) * 2) / 2));
+  const clamped = Math.max(60, Math.min(200, Math.round((Number.isFinite(num) ? num : DEFAULT_TABLE_ZOOM) * 2) / 2));
   const zoomTarget = els.tableFitBox || els.tableCanvas;
   if (zoomTarget) {
     zoomTarget.style.zoom = String(clamped / 100);
@@ -397,7 +397,7 @@ function applyAutoFitZoom() {
     const raw = localStorage.getItem(TABLE_ZOOM_KEY);
     if (raw !== null && raw !== "" && raw !== "auto") {
       const parsed = Number(raw);
-      if (Number.isFinite(parsed) && parsed >= 60 && parsed <= 130) savedZoom = parsed;
+      if (Number.isFinite(parsed) && parsed >= 60 && parsed <= 200) savedZoom = parsed;
     }
   } catch {}
   if (savedZoom !== null) {
