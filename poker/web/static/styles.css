@@ -1101,13 +1101,24 @@ html, body {
 }
 
 .table-stage-top-right {
-  position: absolute;
-  top: 10px;
-  right: 14px;
+  position: fixed;
+  top: 94px;
+  right: calc(var(--sidebar-width, 296px) + 32px);
   z-index: 26;
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
+}
+
+.workspace.sidebar-collapsed .table-stage-top-right {
+  right: 28px;
+}
+
+.table-zoom-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
 }
 
 .table-zoom-control {
@@ -1122,16 +1133,9 @@ html, body {
   backdrop-filter: blur(4px);
 }
 
-.ui-zoom-control {
-  box-shadow: none;
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.ui-zoom-control input[type="range"] {
-  width: 62px;
-}
-
 .zoom-label {
+  min-width: 34px;
+  text-align: right;
   font-size: 10px;
   font-weight: 800;
   text-transform: uppercase;
