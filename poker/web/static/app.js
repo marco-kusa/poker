@@ -1822,11 +1822,23 @@ function renderSeats(table) {
     const cardStyle = table.card_style || "classic";
     const cardBackStyle = table.card_back_style || cardStyle;
     const fourColor = Boolean(table.four_color);
-    const winHighlightActive = winningCardsSet.size > 0 && isWinner;
+    const showdownActive = winningCardsSet.size > 0;
+    const winHighlightActive = showdownActive && isWinner;
+    const cardShowdownCls = (c) => {
+      if (!showdownActive) return "";
+      if (winHighlightActive) {
+        return winningCardsSet.has(c) ? "card-win-highlight" : "card-win-dim";
+      }
+      return "card-win-dim";
+    };
     let cardsKey = "empty";
     if (inHand && !isSittingOut) {
       if (p.cards && p.cards.length) {
-        const hlKey = winHighlightActive ? `:hl:${[...winningCardsSet].join(",")}` : "";
+        const hlKey = showdownActive
+          ? winHighlightActive
+            ? `:win:${[...winningCardsSet].join(",")}`
+            : ":lose"
+          : "";
         cardsKey = `${handId}:face:${p.cards.join(",")}:${cardStyle}:${fourColor}${hlKey}`;
       } else if (!isFolded) {
         cardsKey = `${handId}:back:${cardBackStyle}`;
@@ -1890,11 +1902,7 @@ function renderSeats(table) {
         const backSvg = backSvgMatch ? backSvgMatch[0] : backMarkup;
         node.cardsEl.innerHTML = p.cards
           .map((c) => {
-            const hlCls = winHighlightActive
-              ? winningCardsSet.has(c)
-                ? "card-win-highlight"
-                : "card-win-dim"
-              : "";
+            const hlCls = cardShowdownCls(c);
             const faceMarkup = renderCardSVG(c, { style: cardStyle, fourColor });
             const faceSvgMatch = faceMarkup.match(/<svg[\s\S]*<\/svg>/i);
             const faceSvg = faceSvgMatch ? faceSvgMatch[0] : faceMarkup;
@@ -1916,11 +1924,7 @@ function renderSeats(table) {
         const backSvg = backSvgMatch ? backSvgMatch[0] : backMarkup;
         node.cardsEl.innerHTML = p.cards
           .map((c) => {
-            const hlCls = winHighlightActive
-              ? winningCardsSet.has(c)
-                ? "card-win-highlight"
-                : "card-win-dim"
-              : "";
+            const hlCls = cardShowdownCls(c);
             const faceMarkup = renderCardSVG(c, { style: cardStyle, fourColor });
             const faceSvgMatch = faceMarkup.match(/<svg[\s\S]*<\/svg>/i);
             const faceSvg = faceSvgMatch ? faceSvgMatch[0] : faceMarkup;
@@ -1939,11 +1943,7 @@ function renderSeats(table) {
       } else {
         node.cardsEl.innerHTML = p.cards
           .map((c) => {
-            const hlCls = winHighlightActive
-              ? winningCardsSet.has(c)
-                ? "card-win-highlight"
-                : "card-win-dim"
-              : "";
+            const hlCls = cardShowdownCls(c);
             const extraClass = [hlCls].filter(Boolean).join(" ");
             return renderCardSVG(c, { style: cardStyle, fourColor, extraClass });
           })
@@ -2035,28 +2035,36 @@ function renderSeats(table) {
         (hand.phase === "RUNOUT" ||
           (hand.phase === "HAND_OVER" && eqVal !== null))
     );
+    const showdownEntry =
+      inHand && hand.phase === "HAND_OVER" && Array.isArray(hand.showdown)
+        ? hand.showdown.find((s) => s.player === p.name)
+        : null;
+    const isShowdownWinner = Boolean(isWinner && showdownEntry);
+    const displayHandName = (showdownEntry && showdownEntry.hand_name) || p.hand_name;
     const showHandRank = Boolean(
-      (isHero || table.reveal_cards || isAllInShow) &&
+      (isHero || table.reveal_cards || isAllInShow || isShowdownWinner) &&
         inHand &&
         !isFolded &&
-        (p.hand_name || eqVal !== null)
+        (displayHandName || eqVal !== null)
     );
     if (showHandRank) {
       if (eqVal !== null) {
         const eqStr = `${eqVal.toFixed(1).replace(/\.0$/, "")}%`;
         const eqCls = eqVal >= 50 ? "is-fav" : eqVal === 0 ? "is-dead" : "is-dog";
         node.handRankEl.innerHTML = `${
-          p.hand_name ? `<span class="hand-rank-name">${esc(p.hand_name)}</span>` : ""
+          displayHandName ? `<span class="hand-rank-name">${esc(displayHandName)}</span>` : ""
         }<span class="hand-rank-eq ${eqCls}">${eqStr}</span>`;
       } else {
-        node.handRankEl.textContent = p.hand_name;
+        node.handRankEl.textContent = displayHandName;
       }
       node.handRankEl.classList.toggle("hand-badge-left", !isHero && leftPct > 65);
-      node.handRankEl.classList.toggle("is-admin-peek", !isHero && !isAllInShow);
+      node.handRankEl.classList.toggle("is-admin-peek", !isHero && !isAllInShow && !isShowdownWinner);
       node.handRankEl.classList.toggle("is-allin-eq", eqVal !== null);
+      node.handRankEl.classList.toggle("is-showdown-winner", isShowdownWinner);
       node.handRankEl.classList.remove("hidden");
     } else {
       node.handRankEl.classList.add("hidden");
+      node.handRankEl.classList.remove("is-showdown-winner");
     }
 
     const handNet =
@@ -2069,6 +2077,12 @@ function renderSeats(table) {
     if (isSittingOut) {
       badgeText = "SITTING OUT";
       badgeClass += " sitting-out";
+    } else if (isShowdownWinner) {
+      badgeText = `★ ${showdownEntry.hand_name || "WINNER"}`;
+      badgeClass += " won";
+    } else if (isWinner && inHand && hand.phase === "HAND_OVER") {
+      badgeText = "WINNER";
+      badgeClass += " won";
     } else if (isActive && isHero) {
       badgeText = "Your Turn";
     } else if (isActive && !p.is_bot) {
@@ -2402,6 +2416,7 @@ function renderBoardAndPots(table) {
   if (table.paused) {
     const label = table.admin_frozen ? "FROZEN" : "PAUSED";
     els.statusBanner.textContent = `${label} — ${table.pause_reason || "Waiting for player to return"}`;
+    els.statusBanner.classList.remove("is-showdown");
     els.statusBanner.classList.remove("hidden");
   } else if (hand.phase === "HAND_OVER") {
     const winners = (hand.players || []).filter((p) => p.hand_winnings > 0);
@@ -2409,18 +2424,21 @@ function renderBoardAndPots(table) {
       const summary = winners
         .map((w) => {
           const entry = hand.showdown.find((s) => s.player === w.name);
-          return `${displayNameOf(w.name)} wins $${w.hand_winnings}${entry ? ` (${entry.hand_name})` : ""}`;
+          return `${displayNameOf(w.name)} wins ${fmtTableChip(w.hand_winnings, table)}${entry ? ` — ${entry.hand_name}` : ""}`;
         })
         .join(" • ");
-      els.statusBanner.textContent = `SHOWDOWN — ${summary}`;
+      els.statusBanner.textContent = `★ SHOWDOWN: ${summary}`;
+      els.statusBanner.classList.add("is-showdown");
     } else {
       const summary = winners
-        .map((w) => `${displayNameOf(w.name)} wins $${w.hand_winnings} (uncontested)`)
+        .map((w) => `${displayNameOf(w.name)} wins ${fmtTableChip(w.hand_winnings, table)} (uncontested)`)
         .join(" • ");
       els.statusBanner.textContent = summary || "Hand complete — dealing next hand...";
+      els.statusBanner.classList.remove("is-showdown");
     }
     els.statusBanner.classList.remove("hidden");
   } else {
+    els.statusBanner.classList.remove("is-showdown");
     els.statusBanner.classList.add("hidden");
   }
 }
