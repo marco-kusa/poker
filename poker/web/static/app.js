@@ -2665,7 +2665,7 @@ function syncStyleModalUI(table) {
 
   els.stylePreviewFront.innerHTML =
     renderCardSVG("A♠", { style: front, fourColor }) +
-    renderCardSVG("Q♥", { style: front, fourColor });
+    renderCardSVG(front === "tarot" ? "Q♦" : "Q♥", { style: front, fourColor });
   els.stylePreviewBack.innerHTML = renderCardBack({ style: back });
 }
 
