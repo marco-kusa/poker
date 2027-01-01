@@ -113,6 +113,12 @@ const state = {
   // Bet input tracking for default Enter action
   turnDefaultAmount: 0,
   betAmountModified: false,
+  // Display amounts in BB vs $ (persisted)
+  displayInBB: localStorage.getItem("poker_display_bb") === "1",
+  // Pre-action selections per table: table_id -> { type, handId }
+  preActions: new Map(),
+  // Keyboard shortcuts popover open state
+  shortcutsOpen: false,
 };
 
 const els = {
@@ -255,6 +261,27 @@ for (let i = 0; i < 5; i++) {
 function fmtMoney(n) {
   const abs = Math.abs(n).toLocaleString();
   return n < 0 ? `-$${abs}` : `$${abs}`;
+}
+
+function getTableBigBlind(table) {
+  if (!table) return 20;
+  if (typeof table.small_blind === "number" && table.small_blind > 0) {
+    return table.small_blind * 2;
+  }
+  const m = String(table.blinds || "").match(/\$(\d+)\s*\/\s*\$(\d+)/);
+  if (m) return Math.max(1, Number(m[2]));
+  return 20;
+}
+
+function fmtTableChip(n, table) {
+  const num = Number(n || 0);
+  if (state.displayInBB && table) {
+    const bb = getTableBigBlind(table);
+    const val = num / bb;
+    const rounded = Math.abs(val) >= 100 ? Math.round(val).toString() : val.toFixed(1).replace(/\.0$/, "");
+    return `${rounded} BB`;
+  }
+  return fmtMoney(num);
 }
 
 function esc(s) {
@@ -1265,7 +1292,7 @@ function renderSeats(table) {
     }
     node.discTagEl.classList.toggle("hidden", !isDisconnected);
     node.posEl.textContent = p.position || "";
-    node.stackEl.textContent = fmtMoney(p.stack);
+    node.stackEl.textContent = fmtTableChip(p.stack, table);
     node.stackEl.className = `seat-stack${p.stack === 0 ? " zero" : ""}`;
     node.thinkingDotEl.classList.toggle("hidden", !(isActive && p.is_bot));
 
@@ -1344,7 +1371,7 @@ function renderSeats(table) {
         bnode.chipsEl.innerHTML = renderChipStackSVG(p.curbet, { variant: "bet" });
         bnode.root.title = `${displayNameOf(p.name)} bet: ${formatChipBreakdownTooltip(p.curbet)}`;
       }
-      bnode.amtEl.textContent = `$${p.curbet}`;
+      bnode.amtEl.textContent = fmtTableChip(p.curbet, table);
       bnode.root.classList.remove("hidden");
 
       // Slide chips smoothly forward from the player's stack when newly placed or raised
@@ -1476,16 +1503,19 @@ function renderBoardAndPots(table) {
   }
 
   const pots = (hand.pots || []).filter((pot, idx) => pot.value > 0 || idx === 0);
-  const potsKey = pots.map((p) => p.value).join(",");
+  const potsKey = `${state.displayInBB ? "bb" : "usd"}:${pots.map((p) => p.value).join(",")}`;
   if (potsKey !== state.lastPotsKey) {
+    const multiPot = pots.length > 1;
     els.potsBar.innerHTML = pots
       .map((pot, idx) => {
         const chipsSvg = pot.value > 0 ? renderChipStackSVG(pot.value, { variant: "pot" }) : "";
         const tip = formatChipBreakdownTooltip(pot.value);
+        const amtText = fmtTableChip(pot.value, table);
+        const label = idx === 0 ? (multiPot ? `MAIN: ${amtText}` : amtText) : `SIDE ${idx}: ${amtText}`;
         return `
           <div class="pot-pill" title="${tip}">
             ${chipsSvg ? `<span class="pot-chips-wrap">${chipsSvg}</span>` : ""}
-            <span>${idx === 0 ? `$${pot.value.toLocaleString()}` : `SIDE ${idx}: $${pot.value.toLocaleString()}`}</span>
+            <span>${label}</span>
           </div>`;
       })
       .join("");
@@ -1958,8 +1988,18 @@ function updateDefaultActionHighlight() {
   const turn = table?.hand?.turn;
   if (!turn || turn.player !== state.viewer) return;
   const defaultAct = getDefaultAction(turn);
+  const rawAmt = Math.max(0, Math.trunc(Number(els.betInput.value) || 0));
   els.actionButtons.querySelectorAll("button[data-action]").forEach((btn) => {
-    btn.classList.toggle("btn-default-action", btn.dataset.action === defaultAct);
+    const act = btn.dataset.action;
+    btn.classList.toggle("btn-default-action", act === defaultAct);
+    if (act === "Bet" || act === "Raise") {
+      const minLegal = act === "Bet" ? turn.min_bet : turn.min_raise_add;
+      const effAmt = rawAmt >= minLegal ? rawAmt : minLegal;
+      const lbl = btn.querySelector(".btn-act-label");
+      if (lbl) {
+        lbl.textContent = `${act} ${fmtTableChip(effAmt, table)}`;
+      }
+    }
   });
 }
 
@@ -2033,13 +2073,74 @@ function syncBetControls(turn) {
   }
 }
 
+function maybeExecutePreAction(table) {
+  const hand = table?.hand;
+  const turn = hand?.turn;
+  if (!table || !hand || !turn || turn.player !== state.viewer || hand.phase !== "WAITING_FOR_ACTION") {
+    return false;
+  }
+  const queued = state.preActions.get(table.table_id);
+  if (!queued) return false;
+  state.preActions.delete(table.table_id);
+  if (queued.handId !== hand.hand_id) return false;
+
+  const opts = turn.options || [];
+  let act = null;
+  if (queued.type === "check_fold") {
+    act = opts.includes("Check") ? "Check" : opts.includes("Fold") ? "Fold" : null;
+  } else if (queued.type === "check") {
+    act = opts.includes("Check") ? "Check" : null;
+  } else if (queued.type === "call_any") {
+    act = opts.includes("Check")
+      ? "Check"
+      : opts.includes("Call")
+      ? "Call"
+      : opts.includes("AllIn")
+      ? "AllIn"
+      : null;
+  }
+  if (act) {
+    sendMsg({ type: "ACTION", table_id: table.table_id, action: act, amount: null });
+    return true;
+  }
+  return false;
+}
+
 function renderActionDock(table) {
   const hand = table.hand;
   const turn = hand?.turn || null;
+  const tid = table.table_id;
+
+  // Clear stale pre-action if hand ended or changed
+  const existingPre = state.preActions.get(tid);
+  if (existingPre && (!hand || hand.phase === "HAND_OVER" || existingPre.handId !== hand.hand_id)) {
+    state.preActions.delete(tid);
+  }
+
+  // Execute queued pre-action immediately when hero's turn arrives
+  if (maybeExecutePreAction(table)) {
+    state.lastActionKey = "";
+    return;
+  }
+
+  const meInHand = (hand?.players || []).find((p) => p.name === state.viewer);
+  const canPreAct = Boolean(
+    table.human_seated &&
+      !table.sitting_out &&
+      hand &&
+      hand.phase === "WAITING_FOR_ACTION" &&
+      meInHand &&
+      !meInHand.folded &&
+      !meInHand.all_in &&
+      turn &&
+      turn.player !== state.viewer
+  );
+  const activePreType = state.preActions.get(tid)?.type || "";
 
   const actionKey = JSON.stringify({
-    tid: table.table_id,
+    tid,
     seated: table.human_seated,
+    sittingOut: table.sitting_out,
     pendingIn: table.pending_sit_in,
     handId: hand?.hand_id || null,
     phase: hand?.phase || null,
@@ -2049,18 +2150,58 @@ function renderActionDock(table) {
     minBet: turn?.min_bet || 0,
     minRaise: turn?.min_raise_add || 0,
     maxBet: turn?.max_bet_add || 0,
+    canPreAct,
+    activePreType,
+    bbMode: state.displayInBB,
+    shortcutsOpen: state.shortcutsOpen,
   });
 
-  // Left bottom bar: clean table specs only (hand rank sits beside hero's seat)
-  const specsHtml = `<span class="table-specs-pill">Texas Hold'em &bull; No Limit &bull; Blinds ${table.blinds} &bull; ${table.max_seats || 6}-Max</span>`;
+  // Left bottom bar: table specs + $/BB toggle + keyboard shortcuts (?)
+  const specsHtml = `
+    <span class="table-specs-pill">Texas Hold'em &bull; No Limit &bull; Blinds ${table.blinds} &bull; ${table.max_seats || 6}-Max</span>
+    <button type="button" id="btn-toggle-bb-mode" class="btn btn-ghost btn-xs dock-util-btn${state.displayInBB ? " is-active" : ""}" title="Toggle chip display between Dollars ($) and Big Blinds (BB)">${state.displayInBB ? "BB" : "$"}</button>
+    <div class="shortcuts-wrap">
+      <button type="button" id="btn-shortcuts-help" class="btn btn-ghost btn-xs dock-util-btn${state.shortcutsOpen ? " is-active" : ""}" title="Keyboard shortcuts">?</button>
+      <div class="shortcuts-popover${state.shortcutsOpen ? "" : " hidden"}">
+        <div class="shortcuts-title">Action Shortcuts</div>
+        <div class="shortcut-row"><span class="kbd">F</span><span>Fold</span></div>
+        <div class="shortcut-row"><span class="kbd">C</span><span>Check / Call</span></div>
+        <div class="shortcut-row"><span class="kbd">X</span><span>Check</span></div>
+        <div class="shortcut-row"><span class="kbd">B</span><span>Bet</span></div>
+        <div class="shortcut-row"><span class="kbd">R</span><span>Raise</span></div>
+        <div class="shortcut-row"><span class="kbd">A</span><span>All-In</span></div>
+        <div class="shortcut-row"><span class="kbd">↵</span><span>Default action</span></div>
+      </div>
+    </div>`;
+
+  if (actionKey === state.lastActionKey) return;
+  state.lastActionKey = actionKey;
+
   if (!table.human_seated && table.pending_sit_in !== null) {
     els.heroInfo.innerHTML = `${specsHtml}<span class="muted">Joining next hand</span>`;
   } else {
     els.heroInfo.innerHTML = specsHtml;
   }
 
-  if (actionKey === state.lastActionKey) return;
-  state.lastActionKey = actionKey;
+  const bbBtn = document.getElementById("btn-toggle-bb-mode");
+  if (bbBtn) {
+    bbBtn.addEventListener("click", () => {
+      state.displayInBB = !state.displayInBB;
+      localStorage.setItem("poker_display_bb", state.displayInBB ? "1" : "0");
+      state.lastPotsKey = "";
+      state.lastActionKey = "";
+      renderActiveTable();
+    });
+  }
+  const helpBtn = document.getElementById("btn-shortcuts-help");
+  if (helpBtn) {
+    helpBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.shortcutsOpen = !state.shortcutsOpen;
+      state.lastActionKey = "";
+      renderActionDock(table);
+    });
+  }
 
   if (!table.human_seated) {
     els.betControls.classList.add("hidden");
@@ -2074,7 +2215,39 @@ function renderActionDock(table) {
 
   if (!hand || hand.phase === "HAND_OVER" || !turn || turn.player !== state.viewer) {
     els.betControls.classList.add("hidden");
-    els.actionButtons.innerHTML = "";
+    if (canPreAct) {
+      const preOpts = [
+        { type: "check_fold", label: "Check / Fold" },
+        { type: "check", label: "Check" },
+        { type: "call_any", label: "Call Any" },
+      ];
+      els.actionButtons.innerHTML = `
+        <div class="pre-actions-bar">
+          ${preOpts
+            .map(
+              (o) => `
+            <button type="button" class="btn btn-preact${activePreType === o.type ? " is-selected" : ""}" data-preact="${o.type}">
+              <span class="preact-box">${activePreType === o.type ? "✓" : ""}</span>
+              <span>${o.label}</span>
+            </button>`
+            )
+            .join("")}
+        </div>`;
+      els.actionButtons.querySelectorAll("button[data-preact]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const t = btn.dataset.preact;
+          if (state.preActions.get(tid)?.type === t) {
+            state.preActions.delete(tid);
+          } else {
+            state.preActions.set(tid, { type: t, handId: hand.hand_id });
+          }
+          state.lastActionKey = "";
+          renderActionDock(table);
+        });
+      });
+    } else {
+      els.actionButtons.innerHTML = "";
+    }
     return;
   }
 
@@ -2092,11 +2265,13 @@ function renderActionDock(table) {
   els.actionButtons.innerHTML = turn.options
     .map((opt) => {
       let label = opt === "AllIn" ? "All-In" : opt;
-      if (opt === "Call" && turn.to_call > 0) label = `Call $${turn.to_call}`;
+      if (opt === "Call" && turn.to_call > 0) label = `Call ${fmtTableChip(turn.to_call, table)}`;
+      else if (opt === "Bet") label = `Bet ${fmtTableChip(turn.min_bet || 0, table)}`;
+      else if (opt === "Raise") label = `Raise ${fmtTableChip(turn.min_raise_add || 0, table)}`;
       const key = ACTION_KEYS[opt] || "";
       return `
         <button class="btn ${btnStyle[opt] || "btn-ghost"}" data-action="${opt}">
-          <span class="kbd">${key}</span> ${label}
+          <span class="kbd">${key}</span> <span class="btn-act-label">${label}</span>
         </button>`;
     })
     .join("");

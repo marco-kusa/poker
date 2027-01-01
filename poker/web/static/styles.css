@@ -2895,6 +2895,87 @@ body.is-resizing-sidebar * {
   background: rgba(21, 128, 61, 0.95);
 }
 
+/* Action dock utilities ($ / BB toggle, shortcuts popover, pre-action bar) */
+.dock-util-btn {
+  min-width: 28px;
+  padding: 3px 7px;
+  font-weight: 800;
+  font-size: 11px;
+}
+.dock-util-btn.is-active {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
+}
+.shortcuts-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.shortcuts-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: 195px;
+  padding: 10px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  z-index: 60;
+}
+.shortcuts-title {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--gold);
+  margin-bottom: 2px;
+}
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-main);
+}
+.pre-actions-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn-preact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+.btn-preact:hover {
+  color: var(--text-main);
+  border-color: var(--border-strong);
+}
+.btn-preact.is-selected {
+  background: color-mix(in srgb, var(--gold) 18%, var(--bg-elevated));
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.preact-box {
+  width: 14px;
+  height: 14px;
+  display: inline-grid;
+  place-items: center;
+  border: 1.5px solid currentColor;
+  font-size: 10px;
+  line-height: 1;
+}
+
 /* Squared UI Mode (sharp corners for all UI controls/panels/buttons, preserving cards) */
 :root[data-ui-shape="square"] *:not(.playing-card):not(.board-slot):not(.table-dealer-btn):not(.seat-order-badge):not(.ws-dot):not(.tab-seated-dot):not(.seat-thinking-dot):not(.swatch-dot) {
   border-radius: 0 !important;
