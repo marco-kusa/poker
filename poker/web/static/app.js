@@ -253,6 +253,7 @@ const els = {
   adminBotsCount: document.getElementById("admin-bots-count"),
   btnAdminResetBots: document.getElementById("btn-admin-reset-bots"),
   adminBotsList: document.getElementById("admin-bots-list"),
+  adminSimulationsList: document.getElementById("admin-simulations-list"),
   adminHistoryCount: document.getElementById("admin-history-count"),
   btnAdminPurgeAllHistory: document.getElementById("btn-admin-purge-all-history"),
   adminHistoryList: document.getElementById("admin-history-list"),
@@ -3827,6 +3828,54 @@ function renderAdminScreen() {
         `;
       })
       .join("");
+  }
+
+  // Animation Simulations (Admin Only)
+  if (els.adminSimulationsList) {
+    const sims = state.room.simulations || [];
+    if (!sims.length) {
+      els.adminSimulationsList.innerHTML = `<div class="muted" style="font-size:12px;">No simulation scripts configured.</div>`;
+    } else {
+      els.adminSimulationsList.innerHTML = sims
+        .map(
+          (sim) => `
+          <div class="admin-user-row">
+            <div>
+              <strong>${esc(sim.name)}</strong>
+              <span class="role-pill user">${sim.max_seats}-Max</span>
+              <div class="muted" style="font-size:11px; margin-top:2px;">
+                ${esc(sim.description)}
+              </div>
+            </div>
+            <div></div>
+            <div></div>
+            <div style="display:flex; justify-content:flex-end;">
+              <button type="button" class="btn btn-primary btn-sm" data-run-sim="${esc(sim.id)}">▶ Run Simulation</button>
+            </div>
+          </div>`
+        )
+        .join("");
+      els.adminSimulationsList.querySelectorAll("[data-run-sim]").forEach((btn) => {
+        btn.onclick = async () => {
+          const simId = btn.dataset.runSim;
+          btn.disabled = true;
+          try {
+            const res = await apiFetch(`/api/admin/simulations/${encodeURIComponent(simId)}/spawn`, {
+              method: "POST",
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              showToast(data.detail || "Failed to launch simulation");
+            } else if (data.table_id) {
+              showToast(`Running ${data.name || "simulation"}…`, true);
+              openTableInGame(data.table_id);
+            }
+          } finally {
+            btn.disabled = false;
+          }
+        };
+      });
+    }
   }
 
   // Archived / Resumable Table History

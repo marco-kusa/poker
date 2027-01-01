@@ -266,6 +266,14 @@ class WebRoomHub(object):
     async def _on_table_event(self, table_id: str, event: dict):
         if not self.connections:
             return
+        if event.get("type") == "SIMULATION_FINISHED":
+            await self.broadcast_sync_all(
+                extra_message={
+                    "type": "TABLE_DELETED",
+                    "table_id": table_id,
+                }
+            )
+            return
         if event.get("type") == "TOURNAMENT_FINISHED" or table_id not in self.room.tables:
             await self.broadcast_sync_all(
                 extra_message={
@@ -276,7 +284,13 @@ class WebRoomHub(object):
                 }
             )
             return
+        lt = self.room.tables.get(table_id)
+        is_sim = bool(lt and lt.is_simulation)
         for ws, username in list(self.connections.items()):
+            if is_sim:
+                acct = self.room.auth.users.get(username)
+                if not (acct and acct.is_admin):
+                    continue
             await self._send_safe(
                 ws,
                 {
@@ -681,6 +695,16 @@ def create_app(
         count = hub.room.admin_reset_bot_bankrolls(acting_admin=admin.username)
         await hub.broadcast_sync_all()
         return {"reset_count": count, "bots": hub.room.list_bots_admin()}
+
+    @app.post("/api/admin/simulations/{sim_id}/spawn")
+    async def api_admin_spawn_simulation(sim_id: str, request: Request):
+        admin = _require_admin(request)
+        try:
+            lt = hub.room.spawn_simulation(sim_id, acting_admin=admin.username)
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        await hub.broadcast_sync_all()
+        return {"table_id": lt.id, "name": lt.name}
 
     @app.get("/api/admin/table-history")
     async def api_admin_table_history(request: Request):

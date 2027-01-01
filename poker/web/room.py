@@ -12,6 +12,11 @@ from poker.core.bot import BOT_NAMES, PokerBot
 from poker.core.controller import AsyncTableController
 from poker.core.engine import InvalidActionError, Player, Table
 from poker.core.gpu_engine import is_gpu_available
+from poker.core.simulations import (
+    SIMULATION_SCENARIOS,
+    ScriptedSimBot,
+    list_simulation_scenarios,
+)
 from poker.core.strategy import OpponentStatsTracker
 from poker.core.utils import ValueContainer
 from poker.web.auth import AuthManager, UserAccount
@@ -325,6 +330,8 @@ class LiveTable:
         self.human_only = bool(config.get("human_only", False))
         self.full_gpu = bool(config.get("full_gpu", False)) and is_gpu_available()
         self.created_by: Optional[str] = config.get("created_by")
+        self.is_simulation = bool(config.get("is_simulation", False))
+        self.simulation_id: Optional[str] = config.get("simulation_id")
 
         # Tournament-specific configuration & live state
         self.tournament_buy_in = int(config.get("tournament_buy_in", self.default_buy_in))
@@ -379,7 +386,19 @@ class LiveTable:
         self.stats_tracker = OpponentStatsTracker()
 
         seats = []
-        if initial_bots:
+        if self.is_simulation and self.simulation_id in SIMULATION_SCENARIOS:
+            sim_cfg = SIMULATION_SCENARIOS[self.simulation_id]
+            sim_delay = sim_cfg.get("action_delay", (0.75, 0.85)) if bot_delay else (0.0, 0.0)
+            for pname in sim_cfg["player_names"]:
+                seats.append(
+                    Player(
+                        pname,
+                        ValueContainer(int(sim_cfg["starting_stack"])),
+                        agent=ScriptedSimBot(sim_cfg["script_fn"], delay=sim_delay),
+                        is_bot=True,
+                    )
+                )
+        elif initial_bots:
             initial_bot_target = (
                 self.tournament_bot_count
                 if self.game_type == "tournament"
@@ -959,6 +978,10 @@ class LiveTable:
         )
 
     async def _run_loop(self):
+        if self.is_simulation:
+            # Give the admin's UI a brief beat to open & focus the table before dealing
+            if self.between_hand_delay > 0:
+                await asyncio.sleep(0.85)
         try:
             if not self.paused:
                 hand = self.table.current_hand
@@ -977,7 +1000,8 @@ class LiveTable:
                         if not self.paused:
                             hand = self.table.current_hand
                             if hand is None or hand.phase == "HAND_OVER":
-                                self._prepare_seats_for_next_hand()
+                                if not self.is_simulation:
+                                    self._prepare_seats_for_next_hand()
                                 if len(self.table.seats) >= 2 and (
                                     self.game_type != "tournament"
                                     or self.tournament_status == "running"
@@ -1027,6 +1051,17 @@ class LiveTable:
                             await asyncio.sleep(min(0.15, self.between_hand_delay - waited))
                             if not self.paused:
                                 waited += 0.15
+
+                    if self.is_simulation:
+                        await self.on_broadcast(
+                            self.id,
+                            {
+                                "type": "SIMULATION_FINISHED",
+                                "table_id": self.id,
+                                "table_name": self.name,
+                            },
+                        )
+                        break
                 except asyncio.CancelledError:
                     raise
                 except Exception:
@@ -1036,6 +1071,8 @@ class LiveTable:
             return
 
     async def sit_in(self, username: str, buy_in: Optional[int] = None):
+        if self.is_simulation:
+            raise InvalidActionError("Cannot sit in at an animation simulation table")
         if self.game_type == "tournament":
             if self.tournament_status == "finished":
                 raise InvalidActionError("This tournament has already finished")
@@ -1386,6 +1423,7 @@ class LiveTable:
         state["default_buy_in"] = self.default_buy_in
         state["min_buy_in"] = self.min_buy_in
         state["game_type"] = self.game_type
+        state["is_simulation"] = self.is_simulation
         state["blinds"] = self._blinds_label()
         state["tournament"] = self._tournament_info()
         state["max_buy_in"] = self.max_buy_in
@@ -1462,11 +1500,15 @@ class LiveTable:
             for p in self.table.seats
             if p.is_bot
         }
-        state["bot_bankrolls"] = {
-            p.name: self.get_bot_bankroll(p.name).balance
-            for p in self.table.seats
-            if p.is_bot
-        }
+        state["bot_bankrolls"] = (
+            {}
+            if self.is_simulation
+            else {
+                p.name: self.get_bot_bankroll(p.name).balance
+                for p in self.table.seats
+                if p.is_bot
+            }
+        )
         player_stats = {}
         for pname, st in self.stats_tracker.stats.items():
             if st.hands > 0:
@@ -1608,6 +1650,7 @@ class LiveTable:
             "min_buy_in": self.min_buy_in,
             "max_buy_in": self.max_buy_in,
             "created_by": self.created_by,
+            "is_simulation": self.is_simulation,
         }
 
     def to_snapshot(self) -> dict:
@@ -1924,7 +1967,7 @@ class PokerRoom:
             "bankrolls": dict(self.bankrolls),
             "bot_bankrolls": dict(self.bot_bankrolls),
             "table_counter": self._table_counter,
-            "tables": [lt.to_snapshot() for lt in self.tables.values()],
+            "tables": [lt.to_snapshot() for lt in self.tables.values() if not lt.is_simulation],
             "archived_tables": dict(self.archived_tables),
             "user_table_prefs": dict(self.user_table_prefs),
             "user_settings": dict(self.user_settings),
@@ -1932,6 +1975,15 @@ class PokerRoom:
         self.state_store.save_atomic(snapshot)
 
     async def _handle_table_event(self, table_id: str, event: dict):
+        lt = self.tables.get(table_id)
+        if event.get("type") == "SIMULATION_FINISHED" and table_id in self.tables:
+            sim_lt = self.tables.pop(table_id)
+            await sim_lt.close()
+            await self._external_broadcast(table_id, event)
+            return
+        if lt is not None and lt.is_simulation:
+            await self._external_broadcast(table_id, event)
+            return
         self._log("TABLE_EVENT", table_id=table_id, event=event)
         if event.get("type") == "TOURNAMENT_FINISHED" and table_id in self.tables:
             await self.delete_table(table_id, deleted_by="Tournament Complete")
@@ -2367,12 +2419,61 @@ class PokerRoom:
 
         raise InvalidActionError(f"Unknown table: {table_id!r}")
 
+    def spawn_simulation(
+        self, sim_id: str, acting_admin: Optional[str] = None
+    ) -> LiveTable:
+        if sim_id not in SIMULATION_SCENARIOS:
+            raise InvalidActionError(f"Unknown simulation scenario: {sim_id!r}")
+        sim = SIMULATION_SCENARIOS[sim_id]
+        table_id = f"sim-{uuid4().hex[:8]}"
+        while table_id in self.tables:
+            table_id = f"sim-{uuid4().hex[:8]}"
+        sb = int(sim["small_blind"])
+        stack = int(sim["starting_stack"])
+        cfg = {
+            "id": table_id,
+            "name": sim["name"],
+            "game_type": "cash",
+            "small_blind": sb,
+            "initial_small_blind": sb,
+            "default_buy_in": stack,
+            "min_buy_in": stack,
+            "max_buy_in": stack,
+            "max_seats": int(sim["max_seats"]),
+            "card_style": "classic",
+            "four_color": False,
+            "human_only": False,
+            "is_simulation": True,
+            "simulation_id": sim_id,
+            "created_by": acting_admin,
+        }
+        lt = LiveTable(
+            config=cfg,
+            get_bankroll=self.get_bankroll,
+            on_broadcast=self._handle_table_event,
+            bot_delay=self.bot_delay,
+            turn_timeout=None,
+            between_hand_delay=self.between_hand_delay,
+            persist=False,
+            get_user_chips_in_play=self.user_chips_in_play,
+            get_bot_bankroll=self.get_bot_bankroll,
+        )
+        self.tables[lt.id] = lt
+        if self._running:
+            lt.start_autonomous_loop()
+        return lt
+
     async def delete_table(self, table_id: str, deleted_by: Optional[str] = None):
         if table_id not in self.tables:
             raise InvalidActionError(f"Unknown table: {table_id!r}")
 
         lt = self.tables[table_id]
         await lt.close()
+
+        # Ephemeral simulation tables are discarded without archiving or touching bankrolls
+        if lt.is_simulation:
+            del self.tables[table_id]
+            return
 
         # Collect all participants before clearing seats so standard users can access history of games they played
         participants: Set[str] = set()
@@ -3030,8 +3131,11 @@ class PokerRoom:
 
     def get_room_summary(self, viewer: str) -> dict:
         acct = self.auth.users.get(viewer)
+        is_admin = bool(acct and acct.is_admin)
         tables_summary = []
         for lt in self.tables.values():
+            if lt.is_simulation and not is_admin:
+                continue
             s = lt.get_summary(viewer)
             pref = self.get_user_table_pref(viewer, lt.id)
             s["card_style"] = pref["card_style"]
@@ -3046,21 +3150,25 @@ class PokerRoom:
             "display_name": self.get_display_name(viewer),
             "display_names": self.get_display_names_map(),
             "settings": self.get_user_settings(viewer),
-            "is_admin": acct.is_admin if acct else False,
+            "is_admin": is_admin,
             "tables": tables_summary,
             "my_archived_tables": self.list_user_archived_tables(viewer),
             "bankroll": self.get_bankroll(viewer).to_dict(
                 self.user_active_seats_info(viewer)
             ),
         }
-        if acct and acct.is_admin:
+        if is_admin:
             summary["admin_users"] = self.list_users_admin()
             summary["admin_bots"] = self.list_bots_admin()
             summary["archived_tables"] = self.list_archived_tables()
+            summary["simulations"] = list_simulation_scenarios()
         return summary
 
     def get_all_table_states(self, viewer: str) -> Dict[str, dict]:
+        acct = self.auth.users.get(viewer)
+        is_admin = bool(acct and acct.is_admin)
         return {
             tid: self.get_table_state_for_user(tid, viewer=viewer)
-            for tid in self.tables
+            for tid, lt in self.tables.items()
+            if not lt.is_simulation or is_admin
         }
