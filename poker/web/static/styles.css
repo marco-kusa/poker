@@ -377,7 +377,49 @@
 :root[data-bg-theme="ivory"] .tab-btn,
 :root[data-bg-theme="alabaster"] .tab-btn,
 :root[data-bg-theme="sage_light"] .tab-btn,
-:root[data-bg-theme="sand"] .tab-btn,
+:root[data-bg-theme="sand"] .tab-btn {
+  background: rgba(15, 23, 42, 0.055);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: var(--text-main);
+}
+:root[data-bg-theme="ivory"] .tab-btn:hover,
+:root[data-bg-theme="alabaster"] .tab-btn:hover,
+:root[data-bg-theme="sage_light"] .tab-btn:hover,
+:root[data-bg-theme="sand"] .tab-btn:hover {
+  background: rgba(15, 23, 42, 0.1);
+}
+:root[data-bg-theme="ivory"] .tab-btn.active,
+:root[data-bg-theme="alabaster"] .tab-btn.active,
+:root[data-bg-theme="sage_light"] .tab-btn.active,
+:root[data-bg-theme="sand"] .tab-btn.active {
+  background: rgba(180, 125, 20, 0.16);
+  border-color: var(--gold);
+  color: var(--text-main);
+}
+:root[data-bg-theme="ivory"] .tab-type-pill.is-cash,
+:root[data-bg-theme="alabaster"] .tab-type-pill.is-cash,
+:root[data-bg-theme="sage_light"] .tab-type-pill.is-cash,
+:root[data-bg-theme="sand"] .tab-type-pill.is-cash,
+:root[data-bg-theme="ivory"] .role-pill.cash-pill,
+:root[data-bg-theme="alabaster"] .role-pill.cash-pill,
+:root[data-bg-theme="sage_light"] .role-pill.cash-pill,
+:root[data-bg-theme="sand"] .role-pill.cash-pill {
+  background: rgba(16, 185, 129, 0.18);
+  color: #065f46;
+  border: 1px solid rgba(6, 95, 70, 0.28);
+}
+:root[data-bg-theme="ivory"] .tab-type-pill.is-tournament,
+:root[data-bg-theme="alabaster"] .tab-type-pill.is-tournament,
+:root[data-bg-theme="sage_light"] .tab-type-pill.is-tournament,
+:root[data-bg-theme="sand"] .tab-type-pill.is-tournament,
+:root[data-bg-theme="ivory"] .role-pill.tournament-pill,
+:root[data-bg-theme="alabaster"] .role-pill.tournament-pill,
+:root[data-bg-theme="sage_light"] .role-pill.tournament-pill,
+:root[data-bg-theme="sand"] .role-pill.tournament-pill {
+  background: rgba(245, 158, 11, 0.22);
+  color: #92400e;
+  border: 1px solid rgba(146, 64, 14, 0.35);
+}
 :root[data-bg-theme="ivory"] .choice-pill,
 :root[data-bg-theme="alabaster"] .choice-pill,
 :root[data-bg-theme="sage_light"] .choice-pill,
