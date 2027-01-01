@@ -211,6 +211,14 @@ def create_app(
 
     app = FastAPI(title="Texas Hold'em — Multi-Table Poker Room", lifespan=lifespan)
     app.state.hub = hub
+
+    @app.middleware("http")
+    async def no_stale_static_cache(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/static/") or request.url.path == "/":
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/")
