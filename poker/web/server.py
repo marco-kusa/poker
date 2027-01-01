@@ -751,6 +751,44 @@ def create_app(
                                 **result,
                             },
                         )
+                    elif mtype == "TOGGLE_BOT_GPU":
+                        if not user.is_admin:
+                            raise InvalidActionError("Only admins can toggle bot GPU acceleration")
+                        bot_name = str(msg.get("bot_name", "")).strip()
+                        enabled = bool(msg.get("enabled", False))
+                        result = await hub.room.set_bot_gpu(
+                            table_id=table_id,
+                            bot_name=bot_name,
+                            enabled=enabled,
+                            acting_admin=username,
+                        )
+                        await hub.broadcast_sync_all()
+                        await hub._send_safe(
+                            ws,
+                            {
+                                "type": "BOT_GPU_UPDATED",
+                                "table_id": table_id,
+                                **result,
+                            },
+                        )
+                    elif mtype == "TOGGLE_TABLE_GPU":
+                        if not user.is_admin:
+                            raise InvalidActionError("Only admins can toggle full-GPU table mode")
+                        enabled = bool(msg.get("enabled", False))
+                        result = await hub.room.set_table_full_gpu(
+                            table_id=table_id,
+                            enabled=enabled,
+                            acting_admin=username,
+                        )
+                        await hub.broadcast_sync_all()
+                        await hub._send_safe(
+                            ws,
+                            {
+                                "type": "TABLE_GPU_UPDATED",
+                                "table_id": table_id,
+                                **result,
+                            },
+                        )
                     elif mtype == "DELETE_TABLE":
                         if not user.is_admin:
                             raise InvalidActionError("Only admins can delete tables")

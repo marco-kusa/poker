@@ -802,6 +802,66 @@ class TestMultiUserWebRoom(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_bot_gpu_toggle_defaults_cpu_and_applies_next_hand(self):
+        async def run():
+            room = PokerRoom(
+                bot_delay=None,
+                turn_timeout=None,
+                between_hand_delay=0.05,
+                state_store=None,
+            )
+            room.start()
+            try:
+                main = room.get_table("main")
+                bot_seat = next(p for p in main.table.seats if p.is_bot)
+                # Default is standard CPU (use_gpu=False)
+                self.assertFalse(bot_seat.agent.use_gpu)
+
+                # Queue GPU toggle -> takes effect on the following hand
+                res = await room.set_bot_gpu(
+                    "main", bot_seat.name, True, acting_admin=DEFAULT_ADMIN_USERNAME
+                )
+                self.assertEqual(res["bot_name"], bot_seat.name)
+                self.assertTrue(res["gpu_pending"])
+
+                # Wait for next hand to apply the pending GPU toggle
+                for _ in range(60):
+                    if bot_seat.agent.use_gpu:
+                        break
+                    await asyncio.sleep(0.05)
+                self.assertTrue(bot_seat.agent.use_gpu)
+                st = main.get_state(viewer=DEFAULT_ADMIN_USERNAME)
+                self.assertTrue(st["bot_gpu"][bot_seat.name]["enabled"])
+                self.assertIsNone(st["bot_gpu"][bot_seat.name]["pending"])
+
+                # Full GPU table switch enables GPU for all bots on the next hand
+                t_res = await room.set_table_full_gpu(
+                    "main", True, acting_admin=DEFAULT_ADMIN_USERNAME
+                )
+                self.assertTrue(t_res["full_gpu"])
+                for _ in range(60):
+                    if all(p.agent.use_gpu for p in main.table.seats if p.is_bot):
+                        break
+                    await asyncio.sleep(0.05)
+                self.assertTrue(all(p.agent.use_gpu for p in main.table.seats if p.is_bot))
+
+                # Graceful failure when CUDA is unavailable (server still runs on CPU)
+                from unittest.mock import patch
+
+                with patch("poker.web.room.is_gpu_available", return_value=False):
+                    with self.assertRaises(InvalidActionError):
+                        await room.set_bot_gpu(
+                            "main", bot_seat.name, True, acting_admin=DEFAULT_ADMIN_USERNAME
+                        )
+                    with self.assertRaises(InvalidActionError):
+                        await room.set_table_full_gpu(
+                            "main", True, acting_admin=DEFAULT_ADMIN_USERNAME
+                        )
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

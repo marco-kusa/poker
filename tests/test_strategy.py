@@ -199,6 +199,109 @@ class TestStrategyAndStrongBots(unittest.TestCase):
         action, amt = bot.decide(hand, p2, ["Check", "Bet", "AllIn"])
         self.assertIn(action, ("Bet", "AllIn"))
 
+    def test_gpu_engine_evaluator_multiway_and_flop_dcfr(self):
+        from poker.core.gpu_engine import (
+            ASCII_TO_INT,
+            GPU_STATS,
+            eval_7cards_gpu,
+            get_gpu_device,
+            gpu_flop_dcfr_decide,
+            gpu_multiway_ev_decide,
+            is_gpu_available,
+        )
+        from poker.core.preflop_gto import parse_range_spec
+
+        if not is_gpu_available():
+            self.skipTest("CUDA GPU not available")
+
+        import torch
+        from phevaluator import evaluate_cards
+
+        # 1. Verify exact 7-card GPU evaluator ordering against phevaluator across 500 random matchups
+        dev = get_gpu_device()
+        deck = list(ASCII_TO_INT.keys())
+        import random
+
+        rng = random.Random(42)
+        hands_a, hands_b = [], []
+        for _ in range(250):
+            sample = rng.sample(deck, 9)
+            board = sample[:5]
+            hands_a.append(sample[5:7] + board)
+            hands_b.append(sample[7:9] + board)
+
+        t_a = torch.tensor([[ASCII_TO_INT[c] for c in h] for h in hands_a], dtype=torch.int32, device=dev)
+        t_b = torch.tensor([[ASCII_TO_INT[c] for c in h] for h in hands_b], dtype=torch.int32, device=dev)
+        scores_a = eval_7cards_gpu(t_a).cpu().tolist()
+        scores_b = eval_7cards_gpu(t_b).cpu().tolist()
+
+        for ha, hb, sa, sb in zip(hands_a, hands_b, scores_a, scores_b):
+            pa = evaluate_cards(*ha)
+            pb = evaluate_cards(*hb)
+            # phevaluator: lower is stronger; eval_7cards_gpu: higher is stronger
+            expected = 1 if pa < pb else (-1 if pa > pb else 0)
+            actual = 1 if sa > sb else (-1 if sa < sb else 0)
+            self.assertEqual(actual, expected, f"Mismatch on {ha} vs {hb}")
+
+        # 2. GPU-batched multiway EV search (3 opponents on Flop with top set -> must bet/raise, never fold)
+        opp_r = parse_range_spec("66+,A9s+,KTs+,QTs+,JTs,ATo+,KQo")
+        act, amt = gpu_multiway_ev_decide(
+            hero_cards=[_c("As"), _c("Ad")],
+            board_cards=[_c("Ah"), _c("7c"), _c("2d")],
+            opp_ranges=[opp_r, opp_r, opp_r],
+            options=["Fold", "Call", "Raise", "AllIn"],
+            to_call=40,
+            pot=160,
+            bb=20,
+            chip_unit=10,
+            stack=1900,
+            street=3,
+            min_raise_add=80,
+            num_samples=4096,
+        )
+        self.assertIn(act, ("Call", "Raise", "AllIn"))
+
+        # 3. GPU Tensor-DCFR Flop solver + isomorphic cache hit
+        oop_r = parse_range_spec("66+,A9s+,KTs+,QTs+,JTs,ATo+,KQo")
+        ip_r = parse_range_spec("55+,A8s+,K9s+,Q9s+,J9s+,T9s,AJo+,KQo")
+        hits_before = GPU_STATS["flop_cache_hits"]
+        act1, _ = gpu_flop_dcfr_decide(
+            hero_cards=[_c("As"), _c("Ah")],
+            flop_cards=[_c("Kd"), _c("8c"), _c("3h")],
+            oop_range_dict=oop_r,
+            ip_range_dict=ip_r,
+            hero_is_ip=False,
+            starting_pot=120,
+            effective_stack=1800,
+            facing_bet=0,
+            options=["Check", "Bet", "AllIn"],
+            bb=20,
+            chip_unit=10,
+            stack=1800,
+            hero_cur=0,
+            min_raise_add=20,
+        )
+        self.assertIn(act1, ("Check", "Bet", "AllIn"))
+        # Same suit-isomorphic flop (Kc 8h 3s) should hit the isomorphic cache!
+        act2, _ = gpu_flop_dcfr_decide(
+            hero_cards=[_c("Ad"), _c("As")],
+            flop_cards=[_c("Kc"), _c("8h"), _c("3s")],
+            oop_range_dict=oop_r,
+            ip_range_dict=ip_r,
+            hero_is_ip=False,
+            starting_pot=120,
+            effective_stack=1800,
+            facing_bet=0,
+            options=["Check", "Bet", "AllIn"],
+            bb=20,
+            chip_unit=10,
+            stack=1800,
+            hero_cur=0,
+            min_raise_add=20,
+        )
+        self.assertIn(act2, ("Check", "Bet", "AllIn"))
+        self.assertGreater(GPU_STATS["flop_cache_hits"], hits_before)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

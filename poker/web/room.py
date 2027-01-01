@@ -11,6 +11,7 @@ logger = logging.getLogger("poker.room")
 from poker.core.bot import BOT_NAMES, PokerBot
 from poker.core.controller import AsyncTableController
 from poker.core.engine import InvalidActionError, Player, Table
+from poker.core.gpu_engine import is_gpu_available
 from poker.core.strategy import OpponentStatsTracker
 from poker.core.utils import ValueContainer
 from poker.web.auth import AuthManager, UserAccount
@@ -241,6 +242,7 @@ class LiveTable:
             self.card_style = "classic"
         self.four_color = bool(config.get("four_color", False))
         self.human_only = bool(config.get("human_only", False))
+        self.full_gpu = bool(config.get("full_gpu", False)) and is_gpu_available()
 
         self.get_bankroll = get_bankroll
         self.on_broadcast = on_broadcast
@@ -256,6 +258,7 @@ class LiveTable:
         self.human_seats: Dict[str, dict] = {}  # username -> {buy_in, pending_leave}
         self.pending_sit_ins: Dict[str, int] = {}  # username -> buy_in
         self.pending_top_ups: Dict[str, int] = {}  # username -> queued top-up for next hand
+        self.bot_gpu_pending: Dict[str, bool] = {}  # bot_name -> desired use_gpu on next hand
         self._last_recorded_hand_id: Optional[str] = None
         self.hand_archive: List[dict] = []  # Full completed hand histories for this table
         self._auto_loop_task: Optional[asyncio.Task] = None
@@ -296,7 +299,11 @@ class LiveTable:
         return Player(
             bot_name,
             ValueContainer(self.default_buy_in),
-            agent=PokerBot(delay=self.bot_delay, tracker=self.stats_tracker),
+            agent=PokerBot(
+                delay=self.bot_delay,
+                tracker=self.stats_tracker,
+                use_gpu=self.full_gpu and is_gpu_available(),
+            ),
             is_bot=True,
         )
 
@@ -388,6 +395,17 @@ class LiveTable:
 
             while len(self.table.seats) < self.max_seats:
                 self.table.seats.append(self._make_bot())
+
+        # 2b. Apply queued per-bot GPU toggles for the following hand
+        if self.bot_gpu_pending:
+            for p in self.table.seats:
+                if p.is_bot and p.name in self.bot_gpu_pending and p.agent is not None:
+                    p.agent.use_gpu = bool(self.bot_gpu_pending.pop(p.name))
+            # Drop any stale pending entries for bots no longer seated
+            active_bots = {p.name for p in self.table.seats if p.is_bot}
+            for bname in list(self.bot_gpu_pending.keys()):
+                if bname not in active_bots:
+                    self.bot_gpu_pending.pop(bname, None)
 
         # 3. Seat queued human players (each replacing a bot seat)
         for uname in list(self.pending_sit_ins.keys()):
@@ -703,6 +721,63 @@ class LiveTable:
         )
         return result
 
+    async def set_bot_gpu(self, bot_name: str, enabled: bool) -> dict:
+        """Queue GPU optimization toggle for a specific bot to take effect on the following hand."""
+        desired = bool(enabled)
+        if desired and not is_gpu_available():
+            raise InvalidActionError(
+                "GPU acceleration is unavailable on this server (CUDA/PyTorch not detected)"
+            )
+        async with self.controller.lock:
+            seat = self._find_seat(bot_name)
+            if seat is None or not seat.is_bot or seat.agent is None:
+                raise InvalidActionError(f"Bot '{bot_name}' is not seated at {self.name}")
+            cur_gpu = bool(getattr(seat.agent, "use_gpu", False))
+            if desired == cur_gpu:
+                self.bot_gpu_pending.pop(bot_name, None)
+                pending = None
+            else:
+                self.bot_gpu_pending[bot_name] = desired
+                pending = desired
+            result = {
+                "bot_name": bot_name,
+                "gpu_enabled": cur_gpu,
+                "gpu_pending": pending,
+            }
+
+        await self.on_broadcast(
+            self.id, {"type": "BOT_GPU_UPDATED", "table_id": self.id, **result}
+        )
+        return result
+
+    async def set_full_gpu(self, enabled: bool) -> dict:
+        """Toggle full-GPU mode for all bots at this table (takes effect on the following hand)."""
+        desired = bool(enabled)
+        if desired and not is_gpu_available():
+            raise InvalidActionError(
+                "GPU acceleration is unavailable on this server (CUDA/PyTorch not detected)"
+            )
+        async with self.controller.lock:
+            self.full_gpu = desired
+            affected = 0
+            for p in self.table.seats:
+                if p.is_bot and p.agent is not None:
+                    cur_gpu = bool(getattr(p.agent, "use_gpu", False))
+                    if desired == cur_gpu:
+                        self.bot_gpu_pending.pop(p.name, None)
+                    else:
+                        self.bot_gpu_pending[p.name] = desired
+                        affected += 1
+            result = {
+                "full_gpu": self.full_gpu,
+                "affected_bots": affected,
+            }
+
+        await self.on_broadcast(
+            self.id, {"type": "TABLE_GPU_UPDATED", "table_id": self.id, **result}
+        )
+        return result
+
     async def submit_action(self, username: str, action: str, amount=None):
         if self.paused:
             raise InvalidActionError("Table is currently paused")
@@ -729,7 +804,17 @@ class LiveTable:
         state["card_style"] = self.card_style
         state["four_color"] = self.four_color
         state["human_only"] = self.human_only
+        state["full_gpu"] = self.full_gpu
         state["bot_count"] = sum(1 for p in self.table.seats if p.is_bot)
+        state["gpu_available"] = is_gpu_available()
+        state["bot_gpu"] = {
+            p.name: {
+                "enabled": bool(getattr(p.agent, "use_gpu", False)) if p.agent is not None else False,
+                "pending": self.bot_gpu_pending.get(p.name),
+            }
+            for p in self.table.seats
+            if p.is_bot
+        }
         state["recent_hands"] = self.get_recent_hands_for_viewer(viewer, limit=20)
         return state
 
@@ -855,6 +940,8 @@ class LiveTable:
             "card_style": self.card_style,
             "four_color": self.four_color,
             "human_only": self.human_only,
+            "full_gpu": self.full_gpu,
+            "gpu_available": is_gpu_available(),
             "bot_count": sum(1 for p in self.table.seats if p.is_bot),
             "seat_count": len(self.table.seats),
             "default_buy_in": self.default_buy_in,
@@ -875,12 +962,14 @@ class LiveTable:
                 "card_style": self.card_style,
                 "four_color": self.four_color,
                 "human_only": self.human_only,
+                "full_gpu": self.full_gpu,
             },
             "bot_counter": self._bot_counter,
             "name_pool": list(self._name_pool),
             "human_seats": {k: dict(v) for k, v in self.human_seats.items()},
             "pending_sit_ins": dict(self.pending_sit_ins),
             "pending_top_ups": dict(self.pending_top_ups),
+            "bot_gpu_pending": dict(self.bot_gpu_pending),
             "last_recorded_hand_id": self._last_recorded_hand_id,
             "hand_archive": list(self.hand_archive),
             "admin_frozen": self.admin_frozen,
@@ -923,6 +1012,7 @@ class LiveTable:
         lt.human_seats = {k: dict(v) for k, v in snap.get("human_seats", {}).items()}
         lt.pending_sit_ins = dict(snap.get("pending_sit_ins", {}))
         lt.pending_top_ups = dict(snap.get("pending_top_ups", {}))
+        lt.bot_gpu_pending = dict(snap.get("bot_gpu_pending", {}))
         lt._last_recorded_hand_id = snap["last_recorded_hand_id"]
         lt.hand_archive = list(snap.get("hand_archive", []))
         if snap.get("stats_tracker") is not None:
@@ -1502,6 +1592,31 @@ class PokerRoom:
         lt = self.get_table(table_id)
         result = await lt.kick_bots()
         self._log("TABLE_BOTS_KICKED", table_id=table_id, by=acting_admin, **result)
+        self.save_state()
+        return result
+
+    async def set_bot_gpu(
+        self,
+        table_id: str,
+        bot_name: str,
+        enabled: bool,
+        acting_admin: Optional[str] = None,
+    ) -> dict:
+        lt = self.get_table(table_id)
+        result = await lt.set_bot_gpu(bot_name, enabled)
+        self._log("BOT_GPU_TOGGLED", table_id=table_id, by=acting_admin, **result)
+        self.save_state()
+        return result
+
+    async def set_table_full_gpu(
+        self,
+        table_id: str,
+        enabled: bool,
+        acting_admin: Optional[str] = None,
+    ) -> dict:
+        lt = self.get_table(table_id)
+        result = await lt.set_full_gpu(enabled)
+        self._log("TABLE_GPU_TOGGLED", table_id=table_id, by=acting_admin, **result)
         self.save_state()
         return result
 

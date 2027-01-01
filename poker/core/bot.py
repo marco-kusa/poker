@@ -1,6 +1,7 @@
 import random
 from typing import Optional
 
+from poker.core.gpu_engine import gpu_flop_dcfr_decide, gpu_multiway_ev_decide, is_gpu_available
 from poker.core.preflop_gto import gto_preflop_probs
 from poker.core.ranges import (
     card_to_ascii,
@@ -181,6 +182,7 @@ class PokerBot(object):
         delay=(1.8, 6.75),
         tracker: Optional[OpponentStatsTracker] = None,
         use_solver: Optional[bool] = None,
+        use_gpu: bool = False,
     ):
         if style is None:
             style = _pick_default_style()
@@ -194,6 +196,8 @@ class PokerBot(object):
         # Enable real-time Rust DCFR solver automatically in live play (when delay is set),
         # or explicitly when use_solver=True/False is passed.
         self.use_solver = (delay is not None) if use_solver is None else bool(use_solver)
+        # Opt-in per-bot GPU acceleration (default False -> standard CPU)
+        self.use_gpu = bool(use_gpu)
 
         cfg = STYLES[style]
         self.tightness = cfg["tightness"]
@@ -353,7 +357,18 @@ class PokerBot(object):
                 narrative,
             )
 
-        # --- POST-FLOP (Real-Time Rust DCFR Solver for HU + Fast Bayesian Range Equity) ---
+        # --- POST-FLOP (GPU Tensor-DCFR Flop / GPU Multiway EV / Rust DCFR / Fast C Equity) ---
+        gpu_on = bool(getattr(self, "use_gpu", False)) and is_gpu_available()
+
+        # GPU Improvement 2: Rich 5-sizing GPU Tensor-DCFR Flop Solver + VRAM Isomorphic Cache
+        if gpu_on and num_opponents == 1 and hand.street == 3:
+            gpu_flop = self._solve_postflop_gpu_flop(
+                hand, player, options, to_call, pot, bb, chip_unit, stack
+            )
+            if gpu_flop is not None:
+                return gpu_flop
+
+        # Standard CPU Rust DCFR Solver for heads-up postflop (Turn & River always; Flop when CPU)
         if num_opponents == 1 and self.use_solver and hand.street in (3, 4, 5):
             solved = self._solve_postflop_hu(
                 hand, player, options, to_call, pot, bb, chip_unit, stack, narrative
@@ -362,13 +377,37 @@ class PokerBot(object):
                 return solved
 
         opp_ranges = self._build_opponent_ranges(hand, player)
+        analysis = analyze_board_and_hand(player.cards, hand.comcards)
+
+        # GPU Improvement 1: GPU-Batched Multiway EV Tree Search for 3-to-6 player pots
+        if gpu_on and num_opponents >= 2 and hand.street in (3, 4, 5):
+            bluff_mult, _, _ = self._exploit_adjustments(hand, player, narrative)
+            min_r = max(1, player.GetMinRaise(hand) - player.curbet) if "Raise" in options else max(1, bb)
+            gpu_mw = gpu_multiway_ev_decide(
+                hero_cards=player.cards,
+                board_cards=hand.comcards,
+                opp_ranges=opp_ranges,
+                options=options,
+                to_call=to_call,
+                pot=pot,
+                bb=bb,
+                chip_unit=chip_unit,
+                stack=stack,
+                street=hand.street,
+                min_raise_add=min_r,
+                is_wet=bool(analysis.get("is_wet", False)),
+                aggression=self.aggression,
+                bluff_mult=bluff_mult,
+            )
+            if gpu_mw is not None:
+                return gpu_mw
+
         range_equity = fast_range_equity(
             player.cards,
             hand.comcards,
             opp_ranges,
             iterations=max(320, self.simulations * 3),
         )
-        analysis = analyze_board_and_hand(player.cards, hand.comcards)
         return self._decide_postflop(
             hand,
             player,
@@ -385,6 +424,58 @@ class PokerBot(object):
             aggressions,
             num_opponents,
             narrative,
+        )
+
+    def _solve_postflop_gpu_flop(
+        self, hand, player, options, to_call, pot, bb, chip_unit, stack
+    ):
+        """Invoke GPU Tensor-DCFR + isomorphic VRAM cache for heads-up Flop spots."""
+        opps = [p for p in hand.players if p is not player and p.curbet != "Fold"]
+        if len(opps) != 1 or len(hand.comcards) < 3 or len(player.cards) < 2:
+            return None
+        villain = opps[0]
+        hero_is_ip = is_in_position(hand, player)
+        action_log = getattr(hand, "action_log", []) or []
+        hero_canon = canonical_hand(player.cards)
+
+        v_vpip = None
+        v_pfr = None
+        if self.tracker is not None:
+            st = self.tracker.get_player_stats(villain.name)
+            if st.hands >= 8:
+                v_vpip = st.vpip
+                v_pfr = st.pfr
+
+        hero_rdict = infer_player_range(
+            player.name, player.position or "", action_log, ensure_canonical=hero_canon
+        )
+        villain_rdict = infer_player_range(
+            villain.name, villain.position or "", action_log, opp_vpip=v_vpip, opp_pfr=v_pfr
+        )
+        oop_rdict, ip_rdict = (
+            (villain_rdict, hero_rdict) if hero_is_ip else (hero_rdict, villain_rdict)
+        )
+        hero_cur = player.curbet if isinstance(player.curbet, int) else 0
+        vill_cur = villain.curbet if isinstance(villain.curbet, int) else 0
+        street_pot = max(bb, pot - hero_cur - vill_cur)
+        eff_stack = max(1, min(player.stack.value + hero_cur, villain.stack.value + vill_cur))
+        min_r = max(1, player.GetMinRaise(hand) - hero_cur) if "Raise" in options else max(1, bb)
+
+        return gpu_flop_dcfr_decide(
+            hero_cards=player.cards,
+            flop_cards=hand.comcards[:3],
+            oop_range_dict=oop_rdict,
+            ip_range_dict=ip_rdict,
+            hero_is_ip=hero_is_ip,
+            starting_pot=street_pot,
+            effective_stack=eff_stack,
+            facing_bet=to_call,
+            options=options,
+            bb=bb,
+            chip_unit=chip_unit,
+            stack=stack,
+            hero_cur=hero_cur,
+            min_raise_add=min_r,
         )
 
     def _build_opponent_ranges(self, hand, player):

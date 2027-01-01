@@ -446,6 +446,20 @@ function connect() {
       } else {
         showToast("Table is now human-only", true);
       }
+    } else if (msg.type === "BOT_GPU_UPDATED") {
+      if (msg.gpu_pending === true) {
+        showToast(`RTX GPU optimization queued for ${msg.bot_name} on the next hand`, true);
+      } else if (msg.gpu_pending === false) {
+        showToast(`${msg.bot_name} will return to CPU on the next hand`, true);
+      } else {
+        showToast(`${msg.bot_name} GPU toggle cancelled (staying on ${msg.gpu_enabled ? "GPU" : "CPU"})`, true);
+      }
+    } else if (msg.type === "TABLE_GPU_UPDATED") {
+      if (msg.full_gpu) {
+        showToast(`Full GPU table enabled — bots will switch to RTX GPU on the next hand`, true);
+      } else {
+        showToast(`Full GPU table disabled — bots will return to CPU on the next hand`, true);
+      }
     } else if (msg.type === "ERROR") {
       showToast(msg.message || "Action failed");
     }
@@ -965,11 +979,26 @@ function createSeatNode(name) {
   const botTagEl = document.createElement("span");
   botTagEl.className = "bot-tag hidden";
   botTagEl.textContent = "BOT";
+  const gpuBtnEl = document.createElement("button");
+  gpuBtnEl.type = "button";
+  gpuBtnEl.className = "gpu-toggle-btn hidden";
+  gpuBtnEl.textContent = "GPU";
+  gpuBtnEl.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!state.user?.is_admin || !state.selectedTab) return;
+    const desired = gpuBtnEl.dataset.nextGpu === "true";
+    sendMsg({
+      type: "TOGGLE_BOT_GPU",
+      table_id: state.selectedTab,
+      bot_name: name,
+      enabled: desired,
+    });
+  });
   const discTagEl = document.createElement("span");
   discTagEl.className = "disconnected-tag hidden";
   discTagEl.textContent = "⚠ DC";
   discTagEl.title = "Player disconnected — turn timer is still running";
-  headerEl.append(nameEl, botTagEl, discTagEl);
+  headerEl.append(nameEl, botTagEl, gpuBtnEl, discTagEl);
 
   const metaRowEl = document.createElement("div");
   metaRowEl.className = "seat-meta-row";
@@ -1007,6 +1036,7 @@ function createSeatNode(name) {
     thinkingDotEl,
     nameEl,
     botTagEl,
+    gpuBtnEl,
     discTagEl,
     posEl,
     stackEl,
@@ -1158,6 +1188,32 @@ function renderSeats(table) {
 
     node.nameEl.textContent = `${displayNameOf(p.name)}${isHero ? " (YOU)" : ""}`;
     node.botTagEl.classList.toggle("hidden", !p.is_bot);
+    const showGpuToggle = Boolean(state.user?.is_admin && p.is_bot);
+    node.gpuBtnEl.classList.toggle("hidden", !showGpuToggle);
+    if (showGpuToggle) {
+      const gpuInfo = (table.bot_gpu && table.bot_gpu[p.name]) || { enabled: false, pending: null };
+      const isEnabled = Boolean(gpuInfo.enabled);
+      const pending = gpuInfo.pending;
+      const effectiveTarget = pending !== null && pending !== undefined ? Boolean(pending) : isEnabled;
+      node.gpuBtnEl.dataset.nextGpu = String(!effectiveTarget);
+      node.gpuBtnEl.classList.toggle("is-on", isEnabled && (pending === null || pending === undefined));
+      node.gpuBtnEl.classList.toggle("is-pending", pending !== null && pending !== undefined);
+      if (pending === true) {
+        node.gpuBtnEl.textContent = "GPU…";
+        node.gpuBtnEl.title = "GPU optimization queued for next hand — click to cancel";
+      } else if (pending === false) {
+        node.gpuBtnEl.textContent = "CPU…";
+        node.gpuBtnEl.title = "Returning to CPU on next hand — click to cancel";
+      } else if (isEnabled) {
+        node.gpuBtnEl.textContent = "GPU";
+        node.gpuBtnEl.title = "RTX GPU optimization active — click to switch to CPU next hand";
+      } else {
+        node.gpuBtnEl.textContent = "GPU";
+        node.gpuBtnEl.title = table.gpu_available
+          ? "Standard CPU — click to enable RTX GPU optimization next hand"
+          : "GPU unavailable on server — click to queue GPU if enabled";
+      }
+    }
     node.discTagEl.classList.toggle("hidden", !isDisconnected);
     node.posEl.textContent = p.position || "";
     node.stackEl.textContent = fmtMoney(p.stack);
@@ -2593,6 +2649,9 @@ function renderTablesLobby() {
       const humanOnlyBadge = t.human_only
         ? `<span class="role-pill" style="background:rgba(56,189,248,0.18);color:#7dd3fc;">Human-Only</span>`
         : "";
+      const fullGpuBadge = t.full_gpu
+        ? `<span class="role-pill gpu-table-pill">Full GPU</span>`
+        : "";
       return `
         <div class="lobby-table-row">
           <div style="min-width:0;">
@@ -2600,6 +2659,7 @@ function renderTablesLobby() {
               <strong>${t.name}</strong>
               <span class="table-id-code">${t.id}</span>
               ${openedBadge}
+              ${fullGpuBadge}
               ${humanOnlyBadge}
               ${statusBadge}
             </div>
@@ -2610,7 +2670,19 @@ function renderTablesLobby() {
           <div class="muted" style="font-size:12px; white-space:nowrap;">
             ${t.human_seated && t.human_stack !== null ? `Stack: <strong class="pos">${fmtMoney(t.human_stack)}</strong>` : `${t.street || "Live"}`}
           </div>
-          <div style="display:flex; gap:6px; justify-content:flex-end;">
+          <div style="display:flex; gap:8px; align-items:center; justify-content:flex-end;">
+            ${
+              isAdmin && !t.human_only
+                ? `<label class="toggle-label lobby-gpu-switch" title="${
+                    t.gpu_available
+                      ? "Admin: enable RTX GPU optimizations for all bots at this table on the next hand"
+                      : "CUDA GPU unavailable on server"
+                  }">
+                    <input type="checkbox" data-lobby-gpu="${t.id}" ${t.full_gpu ? "checked" : ""} />
+                    <span>Full GPU</span>
+                  </label>`
+                : ""
+            }
             ${
               isOpened
                 ? `<button class="btn btn-ghost btn-sm" disabled>Open</button>
@@ -2634,6 +2706,16 @@ function renderTablesLobby() {
 
   els.tablesLobbyList.querySelectorAll("[data-lobby-close]").forEach((btn) => {
     btn.onclick = () => closeOpenedTable(btn.dataset.lobbyClose);
+  });
+
+  els.tablesLobbyList.querySelectorAll("[data-lobby-gpu]").forEach((chk) => {
+    chk.onchange = () => {
+      sendMsg({
+        type: "TOGGLE_TABLE_GPU",
+        table_id: chk.dataset.lobbyGpu,
+        enabled: chk.checked,
+      });
+    };
   });
 
   els.tablesLobbyList.querySelectorAll("[data-lobby-del]").forEach((btn) => {
