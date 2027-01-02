@@ -4035,6 +4035,11 @@ function showSeatChatBubble(username, text) {
   if (existing) existing.remove();
   const bubble = document.createElement("div");
   bubble.className = "seat-chat-bubble";
+  const seatEl = node.boxEl.closest(".seat");
+  const topPct = parseFloat(seatEl?.style.top || "50");
+  if (!Number.isNaN(topPct) && topPct < 20) {
+    bubble.classList.add("is-below");
+  }
   bubble.textContent = text;
   node.boxEl.appendChild(bubble);
   setTimeout(() => bubble.classList.add("is-fading"), 4200);
