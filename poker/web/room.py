@@ -424,6 +424,8 @@ class LiveTable:
         self.bot_gpu_pending: Dict[str, bool] = {}  # bot_name -> desired use_gpu on next hand
         self._last_recorded_hand_id: Optional[str] = None
         self.hand_archive: List[dict] = []  # Full completed hand histories for this table
+        self.chat_messages: List[dict] = []  # Recent per-table chat messages (capped at 100)
+        self._chat_last_sent: Dict[str, float] = {}
         self._auto_loop_task: Optional[asyncio.Task] = None
         self._running = False
         self.paused = False
@@ -1680,6 +1682,42 @@ class LiveTable:
         )
         return result
 
+    def add_chat_message(
+        self,
+        username: str,
+        text: str,
+        display_name: Optional[str] = None,
+        is_admin: bool = False,
+    ) -> dict:
+        """Append a sanitized per-table chat message with lightweight anti-spam throttling."""
+        clean = " ".join(str(text or "").split()).strip()
+        if not clean:
+            raise InvalidActionError("Chat message cannot be empty")
+        if len(clean) > 240:
+            clean = clean[:240]
+        now = time.time()
+        last_ts = self._chat_last_sent.get(username, 0.0)
+        if now - last_ts < 0.5:
+            raise InvalidActionError("Please wait a moment before sending another message")
+        self._chat_last_sent[username] = now
+
+        msg = {
+            "id": f"{int(now * 1000)}-{len(self.chat_messages)}",
+            "ts": round(now, 2),
+            "user": username,
+            "display_name": (display_name or username).strip() or username,
+            "is_admin": bool(is_admin),
+            "seated": username in self.human_seats,
+            "text": clean,
+        }
+        self.chat_messages.append(msg)
+        if len(self.chat_messages) > 100:
+            self.chat_messages = self.chat_messages[-100:]
+        return msg
+
+    def clear_chat(self):
+        self.chat_messages.clear()
+
     def get_rake_stats(self) -> dict:
         """Compute comprehensive rake & uptime analytics for admin inspection."""
         from datetime import datetime, timezone
@@ -1891,6 +1929,7 @@ class LiveTable:
         state["rake_cap"] = self.rake_cap
         state["rake_total"] = self.rake_total
         state["created_at"] = self.created_at
+        state["chat_messages"] = list(self.chat_messages)
         state["card_style"] = self.card_style
         state["four_color"] = self.four_color
         state["human_only"] = self.human_only
@@ -2110,6 +2149,7 @@ class LiveTable:
             "bot_gpu_pending": dict(self.bot_gpu_pending),
             "last_recorded_hand_id": self._last_recorded_hand_id,
             "hand_archive": list(self.hand_archive),
+            "chat_messages": list(self.chat_messages[-100:]),
             "admin_frozen": self.admin_frozen,
             "pending_close": self.pending_close,
             "pending_close_by": self.pending_close_by,
@@ -2176,6 +2216,7 @@ class LiveTable:
         lt.bot_gpu_pending = dict(snap.get("bot_gpu_pending", {}))
         lt._last_recorded_hand_id = snap["last_recorded_hand_id"]
         lt.hand_archive = list(snap.get("hand_archive", []))
+        lt.chat_messages = [dict(m) for m in snap.get("chat_messages", [])][-100:]
         lt.pending_close = bool(snap.get("pending_close", False))
         lt.pending_close_by = snap.get("pending_close_by")
         lt.rake_total = int(snap.get("rake_total", 0))

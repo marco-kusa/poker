@@ -1272,6 +1272,40 @@ def create_app(
                                 **result,
                             },
                         )
+                    elif mtype == "TABLE_CHAT":
+                        lt = hub.room.get_table(table_id)
+                        settings = hub.room.get_user_settings(username)
+                        dname = settings.get("display_name") or username
+                        chat_msg = lt.add_chat_message(
+                            username=username,
+                            text=msg.get("text", ""),
+                            display_name=dname,
+                            is_admin=bool(user.is_admin),
+                        )
+                        hub.room.save_state()
+                        for client_ws in list(hub.connections.keys()):
+                            await hub._send_safe(
+                                client_ws,
+                                {
+                                    "type": "TABLE_CHAT",
+                                    "table_id": table_id,
+                                    "message": chat_msg,
+                                },
+                            )
+                    elif mtype == "CLEAR_TABLE_CHAT":
+                        if not user.is_admin:
+                            raise InvalidActionError("Only admins can clear table chat")
+                        lt = hub.room.get_table(table_id)
+                        lt.clear_chat()
+                        hub.room.save_state()
+                        for client_ws in list(hub.connections.keys()):
+                            await hub._send_safe(
+                                client_ws,
+                                {
+                                    "type": "TABLE_CHAT_CLEARED",
+                                    "table_id": table_id,
+                                },
+                            )
                     elif mtype == "SET_TABLE_RAKE":
                         if not user.is_admin:
                             raise InvalidActionError("Only admins can change table rake")

@@ -2826,9 +2826,209 @@ body.is-resizing-sidebar * {
   margin-bottom: 0;
 }
 
-#btn-toggle-history.is-active {
+#btn-toggle-history.is-active,
+#btn-toggle-chat.is-active {
   border-color: var(--gold);
   color: var(--gold);
+}
+
+.sidebar-chat-section {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sidebar-chat-section .sidebar-header {
+  margin-bottom: 0;
+}
+
+.chat-unread-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #0b1017;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-preview {
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.chat-preview strong {
+  color: var(--text-main);
+  font-weight: 700;
+}
+
+.chat-log {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 4px 2px 8px;
+}
+
+.chat-msg {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.38;
+  word-break: break-word;
+}
+
+.chat-msg.is-self {
+  background: rgba(56, 189, 248, 0.08);
+  border-color: rgba(56, 189, 248, 0.22);
+}
+
+.chat-msg-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.chat-msg-sender {
+  font-weight: 700;
+  font-size: 11.5px;
+  color: #e2e8f0;
+}
+
+.chat-msg-sender.is-self {
+  color: #7dd3fc;
+}
+
+.chat-msg-sender.is-admin {
+  color: var(--gold);
+}
+
+.chat-msg-tag {
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.16);
+  color: #94a3b8;
+  margin-left: 4px;
+}
+
+.chat-msg-time {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.chat-msg-text {
+  color: var(--text-main);
+}
+
+.chat-quick-bar {
+  display: flex;
+  gap: 5px;
+  padding: 6px 0 6px;
+  border-top: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.chat-quick-pill {
+  flex: 1;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 6px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.chat-quick-pill:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: rgba(229, 193, 108, 0.08);
+}
+
+.chat-form {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  color: var(--text-main);
+  padding: 6px 9px;
+  font-size: 12px;
+  outline: none;
+}
+
+.chat-form input:focus {
+  border-color: var(--gold);
+}
+
+/* Floating on-table speech bubble when a seated player chats */
+.seat-chat-bubble {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 190px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: rgba(11, 16, 23, 0.94);
+  border: 1px solid rgba(229, 193, 108, 0.55);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+  word-break: break-word;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  z-index: 45;
+  animation: chatBubblePop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.seat-chat-bubble.is-fading {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-4px);
+}
+
+@keyframes chatBubblePop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(6px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
 }
 
 /* Slide-over Hand History Panel (slides from right edge over the right sidebar, same size, never enters game area) */

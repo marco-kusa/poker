@@ -207,6 +207,16 @@ const els = {
   historyPopupHand: document.getElementById("history-popup-hand"),
   btnPopupLiveHistory: document.getElementById("btn-popup-live-history"),
   btnCloseHistoryPopup: document.getElementById("btn-close-history-popup"),
+  chatPopup: document.getElementById("chat-popup"),
+  chatPopupCount: document.getElementById("chat-popup-count"),
+  chatLog: document.getElementById("chat-log"),
+  chatForm: document.getElementById("chat-form"),
+  chatInput: document.getElementById("chat-input"),
+  chatPreview: document.getElementById("chat-preview"),
+  chatUnreadBadge: document.getElementById("chat-unread-badge"),
+  btnToggleChat: document.getElementById("btn-toggle-chat"),
+  btnCloseChatPopup: document.getElementById("btn-close-chat-popup"),
+  btnClearChat: document.getElementById("btn-clear-chat"),
   handBadge: document.getElementById("hand-badge"),
   streetBadge: document.getElementById("street-badge"),
   btnOpenStyleModal: document.getElementById("btn-open-style-modal"),
@@ -979,6 +989,34 @@ function connect() {
         );
       }
       renderAll();
+    } else if (msg.type === "TABLE_CHAT" && msg.table_id && msg.message) {
+      const tState = state.tableStates[msg.table_id];
+      if (tState) {
+        if (!Array.isArray(tState.chat_messages)) tState.chat_messages = [];
+        tState.chat_messages.push(msg.message);
+        if (tState.chat_messages.length > 100) {
+          tState.chat_messages = tState.chat_messages.slice(-100);
+        }
+      }
+      const isCurrentTable = state.selectedTab === msg.table_id;
+      const chatOpen = Boolean(els.chatPopup && els.chatPopup.classList.contains("is-open"));
+      if (!isCurrentTable || !chatOpen) {
+        if (msg.message.user !== state.viewer) {
+          if (!state.chatUnread) state.chatUnread = {};
+          state.chatUnread[msg.table_id] = (state.chatUnread[msg.table_id] || 0) + 1;
+        }
+      }
+      if (isCurrentTable && tState) {
+        renderTableChat(tState, { forceScroll: true });
+        showSeatChatBubble(msg.message.user, msg.message.text);
+      }
+    } else if (msg.type === "TABLE_CHAT_CLEARED" && msg.table_id) {
+      const tState = state.tableStates[msg.table_id];
+      if (tState) tState.chat_messages = [];
+      if (state.chatUnread) state.chatUnread[msg.table_id] = 0;
+      if (state.selectedTab === msg.table_id && tState) {
+        renderTableChat(tState);
+      }
     } else if (msg.type === "TABLE_RAKE_UPDATED") {
       const capTxt = msg.rake_cap > 0 ? ` (cap ${fmtMoney(msg.rake_cap)})` : " (no cap)";
       showToast(
@@ -3914,12 +3952,91 @@ function renderTournamentHud(table) {
   }
 }
 
+function showSeatChatBubble(username, text) {
+  if (!username || !text) return;
+  const node = state.seatNodes.get(username);
+  if (!node || !node.boxEl) return;
+  const existing = node.boxEl.querySelector(".seat-chat-bubble");
+  if (existing) existing.remove();
+  const bubble = document.createElement("div");
+  bubble.className = "seat-chat-bubble";
+  bubble.textContent = text;
+  node.boxEl.appendChild(bubble);
+  setTimeout(() => bubble.classList.add("is-fading"), 4200);
+  setTimeout(() => {
+    if (bubble.parentNode) bubble.remove();
+  }, 4600);
+}
+
+function renderTableChat(table, { forceScroll = false } = {}) {
+  if (!table || !els.chatLog) return;
+  const tid = table.table_id;
+  const msgs = Array.isArray(table.chat_messages) ? table.chat_messages : [];
+  const isAdmin = Boolean(state.user?.is_admin);
+  if (els.chatPopupCount) {
+    els.chatPopupCount.textContent = String(msgs.length);
+  }
+  if (els.btnClearChat) {
+    els.btnClearChat.classList.toggle("hidden", !isAdmin || msgs.length === 0);
+  }
+  const unread = (state.chatUnread && state.chatUnread[tid]) || 0;
+  if (els.chatUnreadBadge) {
+    els.chatUnreadBadge.textContent = unread > 99 ? "99+" : String(unread);
+    els.chatUnreadBadge.classList.toggle("hidden", unread <= 0);
+  }
+  if (els.chatPreview) {
+    const last = msgs.length ? msgs[msgs.length - 1] : null;
+    if (last) {
+      els.chatPreview.innerHTML = `<strong>${esc(last.display_name || last.user)}:</strong> ${esc(last.text)}`;
+      els.chatPreview.classList.remove("hidden");
+    } else {
+      els.chatPreview.textContent = "";
+      els.chatPreview.classList.add("hidden");
+    }
+  }
+
+  const chatKey = `${tid}:${msgs.length}:${msgs.length ? msgs[msgs.length - 1].id : ""}`;
+  if (state.lastChatKey === chatKey && !forceScroll) return;
+  state.lastChatKey = chatKey;
+
+  if (!msgs.length) {
+    els.chatLog.innerHTML = `<div class="muted" style="font-size:12px; text-align:center; padding:18px 8px;">No messages yet. Say hi to the table!</div>`;
+    return;
+  }
+
+  const wasNearBottom =
+    els.chatLog.scrollHeight - els.chatLog.scrollTop - els.chatLog.clientHeight < 48;
+
+  els.chatLog.innerHTML = msgs
+    .map((m) => {
+      const isSelf = m.user === state.viewer;
+      const senderCls = m.is_admin ? "is-admin" : isSelf ? "is-self" : "";
+      const tagHtml = !m.seated ? `<span class="chat-msg-tag">Spec</span>` : "";
+      const dt = new Date((m.ts || 0) * 1000);
+      const timeStr = `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
+      return `
+        <div class="chat-msg${isSelf ? " is-self" : ""}">
+          <div class="chat-msg-meta">
+            <span><span class="chat-msg-sender ${senderCls}">${esc(m.display_name || m.user)}</span>${tagHtml}</span>
+            <span class="chat-msg-time">${timeStr}</span>
+          </div>
+          <div class="chat-msg-text">${esc(m.text)}</div>
+        </div>`;
+    })
+    .join("");
+
+  if (forceScroll || wasNearBottom) {
+    els.chatLog.scrollTop = els.chatLog.scrollHeight;
+  }
+}
+
 function renderActiveTable() {
   const table = state.tableStates[state.selectedTab];
   if (!table) return;
   state.renderedTableId = state.selectedTab;
   applyTableThemes(table);
   renderTournamentHud(table);
+  renderTableChat(table);
   els.tableFourColor.checked = Boolean(table.four_color);
   const isAdmin = Boolean(state.user?.is_admin);
   if (els.sidebarAdminSection) {
@@ -6350,8 +6467,41 @@ function setupSidebarResizer() {
     });
   };
 
+  const chatPopup = els.chatPopup || document.getElementById("chat-popup");
+  const toggleChatBtn = els.btnToggleChat || document.getElementById("btn-toggle-chat");
+  const closeChatPopupBtn = els.btnCloseChatPopup || document.getElementById("btn-close-chat-popup");
+
+  const setChatPopupOpen = (open) => {
+    if (!chatPopup) return;
+    if (open && historyPopup && historyPopup.classList.contains("is-open")) {
+      setHistoryPopupOpen(false);
+    }
+    chatPopup.classList.toggle("is-open", open);
+    chatPopup.setAttribute("aria-hidden", String(!open));
+    if (toggleChatBtn) {
+      toggleChatBtn.textContent = open ? "Hide" : "Chat";
+      toggleChatBtn.title = open ? "Close table chat" : "Open table chat";
+      toggleChatBtn.setAttribute("aria-expanded", String(open));
+      toggleChatBtn.classList.toggle("is-active", open);
+    }
+    if (open) {
+      const tid = state.selectedTab;
+      if (tid && state.chatUnread) {
+        state.chatUnread[tid] = 0;
+      }
+      const curTable = tid ? state.tableStates[tid] : null;
+      if (curTable) renderTableChat(curTable, { forceScroll: true });
+      if (els.chatInput) {
+        setTimeout(() => els.chatInput.focus({ preventScroll: true }), 60);
+      }
+    }
+  };
+
   const setHistoryPopupOpen = (open) => {
     if (!historyPopup) return;
+    if (open && chatPopup && chatPopup.classList.contains("is-open")) {
+      setChatPopupOpen(false);
+    }
     historyPopup.classList.toggle("is-open", open);
     historyPopup.setAttribute("aria-hidden", String(!open));
     if (toggleHistoryBtn) {
@@ -6362,6 +6512,45 @@ function setupSidebarResizer() {
     }
   };
 
+  if (toggleChatBtn && chatPopup) {
+    toggleChatBtn.addEventListener("click", () => {
+      setChatPopupOpen(!chatPopup.classList.contains("is-open"));
+    });
+  }
+  if (els.chatPreview && chatPopup) {
+    els.chatPreview.addEventListener("click", () => setChatPopupOpen(true));
+  }
+  if (closeChatPopupBtn && chatPopup) {
+    closeChatPopupBtn.addEventListener("click", () => setChatPopupOpen(false));
+  }
+  if (els.chatForm && els.chatInput) {
+    els.chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const tid = state.selectedTab;
+      const text = els.chatInput.value.trim();
+      if (!tid || !state.tableStates[tid] || !text) return;
+      sendMsg({ type: "TABLE_CHAT", table_id: tid, text });
+      els.chatInput.value = "";
+    });
+  }
+  if (chatPopup) {
+    chatPopup.querySelectorAll("[data-chat-quick]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tid = state.selectedTab;
+        const text = btn.dataset.chatQuick;
+        if (!tid || !state.tableStates[tid] || !text) return;
+        sendMsg({ type: "TABLE_CHAT", table_id: tid, text });
+      });
+    });
+  }
+  if (els.btnClearChat) {
+    els.btnClearChat.addEventListener("click", () => {
+      const tid = state.selectedTab;
+      if (!tid || !state.tableStates[tid]) return;
+      sendMsg({ type: "CLEAR_TABLE_CHAT", table_id: tid });
+    });
+  }
+
   if (toggleHistoryBtn && historyPopup) {
     toggleHistoryBtn.addEventListener("click", () => {
       setHistoryPopupOpen(!historyPopup.classList.contains("is-open"));
@@ -6371,8 +6560,13 @@ function setupSidebarResizer() {
     closeHistoryPopupBtn.addEventListener("click", () => setHistoryPopupOpen(false));
   }
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && historyPopup && historyPopup.classList.contains("is-open")) {
-      setHistoryPopupOpen(false);
+    if (e.key === "Escape") {
+      if (historyPopup && historyPopup.classList.contains("is-open")) {
+        setHistoryPopupOpen(false);
+      }
+      if (chatPopup && chatPopup.classList.contains("is-open")) {
+        setChatPopupOpen(false);
+      }
     }
   });
 

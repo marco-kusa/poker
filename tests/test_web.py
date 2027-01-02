@@ -1529,6 +1529,61 @@ class TestMultiUserWebRoom(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_per_table_chat_messages_rate_limit_persistence_and_clear(self):
+        async def run():
+            async def noop_broadcast(_tid, _ev):
+                pass
+
+            room = PokerRoom(
+                table_configs=[],
+                on_broadcast=noop_broadcast,
+                bot_delay=None,
+                between_hand_delay=0.05,
+                state_store=None,
+            )
+            try:
+                room.create_user("alice", "secret", balance=5000)
+                lt = room.create_table(
+                    name="Chat Table",
+                    small_blind=10,
+                    max_seats=6,
+                    human_only=True,
+                    created_by="admin",
+                )
+                await lt.sit_in("alice", 1000)
+
+                # Empty message rejected
+                with self.assertRaises(InvalidActionError):
+                    lt.add_chat_message("alice", "   ")
+
+                # Valid message recorded with seated=True and trimmed whitespace
+                m1 = lt.add_chat_message("alice", "  nice   hand!  ", display_name="Alice", is_admin=False)
+                self.assertEqual(m1["text"], "nice hand!")
+                self.assertTrue(m1["seated"])
+                self.assertEqual(len(lt.get_state("alice")["chat_messages"]), 1)
+
+                # Immediate rapid duplicate from same user throttled
+                with self.assertRaises(InvalidActionError):
+                    lt.add_chat_message("alice", "spam")
+
+                # Different user (spectator admin) can send immediately
+                m2 = lt.add_chat_message("admin", "gg", display_name="Admin", is_admin=True)
+                self.assertFalse(m2["seated"])
+                self.assertTrue(m2["is_admin"])
+                self.assertEqual(len(lt.chat_messages), 2)
+
+                # Persists in snapshot
+                snap = lt.to_snapshot()
+                self.assertEqual(len(snap["chat_messages"]), 2)
+
+                # Clear chat empties list
+                lt.clear_chat()
+                self.assertEqual(lt.chat_messages, [])
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

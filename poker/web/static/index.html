@@ -254,6 +254,17 @@
           </div>
         </div>
 
+        <div id="sidebar-chat-section" class="sidebar-section sidebar-chat-section">
+          <div class="sidebar-header">
+            <h2>Table Chat</h2>
+            <div class="sidebar-header-right">
+              <span id="chat-unread-badge" class="chat-unread-badge hidden">0</span>
+              <button id="btn-toggle-chat" type="button" class="btn btn-ghost btn-xs" title="Open or close table chat" aria-expanded="false">Chat</button>
+            </div>
+          </div>
+          <div id="chat-preview" class="chat-preview hidden"></div>
+        </div>
+
         <div class="sidebar-section sidebar-seat-controls">
           <div class="sidebar-header">
             <h2>Table Style</h2>
@@ -305,6 +316,31 @@
             </div>
           </div>
           <div id="history-log" class="history-log"></div>
+        </section>
+
+        <!-- Slide-over Table Chat Panel (same slide-over architecture as Hand History) -->
+        <section id="chat-popup" class="history-popup chat-popup" role="dialog" aria-label="Table Chat" aria-hidden="true">
+          <div class="history-popup-header">
+            <div class="history-popup-title-row">
+              <h3>Table Chat</h3>
+              <span id="chat-popup-count" class="pill pill-muted">0</span>
+            </div>
+            <div class="history-popup-actions">
+              <button id="btn-clear-chat" type="button" class="btn btn-ghost btn-xs hidden" title="Admin: clear table chat">Clear</button>
+              <button id="btn-close-chat-popup" type="button" class="btn btn-ghost btn-xs" title="Close table chat">Close</button>
+            </div>
+          </div>
+          <div id="chat-log" class="chat-log"></div>
+          <div class="chat-quick-bar" aria-label="Quick chat">
+            <button type="button" class="chat-quick-pill" data-chat-quick="nh">nh</button>
+            <button type="button" class="chat-quick-pill" data-chat-quick="gg">gg</button>
+            <button type="button" class="chat-quick-pill" data-chat-quick="wp">wp</button>
+            <button type="button" class="chat-quick-pill" data-chat-quick="ty">ty</button>
+          </div>
+          <form id="chat-form" class="chat-form" autocomplete="off">
+            <input id="chat-input" type="text" maxlength="240" placeholder="Message table…" />
+            <button type="submit" class="btn btn-primary btn-xs">Send</button>
+          </form>
         </section>
       </aside>
     </main>
