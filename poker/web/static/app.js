@@ -183,7 +183,6 @@ const els = {
   optTableTheme: document.getElementById("opt-table-theme"),
   optBgTheme: document.getElementById("opt-bg-theme"),
   optBuyinBb: document.getElementById("opt-buyin-bb"),
-  optWinnerStyle: document.getElementById("opt-winner-style"),
   optFourColor: document.getElementById("opt-four-color"),
   optAutoFocus: document.getElementById("opt-auto-focus"),
   optSquaredUi: document.getElementById("opt-squared-ui"),
@@ -240,7 +239,6 @@ const els = {
   styleBackPills: document.getElementById("style-back-pills"),
   styleTableSwatches: document.getElementById("style-table-swatches"),
   styleBgSwatches: document.getElementById("style-bg-swatches"),
-  styleWinnerPills: document.getElementById("style-winner-pills"),
   potsBar: document.getElementById("pots-bar"),
   boardCards: document.getElementById("board-cards"),
   boardCardsSecond: document.getElementById("board-cards-second"),
@@ -904,7 +902,6 @@ function connect() {
         state.autoReloadAssets = msg.auto_reload_assets;
       }
       applyUiShape(Boolean(state.room?.settings?.squared_ui));
-      applyWinnerHighlightStyle(state.room?.settings?.winner_highlight_style || "vintage");
       const sndOn = state.room?.settings?.sound_enabled !== false;
       setSoundEnabled(sndOn);
       if (els.tableSoundToggle) els.tableSoundToggle.checked = sndOn;
@@ -3938,14 +3935,9 @@ function tickTurnTimer() {
 function applyTableThemes(table) {
   const bgTheme = table?.bg_theme || "midnight";
   const tableTheme = table?.table_theme || "emerald";
-  const winnerStyle =
-    table?.winner_highlight_style ||
-    state.room?.settings?.winner_highlight_style ||
-    "vintage";
   const isTarot = (table?.card_style || "tarot") === "tarot";
   document.documentElement.dataset.bgTheme = bgTheme;
   document.documentElement.dataset.tableTheme = tableTheme;
-  applyWinnerHighlightStyle(winnerStyle);
   if (els.tableDealerBtn) {
     els.tableDealerBtn.classList.toggle("is-tarot", isTarot);
   }
@@ -3958,10 +3950,6 @@ function syncStyleModalUI(table) {
   const fourColor = Boolean(table.four_color);
   const bgTheme = table.bg_theme || "midnight";
   const tableTheme = table.table_theme || "emerald";
-  const winnerStyle =
-    table.winner_highlight_style ||
-    state.room?.settings?.winner_highlight_style ||
-    "vintage";
 
   els.styleFrontPills.querySelectorAll("[data-front]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.front === front);
@@ -3975,59 +3963,11 @@ function syncStyleModalUI(table) {
   els.styleBgSwatches.querySelectorAll("[data-bg-theme]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.bgTheme === bgTheme);
   });
-  if (els.styleWinnerPills) {
-    els.styleWinnerPills.querySelectorAll("[data-winner-style]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.winnerStyle === winnerStyle);
-    });
-  }
 
   els.stylePreviewFront.innerHTML =
     renderCardSVG("A♠", { style: front, fourColor }) +
     renderCardSVG(front === "tarot" ? "Q♦" : "Q♥", { style: front, fourColor });
   els.stylePreviewBack.innerHTML = renderCardBack({ style: back });
-  if (state._winnerPreviewUntil && Date.now() < state._winnerPreviewUntil) {
-    els.stylePreviewFront.querySelectorAll(".playing-card").forEach((c) => {
-      c.classList.add("card-win-highlight");
-    });
-    els.stylePreviewBack.querySelectorAll(".playing-card").forEach((c) => {
-      c.classList.add("card-win-dim");
-    });
-  }
-}
-
-function triggerWinnerStylePreview(style) {
-  applyWinnerHighlightStyle(style);
-  if (state._winnerPreviewTimer) {
-    clearTimeout(state._winnerPreviewTimer);
-    state._winnerPreviewTimer = null;
-  }
-  state._winnerPreviewUntil = Date.now() + 3200;
-  if (els.stylePreviewFront) {
-    els.stylePreviewFront.querySelectorAll(".playing-card").forEach((c) => {
-      c.classList.remove("card-win-highlight");
-      void c.offsetWidth;
-      c.classList.add("card-win-highlight");
-    });
-  }
-  if (els.stylePreviewBack) {
-    els.stylePreviewBack.querySelectorAll(".playing-card").forEach((c) => {
-      c.classList.add("card-win-dim");
-    });
-  }
-  state._winnerPreviewTimer = setTimeout(() => {
-    state._winnerPreviewUntil = 0;
-    state._winnerPreviewTimer = null;
-    if (els.stylePreviewFront) {
-      els.stylePreviewFront.querySelectorAll(".playing-card").forEach((c) => {
-        c.classList.remove("card-win-highlight");
-      });
-    }
-    if (els.stylePreviewBack) {
-      els.stylePreviewBack.querySelectorAll(".playing-card").forEach((c) => {
-        c.classList.remove("card-win-dim");
-      });
-    }
-  }, 3200);
 }
 
 function openStyleModal() {
@@ -5186,11 +5126,6 @@ function applyUiShape(squared) {
   }
 }
 
-function applyWinnerHighlightStyle(style) {
-  const val = style === "neon" || style === "minimal" ? style : "vintage";
-  document.documentElement.dataset.winnerStyle = val;
-}
-
 function renderOptionsScreen() {
   if (!state.room || !state.user) return;
   const s = state.room.settings || {};
@@ -5201,7 +5136,6 @@ function renderOptionsScreen() {
   els.optTableTheme.value = s.default_table_theme || "emerald";
   els.optBgTheme.value = s.default_bg_theme || "midnight";
   els.optBuyinBb.value = String(s.default_buyin_bb ?? 100);
-  if (els.optWinnerStyle) els.optWinnerStyle.value = s.winner_highlight_style || "vintage";
   els.optFourColor.checked = Boolean(s.default_four_color);
   els.optAutoFocus.checked = s.auto_focus_bet !== false;
   els.optSquaredUi.checked = Boolean(s.squared_ui);
@@ -5712,7 +5646,6 @@ els.optionsForm.addEventListener("submit", async (e) => {
     default_table_theme: els.optTableTheme.value,
     default_bg_theme: els.optBgTheme.value,
     default_buyin_bb: Number(els.optBuyinBb.value),
-    winner_highlight_style: els.optWinnerStyle ? els.optWinnerStyle.value : "vintage",
     default_four_color: els.optFourColor.checked,
     auto_focus_bet: els.optAutoFocus.checked,
     squared_ui: els.optSquaredUi.checked,
@@ -5732,7 +5665,6 @@ els.optionsForm.addEventListener("submit", async (e) => {
   state.lastHistoryKey = "";
   state.lastSeatPanelKey = "";
   applyUiShape(Boolean(data.settings?.squared_ui));
-  applyWinnerHighlightStyle(data.settings?.winner_highlight_style || "vintage");
   const sndOn = data.settings?.sound_enabled !== false;
   setSoundEnabled(sndOn);
   if (els.tableSoundToggle) els.tableSoundToggle.checked = sndOn;
@@ -5875,24 +5807,6 @@ els.styleBgSwatches.querySelectorAll("[data-bg-theme]").forEach((btn) => {
     });
   });
 });
-
-if (els.styleWinnerPills) {
-  els.styleWinnerPills.querySelectorAll("[data-winner-style]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (!state.tableStates[state.selectedTab]) return;
-      const chosen = btn.dataset.winnerStyle;
-      els.styleWinnerPills.querySelectorAll("[data-winner-style]").forEach((b) => {
-        b.classList.toggle("active", b === btn);
-      });
-      triggerWinnerStylePreview(chosen);
-      sendMsg({
-        type: "UPDATE_TABLE_STYLE",
-        table_id: state.selectedTab,
-        winner_highlight_style: chosen,
-      });
-    });
-  });
-}
 
 els.tableFourColor.addEventListener("change", () => {
   if (!state.tableStates[state.selectedTab]) return;
