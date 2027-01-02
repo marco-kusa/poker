@@ -3942,9 +3942,13 @@ function applyTableThemes(table) {
     table?.winner_highlight_style ||
     state.room?.settings?.winner_highlight_style ||
     "vintage";
+  const isTarot = (table?.card_style || "tarot") === "tarot";
   document.documentElement.dataset.bgTheme = bgTheme;
   document.documentElement.dataset.tableTheme = tableTheme;
   applyWinnerHighlightStyle(winnerStyle);
+  if (els.tableDealerBtn) {
+    els.tableDealerBtn.classList.toggle("is-tarot", isTarot);
+  }
 }
 
 function syncStyleModalUI(table) {

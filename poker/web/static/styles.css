@@ -2498,6 +2498,22 @@ body.is-resizing-sidebar * {
   right: -36px;
 }
 
+.table-dealer-btn .dealer-svg-tarot {
+  display: none;
+}
+
+.table-dealer-btn.is-tarot {
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 10px rgba(216, 168, 72, 0.44));
+}
+
+.table-dealer-btn.is-tarot .dealer-svg-classic {
+  display: none;
+}
+
+.table-dealer-btn.is-tarot .dealer-svg-tarot {
+  display: block;
+}
+
 /* Integrated player acting-order badges (SB, BB, 1, 2, 3...) in the same external corner as the Dealer puck */
 .seat-order-badge {
   position: absolute;
