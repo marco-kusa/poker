@@ -91,6 +91,7 @@ class UpdateUserSettingsBody(BaseModel):
     default_four_color: Optional[bool] = None
     default_bg_theme: Optional[str] = None
     default_table_theme: Optional[str] = None
+    winner_highlight_style: Optional[str] = None
     auto_focus_bet: Optional[bool] = None
     squared_ui: Optional[bool] = None
     sound_enabled: Optional[bool] = None
@@ -570,6 +571,7 @@ def create_app(
                 default_four_color=body.default_four_color,
                 default_bg_theme=body.default_bg_theme,
                 default_table_theme=body.default_table_theme,
+                winner_highlight_style=body.winner_highlight_style,
                 auto_focus_bet=body.auto_focus_bet,
                 squared_ui=body.squared_ui,
                 sound_enabled=body.sound_enabled,

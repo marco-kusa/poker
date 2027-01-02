@@ -183,6 +183,7 @@ const els = {
   optTableTheme: document.getElementById("opt-table-theme"),
   optBgTheme: document.getElementById("opt-bg-theme"),
   optBuyinBb: document.getElementById("opt-buyin-bb"),
+  optWinnerStyle: document.getElementById("opt-winner-style"),
   optFourColor: document.getElementById("opt-four-color"),
   optAutoFocus: document.getElementById("opt-auto-focus"),
   optSquaredUi: document.getElementById("opt-squared-ui"),
@@ -896,6 +897,7 @@ function connect() {
         state.autoReloadAssets = msg.auto_reload_assets;
       }
       applyUiShape(Boolean(state.room?.settings?.squared_ui));
+      applyWinnerHighlightStyle(state.room?.settings?.winner_highlight_style || "vintage");
       const sndOn = state.room?.settings?.sound_enabled !== false;
       setSoundEnabled(sndOn);
       if (els.tableSoundToggle) els.tableSoundToggle.checked = sndOn;
@@ -5088,6 +5090,11 @@ function applyUiShape(squared) {
   }
 }
 
+function applyWinnerHighlightStyle(style) {
+  const val = style === "neon" || style === "minimal" ? style : "vintage";
+  document.documentElement.dataset.winnerStyle = val;
+}
+
 function renderOptionsScreen() {
   if (!state.room || !state.user) return;
   const s = state.room.settings || {};
@@ -5098,6 +5105,7 @@ function renderOptionsScreen() {
   els.optTableTheme.value = s.default_table_theme || "emerald";
   els.optBgTheme.value = s.default_bg_theme || "midnight";
   els.optBuyinBb.value = String(s.default_buyin_bb ?? 100);
+  if (els.optWinnerStyle) els.optWinnerStyle.value = s.winner_highlight_style || "vintage";
   els.optFourColor.checked = Boolean(s.default_four_color);
   els.optAutoFocus.checked = s.auto_focus_bet !== false;
   els.optSquaredUi.checked = Boolean(s.squared_ui);
@@ -5608,6 +5616,7 @@ els.optionsForm.addEventListener("submit", async (e) => {
     default_table_theme: els.optTableTheme.value,
     default_bg_theme: els.optBgTheme.value,
     default_buyin_bb: Number(els.optBuyinBb.value),
+    winner_highlight_style: els.optWinnerStyle ? els.optWinnerStyle.value : "vintage",
     default_four_color: els.optFourColor.checked,
     auto_focus_bet: els.optAutoFocus.checked,
     squared_ui: els.optSquaredUi.checked,
@@ -5627,6 +5636,7 @@ els.optionsForm.addEventListener("submit", async (e) => {
   state.lastHistoryKey = "";
   state.lastSeatPanelKey = "";
   applyUiShape(Boolean(data.settings?.squared_ui));
+  applyWinnerHighlightStyle(data.settings?.winner_highlight_style || "vintage");
   const sndOn = data.settings?.sound_enabled !== false;
   setSoundEnabled(sndOn);
   if (els.tableSoundToggle) els.tableSoundToggle.checked = sndOn;
