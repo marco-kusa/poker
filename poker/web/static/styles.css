@@ -3108,6 +3108,12 @@ body.is-resizing-sidebar * {
   bottom: calc(100% + 32px);
 }
 
+.seat-chat-bubble.is-below,
+.seat.is-active .seat-chat-bubble.is-below {
+  bottom: auto;
+  top: calc(100% + 10px);
+}
+
 .seat-chat-bubble::after {
   content: "";
   position: absolute;
@@ -3118,9 +3124,20 @@ body.is-resizing-sidebar * {
   border-top-color: rgba(248, 250, 252, 0.96);
 }
 
+.seat-chat-bubble.is-below::after {
+  top: auto;
+  bottom: 100%;
+  border-top-color: transparent;
+  border-bottom-color: rgba(248, 250, 252, 0.96);
+}
+
 .seat-chat-bubble.is-fading {
   opacity: 0;
   transform: translateX(-50%) translateY(-4px);
+}
+
+.seat-chat-bubble.is-below.is-fading {
+  transform: translateX(-50%) translateY(4px);
 }
 
 @keyframes chatBubblePop {

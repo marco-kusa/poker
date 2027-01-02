@@ -4079,6 +4079,14 @@ function showSeatChatBubble(username, text) {
   if (existing) existing.remove();
   const bubble = document.createElement("div");
   bubble.className = "seat-chat-bubble";
+  const parentRect = seatEl.offsetParent?.getBoundingClientRect();
+  const seatRect = seatEl.getBoundingClientRect();
+  if (parentRect && parentRect.height > 0) {
+    const relCenterY = (seatRect.top + seatRect.height / 2 - parentRect.top) / parentRect.height;
+    if (relCenterY < 0.5) {
+      bubble.classList.add("is-below");
+    }
+  }
   bubble.textContent = text;
   seatEl.appendChild(bubble);
   setTimeout(() => bubble.classList.add("is-fading"), 4200);
