@@ -6348,7 +6348,9 @@ if (els.btnAdminRake) {
   });
 }
 if (els.btnAdminRakeRefresh) {
-  els.btnAdminRakeRefresh.addEventListener("click", async () => {
+  els.btnAdminRakeRefresh.addEventListener("click", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
     try {
       const res = await apiFetch("/api/admin/rake");
       if (res.ok) {

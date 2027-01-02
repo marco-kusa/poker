@@ -1251,6 +1251,7 @@ body.is-resizing-sidebar .table-stage-top-right {
 
 .sidebar .sidebar-seat-controls,
 .sidebar .sidebar-admin-section,
+.sidebar .sidebar-chat-section,
 .sidebar #sidebar-table-title,
 .sidebar #street-badge,
 .sidebar #btn-live-history,
@@ -1260,11 +1261,13 @@ body.is-resizing-sidebar .table-stage-top-right {
 
 .workspace.sidebar-collapsed .sidebar .sidebar-seat-controls,
 .workspace.sidebar-collapsed .sidebar .sidebar-admin-section,
+.workspace.sidebar-collapsed .sidebar .sidebar-chat-section,
 .workspace.sidebar-collapsed .sidebar #sidebar-table-title,
 .workspace.sidebar-collapsed .sidebar #street-badge,
 .workspace.sidebar-collapsed .sidebar #btn-live-history,
 .workspace.sidebar-collapsed .sidebar #btn-toggle-history {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
 }
 
