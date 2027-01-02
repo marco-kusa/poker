@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 import poker.core.bot as bot_mod
 from poker.core.engine import InvalidActionError
+from poker.core.llm_chat import bot_chat_llm
 from poker.web.auth import (
     DEFAULT_ADMIN_PASSWORD,
     DEFAULT_ADMIN_USERNAME,
@@ -45,6 +46,15 @@ class ReloadAssetsBody(BaseModel):
 
 
 class AutoReloadBody(BaseModel):
+    enabled: bool
+
+
+class LlmChatLoadBody(BaseModel):
+    model_id: Optional[str] = None
+    device: Optional[str] = None
+
+
+class LlmChatToggleBody(BaseModel):
     enabled: bool
 
 
@@ -273,6 +283,10 @@ class WebRoomHub(object):
                     "table_id": table_id,
                 }
             )
+            return
+        if event.get("type") == "TABLE_CHAT":
+            for client_ws in list(self.connections.keys()):
+                await self._send_safe(client_ws, event)
             return
         if event.get("type") == "TABLE_CLOSED":
             await self.broadcast_sync_all(
@@ -694,6 +708,32 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc))
         await hub.broadcast_sync_all()
         return {"table": result}
+
+    @app.get("/api/admin/llm-chat")
+    async def api_admin_get_llm_chat(request: Request):
+        _require_admin(request)
+        return {"llm": bot_chat_llm.get_status()}
+
+    @app.post("/api/admin/llm-chat/load")
+    async def api_admin_load_llm_chat(body: LlmChatLoadBody, request: Request):
+        _require_admin(request)
+        status = await bot_chat_llm.load(model_id=body.model_id, device=body.device)
+        await hub.broadcast_sync_all()
+        return {"llm": status}
+
+    @app.post("/api/admin/llm-chat/unload")
+    async def api_admin_unload_llm_chat(request: Request):
+        _require_admin(request)
+        status = await bot_chat_llm.unload()
+        await hub.broadcast_sync_all()
+        return {"llm": status}
+
+    @app.patch("/api/admin/llm-chat")
+    async def api_admin_toggle_llm_chat(body: LlmChatToggleBody, request: Request):
+        _require_admin(request)
+        status = bot_chat_llm.set_enabled(body.enabled)
+        await hub.broadcast_sync_all()
+        return {"llm": status}
 
     @app.get("/api/admin/rake")
     async def api_admin_get_room_rake(request: Request):
@@ -1292,6 +1332,7 @@ def create_app(
                                     "message": chat_msg,
                                 },
                             )
+                        lt.maybe_schedule_bot_reply_to_chat(dname, chat_msg["text"])
                     elif mtype == "CLEAR_TABLE_CHAT":
                         if not user.is_admin:
                             raise InvalidActionError("Only admins can clear table chat")

@@ -447,6 +447,27 @@
           </div>
         </section>
 
+        <section class="card-panel">
+          <div class="panel-header">
+            <h3>Bot Chat LLM (GPU)</h3>
+            <span id="admin-llm-status" class="pill pill-muted">Unloaded</span>
+          </div>
+          <p class="muted" style="font-size:12px; margin-bottom:10px;">
+            Load a local in-process LLM on GPU for personality-driven bot table banter, or unload it anytime to completely free GPU VRAM.
+          </p>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+            <select id="admin-llm-model" class="deck-select" style="flex:1 1 210px; max-width:290px;" title="Select LLM model"></select>
+            <select id="admin-llm-device" class="deck-select" style="flex:0 1 210px; max-width:240px;" title="Select GPU device"></select>
+            <button id="btn-admin-llm-load" type="button" class="btn btn-primary btn-sm">Load Model</button>
+            <button id="btn-admin-llm-unload" type="button" class="btn btn-danger btn-sm" disabled>Unload</button>
+            <label class="toggle-label" style="margin-left:auto;" title="Pause or resume bot chat without unloading the model from GPU">
+              <input id="admin-llm-enabled" type="checkbox" checked />
+              <span>Bot Chat Active</span>
+            </label>
+          </div>
+          <div id="admin-llm-meta" class="muted" style="font-size:11.5px; margin-top:8px;">Model unloaded — 0 GB GPU VRAM used.</div>
+        </section>
+
         <details id="admin-users-section" class="card-panel admin-collapsible">
           <summary class="panel-header admin-collapsible-summary">
             <div style="display:flex; gap:8px; align-items:center;">

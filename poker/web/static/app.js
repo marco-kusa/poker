@@ -285,6 +285,13 @@ const els = {
   adminRakeTablesBadge: document.getElementById("admin-rake-tables-badge"),
   adminRakeOverview: document.getElementById("admin-rake-overview"),
   btnAdminRakeRefresh: document.getElementById("btn-admin-rake-refresh"),
+  adminLlmStatus: document.getElementById("admin-llm-status"),
+  adminLlmModel: document.getElementById("admin-llm-model"),
+  adminLlmDevice: document.getElementById("admin-llm-device"),
+  btnAdminLlmLoad: document.getElementById("btn-admin-llm-load"),
+  btnAdminLlmUnload: document.getElementById("btn-admin-llm-unload"),
+  adminLlmEnabled: document.getElementById("admin-llm-enabled"),
+  adminLlmMeta: document.getElementById("admin-llm-meta"),
   adminAssetVersion: document.getElementById("admin-asset-version"),
   btnAdminSoftReload: document.getElementById("btn-admin-soft-reload"),
   btnAdminFullReload: document.getElementById("btn-admin-full-reload"),
@@ -3983,7 +3990,11 @@ function renderTableChat(table, { forceScroll = false } = {}) {
     .map((m) => {
       const isSelf = m.user === state.viewer;
       const senderCls = m.is_admin ? "is-admin" : isSelf ? "is-self" : "";
-      const tagHtml = !m.seated ? `<span class="chat-msg-tag">Spec</span>` : "";
+      const tagHtml = m.is_bot
+        ? `<span class="chat-msg-tag">Bot</span>`
+        : !m.seated
+        ? `<span class="chat-msg-tag">Spec</span>`
+        : "";
       const dt = new Date((m.ts || 0) * 1000);
       const timeStr = `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
       return `
@@ -4549,8 +4560,86 @@ function renderAdminRakeOverview(ov, { force = false } = {}) {
   });
 }
 
+function renderAdminLlmChat(llm) {
+  if (!llm || !els.adminLlmStatus) return;
+  const st = llm.status || "unloaded";
+  if (st === "loaded") {
+    const vramTxt = llm.vram_used_gb != null ? ` · ${llm.vram_used_gb} GB` : "";
+    els.adminLlmStatus.textContent = `Loaded (${llm.device}${vramTxt})`;
+    els.adminLlmStatus.className = "pill pill-accent";
+  } else if (st === "loading") {
+    els.adminLlmStatus.textContent = "Loading…";
+    els.adminLlmStatus.className = "pill pill-gold";
+  } else if (st === "error") {
+    els.adminLlmStatus.textContent = "Error";
+    els.adminLlmStatus.className = "pill pill-danger";
+  } else {
+    els.adminLlmStatus.textContent = "Unloaded";
+    els.adminLlmStatus.className = "pill pill-muted";
+  }
+
+  if (els.adminLlmModel && Array.isArray(llm.available_models)) {
+    const modelsKey = llm.available_models.map((m) => m.id).join("|");
+    if (els.adminLlmModel.dataset.populated !== modelsKey) {
+      els.adminLlmModel.innerHTML = llm.available_models
+        .map((m) => `<option value="${esc(m.id)}">${esc(m.label)}</option>`)
+        .join("");
+      els.adminLlmModel.dataset.populated = modelsKey;
+      els.adminLlmModel.value = llm.model_id || llm.available_models[0]?.id || "";
+    }
+    els.adminLlmModel.disabled = st === "loading";
+  }
+
+  if (els.adminLlmDevice) {
+    const devs = Array.isArray(llm.available_devices) ? llm.available_devices : [];
+    const devOpts = devs.length
+      ? devs.map((d) => ({ id: d.id, label: `${d.id} · ${d.name} (${d.free_gb} GB free)` }))
+      : [{ id: "cpu", label: "cpu (No CUDA GPU detected)" }];
+    const devKey = devOpts.map((d) => d.id).join("|");
+    if (els.adminLlmDevice.dataset.populated !== devKey) {
+      els.adminLlmDevice.innerHTML = devOpts
+        .map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`)
+        .join("");
+      els.adminLlmDevice.dataset.populated = devKey;
+      els.adminLlmDevice.value = llm.device || devOpts[0].id;
+    }
+    els.adminLlmDevice.disabled = st === "loading";
+  }
+
+  if (els.btnAdminLlmLoad) {
+    els.btnAdminLlmLoad.disabled = st === "loading";
+    els.btnAdminLlmLoad.textContent = st === "loading" ? "Loading…" : st === "loaded" ? "Reload Model" : "Load Model";
+  }
+  if (els.btnAdminLlmUnload) {
+    els.btnAdminLlmUnload.disabled = st !== "loaded";
+  }
+  if (els.adminLlmEnabled) {
+    els.adminLlmEnabled.checked = Boolean(llm.enabled);
+  }
+  if (els.adminLlmMeta) {
+    if (st === "error") {
+      els.adminLlmMeta.textContent = `Load error: ${llm.error || "Unknown error"}`;
+      els.adminLlmMeta.className = "neg";
+    } else if (st === "loaded") {
+      const latTxt = llm.generations_count > 0 ? ` · Avg ${llm.avg_latency_ms} ms (${llm.generations_count} replies)` : " · Ready for table banter";
+      const stateTxt = llm.enabled ? "Active" : "Muted";
+      els.adminLlmMeta.textContent = `${llm.model_id} on ${llm.device} (${stateTxt})${latTxt}`;
+      els.adminLlmMeta.className = "muted";
+    } else if (st === "loading") {
+      els.adminLlmMeta.textContent = `Loading ${llm.model_id} onto ${llm.device}…`;
+      els.adminLlmMeta.className = "muted";
+    } else {
+      els.adminLlmMeta.textContent = "Model unloaded — 0 GB GPU VRAM used.";
+      els.adminLlmMeta.className = "muted";
+    }
+  }
+}
+
 function renderAdminScreen() {
   if (!state.room || !state.user?.is_admin) return;
+  if (state.room.admin_llm_chat) {
+    renderAdminLlmChat(state.room.admin_llm_chat);
+  }
   if (state.room.admin_rake_overview) {
     renderAdminRakeOverview(state.room.admin_rake_overview);
   }
@@ -6345,6 +6434,71 @@ if (els.btnAdminRake) {
   els.btnAdminRake.addEventListener("click", () => {
     const tid = state.selectedTab;
     if (tid && state.tableStates[tid]) openRakeModal(tid);
+  });
+}
+if (els.btnAdminLlmLoad) {
+  els.btnAdminLlmLoad.addEventListener("click", async () => {
+    const model_id = els.adminLlmModel?.value || undefined;
+    const device = els.adminLlmDevice?.value || undefined;
+    if (els.btnAdminLlmLoad) {
+      els.btnAdminLlmLoad.disabled = true;
+      els.btnAdminLlmLoad.textContent = "Loading…";
+    }
+    if (els.adminLlmStatus) {
+      els.adminLlmStatus.textContent = "Loading…";
+      els.adminLlmStatus.className = "pill pill-gold";
+    }
+    showToast("Loading Bot Chat LLM onto GPU…", true);
+    try {
+      const res = await apiFetch("/api/admin/llm-chat/load", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model_id, device }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.llm) {
+        if (state.room) state.room.admin_llm_chat = data.llm;
+        renderAdminLlmChat(data.llm);
+        if (data.llm.status === "loaded") {
+          showToast(`Bot Chat LLM loaded on ${data.llm.device}`, true);
+        } else if (data.llm.error) {
+          showToast(`Failed to load LLM: ${data.llm.error}`);
+        }
+      }
+    } catch (_) {
+      showToast("Failed to load Bot Chat LLM");
+    }
+  });
+}
+if (els.btnAdminLlmUnload) {
+  els.btnAdminLlmUnload.addEventListener("click", async () => {
+    try {
+      const res = await apiFetch("/api/admin/llm-chat/unload", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (data.llm) {
+        if (state.room) state.room.admin_llm_chat = data.llm;
+        renderAdminLlmChat(data.llm);
+        showToast("Bot Chat LLM unloaded — GPU VRAM freed", true);
+      }
+    } catch (_) {
+      showToast("Failed to unload Bot Chat LLM");
+    }
+  });
+}
+if (els.adminLlmEnabled) {
+  els.adminLlmEnabled.addEventListener("change", async () => {
+    try {
+      const res = await apiFetch("/api/admin/llm-chat", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: els.adminLlmEnabled.checked }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.llm) {
+        if (state.room) state.room.admin_llm_chat = data.llm;
+        renderAdminLlmChat(data.llm);
+      }
+    } catch (_) {}
   });
 }
 if (els.btnAdminRakeRefresh) {

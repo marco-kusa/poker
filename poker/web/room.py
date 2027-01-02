@@ -12,6 +12,7 @@ from poker.core.bot import BOT_NAMES, PokerBot
 from poker.core.controller import AsyncTableController
 from poker.core.engine import InvalidActionError, Player, Table
 from poker.core.gpu_engine import is_gpu_available
+from poker.core.llm_chat import bot_chat_llm
 from poker.core.simulations import (
     SIMULATION_SCENARIOS,
     ScriptedSimBot,
@@ -426,6 +427,7 @@ class LiveTable:
         self.hand_archive: List[dict] = []  # Full completed hand histories for this table
         self.chat_messages: List[dict] = []  # Recent per-table chat messages (capped at 100)
         self._chat_last_sent: Dict[str, float] = {}
+        self._last_bot_chat_at: float = 0.0
         self._auto_loop_task: Optional[asyncio.Task] = None
         self._running = False
         self.paused = False
@@ -1080,6 +1082,9 @@ class LiveTable:
                     async with self.controller.lock:
                         self._prepare_seats_for_next_hand()
 
+                if bot_chat_llm.is_ready() and not self.is_simulation and not self.paused:
+                    self._maybe_schedule_bot_chat_for_hand(hand, all_p, gross_pot)
+
         await self.on_broadcast(self.id, event)
 
     async def _maybe_emit_tournament_finished(self) -> bool:
@@ -1717,6 +1722,115 @@ class LiveTable:
 
     def clear_chat(self):
         self.chat_messages.clear()
+
+    def add_bot_chat_message(self, bot_name: str, text: str) -> dict:
+        clean = " ".join(str(text or "").split()).strip()[:200]
+        now = time.time()
+        msg = {
+            "id": f"bot-{int(now * 1000)}-{len(self.chat_messages)}",
+            "ts": round(now, 2),
+            "user": bot_name,
+            "display_name": bot_name,
+            "is_admin": False,
+            "is_bot": True,
+            "seated": True,
+            "text": clean,
+        }
+        self.chat_messages.append(msg)
+        if len(self.chat_messages) > 100:
+            self.chat_messages = self.chat_messages[-100:]
+        return msg
+
+    async def _emit_bot_chat(self, bot_name: str, context_prompt: str, delay: float = 1.8):
+        try:
+            if delay > 0:
+                await asyncio.sleep(delay)
+            if not self._running or self.paused or not bot_chat_llm.is_ready():
+                return
+            line = await bot_chat_llm.generate_chat_line(bot_name, context_prompt)
+            if not line or not self._running or self.paused:
+                return
+            msg = self.add_bot_chat_message(bot_name, line)
+            await self.on_broadcast(
+                self.id,
+                {"type": "TABLE_CHAT", "table_id": self.id, "message": msg},
+            )
+        except asyncio.CancelledError:
+            return
+        except Exception:
+            logger.exception("Failed emitting bot chat for %s on %s", bot_name, self.id)
+
+    def _maybe_schedule_bot_chat_for_hand(self, hand, all_p, gross_pot: int):
+        now = time.time()
+        if now - self._last_bot_chat_at < 20.0:
+            return
+        bots_in_hand = [p for p in all_p if p.is_bot]
+        if not bots_in_hand:
+            return
+        is_showdown = not hand.over and bool(hand.showdown_entries)
+        big_pot = gross_pot >= self.big_blind * 12
+        prob = 0.38 if (is_showdown or big_pot) else 0.14
+        if random.random() > prob:
+            return
+
+        winners = [p for p in all_p if p.hand_winnings > 0]
+        winner_bots = [p for p in winners if p.is_bot]
+        chosen = random.choice(winner_bots) if (winner_bots and random.random() < 0.65) else random.choice(bots_in_hand)
+        self._last_bot_chat_at = now
+
+        board_str = " ".join(str(c) for c in hand.comcards) if hand.comcards else "preflop (no board)"
+        winner_names = ", ".join(p.name for p in winners) or "none"
+        outcome = "showdown" if is_showdown else "everyone else folded"
+        bot_role = "You won the pot" if chosen.hand_winnings > 0 else ("You folded" if chosen.curbet == "Fold" else "You lost at showdown")
+        recent_chat = "\n".join(
+            f"{m.get('display_name', m.get('user'))}: {m.get('text')}"
+            for m in self.chat_messages[-3:]
+        )
+        prompt = (
+            f"Table: {self.name} ({self._blinds_label()} {self.game_type}). "
+            f"Hand #{self.table.hand_number} just ended ({outcome}). "
+            f"Board: {board_str}. Pot: {gross_pot}. Winner(s): {winner_names}. "
+            f"{bot_role}."
+            + (f"\nRecent chat:\n{recent_chat}" if recent_chat else "")
+            + "\nWrite one brief, in-character table chat remark."
+        )
+        asyncio.create_task(
+            self._emit_bot_chat(chosen.name, prompt, delay=random.uniform(1.1, 2.6))
+        )
+
+    def maybe_schedule_bot_reply_to_chat(self, sender_name: str, text: str):
+        if not bot_chat_llm.is_ready() or self.is_simulation or self.paused:
+            return
+        now = time.time()
+        if now - self._last_bot_chat_at < 10.0:
+            return
+        seated_bots = [p for p in self.table.seats if p.is_bot]
+        if not seated_bots:
+            return
+        lower = text.lower()
+        mentioned = [b for b in seated_bots if b.name.lower() in lower]
+        if mentioned:
+            if random.random() > 0.88:
+                return
+            chosen = random.choice(mentioned)
+        else:
+            if random.random() > 0.55:
+                return
+            chosen = random.choice(seated_bots)
+        self._last_bot_chat_at = now
+        recent_chat = "\n".join(
+            f"{m.get('display_name', m.get('user'))}: {m.get('text')}"
+            for m in self.chat_messages[-4:]
+        )
+        prompt = (
+            f"Table: {self.name} ({self._blinds_label()} {self.game_type}). "
+            f"{sender_name} just said in table chat: \"{text}\"\n"
+            + (f"Recent chat:\n{recent_chat}\n" if recent_chat else "")
+            + "Reply naturally in one short poker table chat line."
+        )
+        asyncio.create_task(
+            self._emit_bot_chat(chosen.name, prompt, delay=random.uniform(1.3, 3.0))
+        )
 
     def get_rake_stats(self) -> dict:
         """Compute comprehensive rake & uptime analytics for admin inspection."""
@@ -3990,6 +4104,7 @@ class PokerRoom:
             summary["archived_tables"] = self.list_archived_tables()
             summary["simulations"] = list_simulation_scenarios()
             summary["admin_rake_overview"] = self.get_room_rake_overview()
+            summary["admin_llm_chat"] = bot_chat_llm.get_status()
         return summary
 
     def get_all_table_states(self, viewer: str) -> Dict[str, dict]:
