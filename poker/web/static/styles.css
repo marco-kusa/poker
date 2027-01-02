@@ -3554,16 +3554,60 @@ body.is-resizing-sidebar * {
 }
 
 .empty-room-card {
-  max-width: 440px;
+  width: min(726px, 100%);
   text-align: center;
   background: var(--bg-panel);
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  padding: 32px 28px;
+  border: 1px solid rgba(229, 193, 108, 0.28);
+  border-radius: 22px;
+  padding: 52px 46px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 16px;
+}
+
+.empty-room-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.empty-room-brand .brand-wordmark {
+  font-size: 46px;
+}
+
+.empty-room-brand .brand-heritage {
+  font-size: 12px;
+  letter-spacing: 0.22em;
+}
+
+.empty-room-card h2 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.empty-room-card p {
+  font-size: 18px;
+  line-height: 1.45;
+  max-width: 540px;
+}
+
+.empty-room-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.empty-room-actions .btn {
+  font-size: 16px;
+  padding: 12px 24px;
+  border-radius: 10px;
 }
 
 .table-id-code {

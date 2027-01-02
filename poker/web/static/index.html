@@ -311,10 +311,13 @@
     <!-- View 1b: Empty Game View (when 0 tables are opened) -->
     <main id="empty-room-view" class="empty-room-view hidden">
       <div class="empty-room-card">
-        <span class="brand-suit" style="font-size:40px;">♠</span>
+        <div class="empty-room-brand">
+          <div class="brand-wordmark"><span class="brand-name">Holdem</span><span class="brand-ext">.py</span></div>
+          <span class="brand-heritage">Est. 2019 · No-Limit Texas Hold'em</span>
+        </div>
         <h2 id="empty-room-title">No Opened Tables</h2>
         <p id="empty-room-desc" class="muted">Open a table from the Tables view to start playing or spectating.</p>
-        <div style="display:flex; gap:10px; justify-content:center; margin-top:8px;">
+        <div class="empty-room-actions">
           <button id="btn-empty-browse-tables" class="btn btn-primary">Browse Tables</button>
           <button id="btn-empty-new-table" class="btn btn-ghost hidden">+ Create New Table</button>
           <button id="btn-empty-history" class="btn btn-ghost hidden">Open Table History</button>
