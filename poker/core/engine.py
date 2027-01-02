@@ -555,6 +555,10 @@ class Hand(object):
         self.deck.RemoveCard(match)
 
     def DealOntable(self, number):
+        remaining_slots = max(0, 5 - len(self.comcards))
+        number = min(max(0, int(number)), remaining_slots)
+        if number <= 0:
+            return []
         new_cards = (
             PickRandomCards(self.deck, number)
             if not self.debug_board

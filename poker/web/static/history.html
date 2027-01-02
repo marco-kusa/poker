@@ -425,6 +425,7 @@
 
       elHands.innerHTML = filtered.map((h) => {
         const boardCards = (h.board || [])
+          .slice(0, 5)
           .map((c) => renderCardChip(c, { fourColor, variant: "board" }))
           .join("");
         const boardHtml = boardCards
@@ -596,7 +597,7 @@
         folded: false,
         lastAct: "",
       }));
-      const fullBoard = Array.isArray(hand.board) ? hand.board : [];
+      const fullBoard = (Array.isArray(hand.board) ? hand.board : []).slice(0, 5);
       const cloneP = () => players.map((p) => ({ ...p }));
       const steps = [];
       const streetIdx = { PreFlop: 0 };
