@@ -695,6 +695,14 @@ def create_app(
         await hub.broadcast_sync_all()
         return {"table": result}
 
+    @app.get("/api/admin/tables/{table_id}/rake")
+    async def api_admin_get_table_rake(table_id: str, request: Request):
+        _require_admin(request)
+        try:
+            return {"rake": hub.room.get_table_rake_stats(table_id)}
+        except InvalidActionError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
     @app.delete("/api/admin/tables")
     async def api_admin_delete_all_tables(request: Request):
         admin = _require_admin(request)
@@ -1096,6 +1104,8 @@ def create_app(
                         payout_structure = str(msg.get("payout_structure", "standard") or "standard")
                         allow_rebuy = bool(msg.get("allow_rebuy", False))
                         bot_count = msg.get("bot_count")
+                        rake_pct = msg.get("rake_pct")
+                        rake_cap = msg.get("rake_cap")
                         try:
                             if isinstance(sb, bool):
                                 raise ValueError
@@ -1126,6 +1136,14 @@ def create_app(
                                 if isinstance(bot_count, bool):
                                     raise ValueError
                                 bot_count = int(bot_count)
+                            if rake_pct is not None:
+                                if isinstance(rake_pct, bool):
+                                    raise ValueError
+                                rake_pct = float(rake_pct)
+                            if rake_cap is not None:
+                                if isinstance(rake_cap, bool):
+                                    raise ValueError
+                                rake_cap = int(rake_cap)
                         except (TypeError, ValueError):
                             raise InvalidActionError("Invalid table numeric parameters")
 
@@ -1144,6 +1162,8 @@ def create_app(
                             late_reg_levels=late_reg_levels,
                             bot_count=bot_count,
                             full_gpu=bool(msg.get("full_gpu", False)),
+                            rake_pct=rake_pct,
+                            rake_cap=rake_cap,
                             created_by=username,
                         )
                         await hub.broadcast_sync_all()
@@ -1243,6 +1263,33 @@ def create_app(
                             ws,
                             {
                                 "type": "TABLE_GPU_UPDATED",
+                                "table_id": table_id,
+                                **result,
+                            },
+                        )
+                    elif mtype == "SET_TABLE_RAKE":
+                        if not user.is_admin:
+                            raise InvalidActionError("Only admins can change table rake")
+                        raw_pct = msg.get("rake_pct", 0)
+                        raw_cap = msg.get("rake_cap", 0)
+                        try:
+                            if isinstance(raw_pct, bool) or isinstance(raw_cap, bool):
+                                raise ValueError
+                            pct_val = float(raw_pct)
+                            cap_val = int(raw_cap)
+                        except (TypeError, ValueError):
+                            raise InvalidActionError("Invalid rake values")
+                        result = await hub.room.set_table_rake(
+                            table_id=table_id,
+                            rake_pct=pct_val,
+                            rake_cap=cap_val,
+                            acting_admin=username,
+                        )
+                        await hub.broadcast_sync_all()
+                        await hub._send_safe(
+                            ws,
+                            {
+                                "type": "TABLE_RAKE_UPDATED",
                                 "table_id": table_id,
                                 **result,
                             },

@@ -409,12 +409,17 @@ class Hand(object):
         event_bus=None,
         hand_number=None,
         paced_runout=False,
+        rake_pct=0.0,
+        rake_cap=0,
     ):
         self.init = False
         self.persist = persist
         self.event_bus = event_bus
         self.hand_number = hand_number
         self.paced_runout = bool(paced_runout)
+        self.rake_pct = max(0.0, float(rake_pct or 0.0))
+        self.rake_cap = max(0, int(rake_cap or 0))
+        self.rake_taken = 0
         self.session_results = session_results or []
         self.id = str(uuid1().hex)
         self.started_at = round(time.time(), 3)
@@ -630,6 +635,7 @@ class Hand(object):
 
         if not self.over and not self.betting and len(active_players) == 1:
             self.over = True
+            self._apply_rake()
             winning_player = next(p for p in self.players if p.curbet != "Fold")
             for pot in self.pots:
                 value_taken = TakeValueFromPot(pot, 1)
@@ -637,6 +643,33 @@ class Hand(object):
                 winning_player.hand_winnings += value_taken
 
         return not self.betting
+
+    def _apply_rake(self):
+        """Deduct cash-table rake (No Flop, No Drop) from pots before paying winners."""
+        if self.rake_taken > 0 or self.rake_pct <= 0 or len(self.comcards) == 0:
+            return 0
+        total_pot = sum(pot.value for pot in self.pots)
+        if total_pot <= 0:
+            return 0
+        target = int(total_pot * (self.rake_pct / 100.0))
+        if self.rake_cap > 0:
+            target = min(target, int(self.rake_cap))
+        target = min(target, total_pot)
+        if target <= 0:
+            return 0
+        remaining = target
+        taken = 0
+        for pot in self.pots:
+            if remaining <= 0:
+                break
+            for stake in pot.players_stakes.values():
+                if remaining <= 0:
+                    break
+                chunk = TakeValue(stake, remaining)
+                taken += chunk
+                remaining -= chunk
+        self.rake_taken = taken
+        return taken
 
     def SkipBettingTurn(self, player):
         return player.curbet == "Fold" or player.stack.value == 0
@@ -686,6 +719,7 @@ class Hand(object):
         self.runout_equities = _compute_allin_equities(active, self.comcards)
 
     def _run_showdown(self, events):
+        self._apply_rake()
         active_players = ActivePlayers(self.players)
         self.runout_equities = _compute_allin_equities(active_players, self.comcards)
         ranked_unique_hands = sorted(
@@ -808,6 +842,7 @@ class Hand(object):
             reason=reason,
             board=[_card_to_str(c) for c in self.comcards],
             payouts=payouts,
+            rake=self.rake_taken,
         )
 
     def _advance_after_street_close(self, events):
@@ -1128,6 +1163,7 @@ class Hand(object):
             "board": [_card_to_str(c) for c in self.comcards],
             "pots": [pot.to_dict() for pot in self.pots],
             "pot_total": GetTotalPotsValue(self.pots),
+            "rake": self.rake_taken,
             "small_blind": self.small_blind,
             "curbet": self.curbet,
             "minbet": self.minbet,
@@ -1165,6 +1201,8 @@ class Table(object):
         show_cards=False,
         clear_screen=True,
         paced_runout=False,
+        rake_pct=0.0,
+        rake_cap=0,
     ):
         self.seats = (
             list(seats)
@@ -1179,6 +1217,8 @@ class Table(object):
         self.show_cards = show_cards
         self.clear_screen = clear_screen
         self.paced_runout = bool(paced_runout)
+        self.rake_pct = max(0.0, float(rake_pct or 0.0))
+        self.rake_cap = max(0, int(rake_cap or 0))
 
         self.hand_number = 0
         self.session_results = []
@@ -1215,6 +1255,8 @@ class Table(object):
             event_bus=self.event_bus,
             hand_number=self.hand_number,
             paced_runout=self.paced_runout,
+            rake_pct=self.rake_pct,
+            rake_cap=self.rake_cap,
         )
         events = self.current_hand.start()
         if self.current_hand.phase == "HAND_OVER":

@@ -279,6 +279,7 @@
           </div>
           <div class="sidebar-admin-actions">
             <button id="btn-rename-table-inline" type="button" class="btn btn-ghost btn-xs hidden" title="Admin: rename this table">Rename Table</button>
+            <button id="btn-admin-rake" type="button" class="btn btn-ghost btn-xs hidden" title="Admin: inspect table rake stats and configure rake">Rake</button>
             <button id="btn-kick-bots" type="button" class="btn btn-danger btn-xs hidden" title="Admin: remove all bots from this table on the next hand">Kick Bots</button>
           </div>
         </div>
@@ -694,6 +695,27 @@
             </div>
             <span id="new-table-buyin-range" class="muted" style="font-size:11px;">Min $400 (20 BB)</span>
           </div>
+
+          <div class="form-field">
+            <label>Table Rake (Cash Only · No Flop, No Drop)</label>
+            <div class="choice-pills" id="rake-presets">
+              <button type="button" class="choice-pill" data-rake-pct="0">No Rake</button>
+              <button type="button" class="choice-pill" data-rake-pct="2.5">2.5%</button>
+              <button type="button" class="choice-pill active" data-rake-pct="5">5%</button>
+              <button type="button" class="choice-pill" data-rake-pct="10">10%</button>
+            </div>
+            <div class="buyin-grid">
+              <div class="inline-field">
+                <span class="muted">Rake %:</span>
+                <input id="new-table-rake-pct" type="number" min="0" max="20" step="0.5" value="5" />
+              </div>
+              <div class="inline-field">
+                <span class="muted">Cap ($):</span>
+                <input id="new-table-rake-cap" type="number" min="0" max="1000000" step="1" value="60" />
+              </div>
+            </div>
+            <span id="new-table-rake-hint" class="muted" style="font-size:11px;">Default 5% capped at 3 BB ($60) · $0 cap = uncapped</span>
+          </div>
         </div>
 
         <div id="tournament-table-fields" class="hidden">
@@ -960,6 +982,44 @@
           <button type="button" id="btn-done-style-modal" class="btn btn-primary btn-sm">Done</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Admin Table Rake Inspector & Settings Modal -->
+  <div id="rake-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rake-modal-title">
+    <div class="modal-card rake-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="rake-modal-title">Table Rake Inspector</h2>
+          <div id="rake-modal-subtitle" class="muted" style="font-size:12px; margin-top:2px;">—</div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button type="button" id="btn-refresh-rake-modal" class="btn btn-ghost btn-xs" title="Refresh rake metrics">↻ Refresh</button>
+          <button type="button" id="btn-close-rake-modal" class="btn btn-ghost btn-sm" aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <div id="rake-stats-body" class="rake-stats-body">
+        <div class="muted" style="font-size:13px;">Loading rake metrics…</div>
+      </div>
+
+      <form id="rake-edit-form" class="rake-edit-form">
+        <div class="rake-edit-title">Configure Table Rake (takes effect next hand)</div>
+        <div class="buyin-grid">
+          <div class="inline-field">
+            <span class="muted">Rake %:</span>
+            <input id="rake-edit-pct" type="number" min="0" max="20" step="0.5" value="5" required />
+          </div>
+          <div class="inline-field">
+            <span class="muted">Cap ($):</span>
+            <input id="rake-edit-cap" type="number" min="0" max="1000000" step="1" value="60" required />
+          </div>
+        </div>
+        <div class="modal-actions" style="margin-top:8px;">
+          <span class="muted" style="font-size:11px; margin-right:auto;">0% disables rake · $0 cap = uncapped</span>
+          <button type="submit" class="btn btn-primary btn-sm">Save Rake</button>
+        </div>
+      </form>
     </div>
   </div>
 

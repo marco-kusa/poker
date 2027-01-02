@@ -1416,6 +1416,104 @@ class TestMultiUserWebRoom(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_cash_table_rake_defaults_post_creation_edit_and_analytics(self):
+        async def run():
+            async def noop_broadcast(_tid, _ev):
+                pass
+
+            room = PokerRoom(
+                table_configs=[],
+                on_broadcast=noop_broadcast,
+                bot_delay=None,
+                between_hand_delay=0.05,
+                state_store=None,
+            )
+            try:
+                room.create_user("alice", "secret", balance=10000)
+                room.create_user("bob", "secret", balance=10000)
+
+                # 1) Sensible default rake for cash table (5% capped at 3 BB = $60 at $10/$20)
+                lt = room.create_table(
+                    name="Rake Cash",
+                    small_blind=10,
+                    max_seats=2,
+                    human_only=True,
+                    game_type="cash",
+                    created_by="admin",
+                )
+                self.assertEqual(lt.rake_pct, 5.0)
+                self.assertEqual(lt.rake_cap, 60)
+
+                # Tournament table always has 0 rake
+                tourn = room.create_table(
+                    name="No Rake Tourn",
+                    small_blind=25,
+                    max_seats=2,
+                    human_only=True,
+                    game_type="tournament",
+                    created_by="admin",
+                )
+                self.assertEqual(tourn.rake_pct, 0.0)
+                self.assertEqual(tourn.rake_cap, 0)
+                with self.assertRaises(InvalidActionError):
+                    await room.set_table_rake(tourn.id, 5.0, 50, acting_admin="admin")
+
+                # 2) Admin edits rake after creation (10% capped at $15)
+                await room.set_table_rake(lt.id, 10.0, 15, acting_admin="admin")
+                self.assertEqual(lt.rake_pct, 10.0)
+                self.assertEqual(lt.rake_cap, 15)
+                self.assertEqual(lt.table.rake_pct, 10.0)
+                self.assertEqual(lt.table.rake_cap, 15)
+
+                await lt.sit_in("alice", 2000)
+                await lt.sit_in("bob", 2000)
+
+                # 3) Preflop fold-out -> No Flop, No Drop ($0 rake)
+                await lt.controller.start_next_hand()
+                actor = lt.table.current_hand.current_actor.name
+                await lt.submit_action(actor, "Fold")
+                self.assertEqual(lt.table.current_hand.phase, "HAND_OVER")
+                self.assertEqual(lt.table.current_hand.rake_taken, 0)
+                self.assertEqual(lt.rake_total, 0)
+
+                # 4) Postflop pot -> rake collected & capped properly
+                await lt.controller.start_next_hand()
+                # Preflop: SB calls to $20, BB raises to $100, SB calls -> $200 pot on Flop
+                a1 = lt.table.current_hand.current_actor.name
+                await lt.submit_action(a1, "Call")
+                a2 = lt.table.current_hand.current_actor.name
+                await lt.submit_action(a2, "Raise", amount=100)
+                a3 = lt.table.current_hand.current_actor.name
+                await lt.submit_action(a3, "Call")
+                self.assertEqual(len(lt.table.current_hand.comcards), 3)
+
+                # Flop: bet $100, fold -> pot is $300 -> 10% = $30, capped at $15
+                f1 = lt.table.current_hand.current_actor.name
+                await lt.submit_action(f1, "Bet", amount=100)
+                f2 = lt.table.current_hand.current_actor.name
+                await lt.submit_action(f2, "Fold")
+                self.assertEqual(lt.table.current_hand.phase, "HAND_OVER")
+                self.assertEqual(lt.table.current_hand.rake_taken, 15)
+                self.assertEqual(lt.rake_total, 15)
+                self.assertEqual(lt.raked_hands, 1)
+
+                # 5) Rake analytics breakdown
+                stats = room.get_table_rake_stats(lt.id)
+                self.assertEqual(stats["total_rake"], 15)
+                self.assertEqual(stats["raked_hands"], 1)
+                self.assertEqual(stats["total_hands"], 2)
+                self.assertEqual(stats["last_1h_rake"], 15)
+                self.assertEqual(stats["last_24h_rake"], 15)
+                self.assertGreater(stats["avg_hourly"], 0)
+                self.assertGreater(stats["avg_daily"], 0)
+                self.assertEqual(len(stats["daily_breakdown"]), 1)
+                self.assertEqual(stats["daily_breakdown"][0]["rake"], 15)
+                self.assertEqual(len(stats["recent_rakes"]), 1)
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

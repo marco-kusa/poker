@@ -270,6 +270,9 @@ def compute_tournament_payouts(
 
 SIT_OUT_TIMEOUT_SECONDS: float = 600.0  # 10 minutes
 CASH_INACTIVITY_SIT_OUT_SECONDS: float = 120.0  # 2 minutes inactive -> auto sit out (cash only)
+DEFAULT_CASH_RAKE_PCT: float = 5.0  # 5% standard cash table rake
+DEFAULT_CASH_RAKE_CAP_BB: int = 3  # Capped at 3 BB by default
+MAX_RAKE_PCT: float = 20.0
 DEFAULT_BOT_BANKROLL: int = 50000
 
 
@@ -353,9 +356,27 @@ class LiveTable:
         self.human_only = bool(config.get("human_only", False))
         self.full_gpu = bool(config.get("full_gpu", False)) and is_gpu_available()
         self.created_by: Optional[str] = config.get("created_by")
+        self.created_at: float = float(config.get("created_at") or time.time())
         self.is_simulation = bool(config.get("is_simulation", False))
         self.simulation_id: Optional[str] = config.get("simulation_id")
         self.simulation_finished = False
+
+        # Cash-table rake configuration & accumulated stats (tournaments & simulations always 0)
+        if self.game_type == "cash" and not self.is_simulation:
+            raw_pct = config.get("rake_pct", DEFAULT_CASH_RAKE_PCT)
+            self.rake_pct: float = max(0.0, min(MAX_RAKE_PCT, float(raw_pct if raw_pct is not None else DEFAULT_CASH_RAKE_PCT)))
+            raw_cap = config.get("rake_cap")
+            self.rake_cap: int = (
+                max(0, int(raw_cap))
+                if raw_cap is not None
+                else int(self.big_blind * DEFAULT_CASH_RAKE_CAP_BB)
+            )
+        else:
+            self.rake_pct = 0.0
+            self.rake_cap = 0
+        self.rake_total: int = 0
+        self.raked_hands: int = 0
+        self.rake_history: List[dict] = []
 
         # Tournament-specific configuration & live state
         self.tournament_buy_in = int(config.get("tournament_buy_in", self.default_buy_in))
@@ -448,6 +469,8 @@ class LiveTable:
             small_blind=self.small_blind,
             persist=persist,
             clear_screen=False,
+            rake_pct=self.rake_pct,
+            rake_cap=self.rake_cap,
         )
         if self.game_type == "tournament" and self.tournament_status == "registering":
             self.table.status = "waiting_for_players"
@@ -982,8 +1005,26 @@ class LiveTable:
             if hand is not None and hand.id != self._last_recorded_hand_id:
                 self._last_recorded_hand_id = hand.id
                 all_p = list(hand.players) + list(hand.folded_players)
-                # Archive full hand history on the table for admin review
                 hand_dict = hand.to_dict(viewer=None)
+                rake_amt = int(getattr(hand, "rake_taken", 0) or 0)
+                payout_sum = sum(p.hand_winnings for p in all_p)
+                gross_pot = (payout_sum + rake_amt) if payout_sum > 0 else hand_dict["pot_total"]
+                if rake_amt > 0 and self.game_type == "cash" and not self.is_simulation:
+                    self.rake_total += rake_amt
+                    self.raked_hands += 1
+                    self.rake_history.append(
+                        {
+                            "ts": round(time.time(), 2),
+                            "hand_number": self.table.hand_number,
+                            "pot": gross_pot,
+                            "rake": rake_amt,
+                            "rake_pct": self.rake_pct,
+                            "rake_cap": self.rake_cap,
+                        }
+                    )
+                    if len(self.rake_history) > 5000:
+                        self.rake_history = self.rake_history[-5000:]
+                # Archive full hand history on the table for admin review
                 self.hand_archive.append(
                     {
                         "hand_number": self.table.hand_number,
@@ -991,7 +1032,8 @@ class LiveTable:
                         "started_at": getattr(hand, "started_at", None),
                         "timestamp": round(time.time(), 3),
                         "board": hand_dict["board"],
-                        "pot_total": sum(p.hand_winnings for p in all_p) or hand_dict["pot_total"],
+                        "pot_total": gross_pot,
+                        "rake": rake_amt,
                         "showdown": hand_dict["showdown"],
                         "players": [
                             {
@@ -1609,6 +1651,96 @@ class LiveTable:
         )
         return result
 
+    async def set_rake(self, rake_pct: float, rake_cap: int) -> dict:
+        """Admin: update rake percentage and dollar cap for a cash table (takes effect next hand)."""
+        if self.game_type != "cash" or self.is_simulation:
+            raise InvalidActionError("Rake can only be configured on cash tables")
+        if isinstance(rake_pct, bool) or not isinstance(rake_pct, (int, float)):
+            raise InvalidActionError("Rake percentage must be a number")
+        if isinstance(rake_cap, bool) or not isinstance(rake_cap, int):
+            raise InvalidActionError("Rake cap must be an integer")
+        pct = round(float(rake_pct), 2)
+        if pct < 0.0 or pct > MAX_RAKE_PCT:
+            raise InvalidActionError(f"Rake percentage must be between 0% and {MAX_RAKE_PCT:g}%")
+        if rake_cap < 0 or rake_cap > 1000000:
+            raise InvalidActionError("Rake cap must be between $0 (no cap) and $1,000,000")
+
+        async with self.controller.lock:
+            self.rake_pct = pct
+            self.rake_cap = int(rake_cap)
+            self.table.rake_pct = self.rake_pct
+            self.table.rake_cap = self.rake_cap
+            result = {
+                "rake_pct": self.rake_pct,
+                "rake_cap": self.rake_cap,
+            }
+
+        await self.on_broadcast(
+            self.id, {"type": "TABLE_RAKE_UPDATED", "table_id": self.id, **result}
+        )
+        return result
+
+    def get_rake_stats(self) -> dict:
+        """Compute comprehensive rake & uptime analytics for admin inspection."""
+        from datetime import datetime, timezone
+
+        now = time.time()
+        uptime_seconds = max(0.0, now - self.created_at)
+        eff_hours = max(uptime_seconds / 3600.0, 1.0 / 60.0)
+        total_hands = self.table.hand_number
+        avg_per_hand = round(self.rake_total / total_hands, 2) if total_hands > 0 else 0.0
+        avg_per_raked_hand = round(self.rake_total / self.raked_hands, 2) if self.raked_hands > 0 else 0.0
+        avg_hourly = round(self.rake_total / eff_hours, 2) if self.rake_total > 0 else 0.0
+        avg_daily = round(avg_hourly * 24.0, 2) if self.rake_total > 0 else 0.0
+
+        last_1h_rake = 0
+        last_24h_rake = 0
+        last_7d_rake = 0
+        by_day: Dict[str, dict] = {}
+        for entry in self.rake_history:
+            ts = float(entry.get("ts", 0))
+            amt = int(entry.get("rake", 0))
+            age = now - ts
+            if age <= 3600:
+                last_1h_rake += amt
+            if age <= 86400:
+                last_24h_rake += amt
+            if age <= 7 * 86400:
+                last_7d_rake += amt
+            day_key = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+            bucket = by_day.get(day_key)
+            if bucket is None:
+                bucket = {"date": day_key, "rake": 0, "hands": 0}
+                by_day[day_key] = bucket
+            bucket["rake"] += amt
+            bucket["hands"] += 1
+
+        daily_breakdown = sorted(by_day.values(), key=lambda x: x["date"], reverse=True)[:14]
+        recent_rakes = list(reversed(self.rake_history[-20:]))
+
+        return {
+            "table_id": self.id,
+            "table_name": self.name,
+            "game_type": self.game_type,
+            "blinds": self._blinds_label(),
+            "rake_pct": self.rake_pct,
+            "rake_cap": self.rake_cap,
+            "created_at": self.created_at,
+            "uptime_seconds": round(uptime_seconds, 1),
+            "total_rake": self.rake_total,
+            "total_hands": total_hands,
+            "raked_hands": self.raked_hands,
+            "avg_per_hand": avg_per_hand,
+            "avg_per_raked_hand": avg_per_raked_hand,
+            "avg_hourly": avg_hourly,
+            "avg_daily": avg_daily,
+            "last_1h_rake": last_1h_rake,
+            "last_24h_rake": last_24h_rake,
+            "last_7d_rake": last_7d_rake,
+            "daily_breakdown": daily_breakdown,
+            "recent_rakes": recent_rakes,
+        }
+
     async def submit_action(self, username: str, action: str, amount=None):
         if self.paused:
             raise InvalidActionError("Table is currently paused")
@@ -1755,6 +1887,10 @@ class LiveTable:
         state["admin_frozen"] = self.admin_frozen
         state["pending_close"] = self.pending_close
         state["pending_close_by"] = self.pending_close_by
+        state["rake_pct"] = self.rake_pct
+        state["rake_cap"] = self.rake_cap
+        state["rake_total"] = self.rake_total
+        state["created_at"] = self.created_at
         state["card_style"] = self.card_style
         state["four_color"] = self.four_color
         state["human_only"] = self.human_only
@@ -1910,6 +2046,10 @@ class LiveTable:
             "admin_frozen": self.admin_frozen,
             "pending_close": self.pending_close,
             "pending_close_by": self.pending_close_by,
+            "rake_pct": self.rake_pct,
+            "rake_cap": self.rake_cap,
+            "rake_total": self.rake_total,
+            "created_at": self.created_at,
             "card_style": self.card_style,
             "four_color": self.four_color,
             "human_only": self.human_only,
@@ -1931,7 +2071,10 @@ class LiveTable:
                 "name": self.name,
                 "game_type": self.game_type,
                 "created_by": self.created_by,
+                "created_at": self.created_at,
                 "small_blind": self.small_blind,
+                "rake_pct": self.rake_pct,
+                "rake_cap": self.rake_cap,
                 "initial_small_blind": self.initial_small_blind,
                 "default_buy_in": self.default_buy_in,
                 "min_buy_in": self.min_buy_in,
@@ -1970,6 +2113,9 @@ class LiveTable:
             "admin_frozen": self.admin_frozen,
             "pending_close": self.pending_close,
             "pending_close_by": self.pending_close_by,
+            "rake_total": self.rake_total,
+            "raked_hands": self.raked_hands,
+            "rake_history": list(self.rake_history[-5000:]),
             "paused_level_remaining": self._paused_level_remaining,
             "paused_turn": (
                 {
@@ -2032,6 +2178,9 @@ class LiveTable:
         lt.hand_archive = list(snap.get("hand_archive", []))
         lt.pending_close = bool(snap.get("pending_close", False))
         lt.pending_close_by = snap.get("pending_close_by")
+        lt.rake_total = int(snap.get("rake_total", 0))
+        lt.raked_hands = int(snap.get("raked_hands", 0))
+        lt.rake_history = [dict(x) for x in snap.get("rake_history", [])]
         tourn_st = snap.get("tournament_state")
         if tourn_st:
             lt.tournament_status = tourn_st.get("status", lt.tournament_status)
@@ -2579,6 +2728,8 @@ class PokerRoom:
         late_reg_levels: int = 2,
         bot_count: Optional[int] = None,
         full_gpu: bool = False,
+        rake_pct: Optional[float] = None,
+        rake_cap: Optional[int] = None,
         created_by: Optional[str] = None,
     ) -> LiveTable:
         if created_by:
@@ -2680,7 +2831,18 @@ class PokerRoom:
             "allow_rebuy": bool(allow_rebuy),
             "late_reg_levels": max(0, int(late_reg_levels)),
             "bot_count": resolved_bots,
+            "rake_pct": (
+                max(0.0, min(MAX_RAKE_PCT, round(float(rake_pct), 2)))
+                if (game_type == "cash" and rake_pct is not None)
+                else (DEFAULT_CASH_RAKE_PCT if game_type == "cash" else 0.0)
+            ),
+            "rake_cap": (
+                max(0, int(rake_cap))
+                if (game_type == "cash" and rake_cap is not None)
+                else (bb * DEFAULT_CASH_RAKE_CAP_BB if game_type == "cash" else 0)
+            ),
             "created_by": created_by,
+            "created_at": time.time(),
         }
         lt = LiveTable(
             config=cfg,
@@ -3048,6 +3210,29 @@ class PokerRoom:
         self._log("BOT_GPU_TOGGLED", table_id=table_id, by=acting_admin, **result)
         self.save_state()
         return result
+
+    async def set_table_rake(
+        self,
+        table_id: str,
+        rake_pct: float,
+        rake_cap: int,
+        acting_admin: Optional[str] = None,
+    ) -> dict:
+        lt = self.get_table(table_id)
+        result = await lt.set_rake(rake_pct, rake_cap)
+        self._log(
+            "TABLE_RAKE_UPDATED",
+            table_id=table_id,
+            rake_pct=result["rake_pct"],
+            rake_cap=result["rake_cap"],
+            by=acting_admin,
+        )
+        self.save_state()
+        return result
+
+    def get_table_rake_stats(self, table_id: str) -> dict:
+        lt = self.get_table(table_id)
+        return lt.get_rake_stats()
 
     async def set_table_full_gpu(
         self,

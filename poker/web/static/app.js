@@ -192,6 +192,16 @@ const els = {
   sidebarTableTitle: document.getElementById("sidebar-table-title"),
   sidebarAdminSection: document.getElementById("sidebar-admin-section"),
   btnRenameTableInline: document.getElementById("btn-rename-table-inline"),
+  btnAdminRake: document.getElementById("btn-admin-rake"),
+  rakeModal: document.getElementById("rake-modal"),
+  rakeModalTitle: document.getElementById("rake-modal-title"),
+  rakeModalSubtitle: document.getElementById("rake-modal-subtitle"),
+  rakeStatsBody: document.getElementById("rake-stats-body"),
+  rakeEditForm: document.getElementById("rake-edit-form"),
+  rakeEditPct: document.getElementById("rake-edit-pct"),
+  rakeEditCap: document.getElementById("rake-edit-cap"),
+  btnRefreshRakeModal: document.getElementById("btn-refresh-rake-modal"),
+  btnCloseRakeModal: document.getElementById("btn-close-rake-modal"),
   btnLiveHistory: document.getElementById("btn-live-history"),
   historyPopup: document.getElementById("history-popup"),
   historyPopupHand: document.getElementById("history-popup-hand"),
@@ -293,6 +303,10 @@ const els = {
   newTableBuyin: document.getElementById("new-table-buyin"),
   newTableMaxBuyin: document.getElementById("new-table-max-buyin"),
   newTableBuyinRange: document.getElementById("new-table-buyin-range"),
+  rakePresets: document.getElementById("rake-presets"),
+  newTableRakePct: document.getElementById("new-table-rake-pct"),
+  newTableRakeCap: document.getElementById("new-table-rake-cap"),
+  newTableRakeHint: document.getElementById("new-table-rake-hint"),
   newTableHumanOnly: document.getElementById("new-table-human-only"),
   newTableFullGpu: document.getElementById("new-table-full-gpu"),
   tableGpuField: document.getElementById("table-gpu-field"),
@@ -962,6 +976,17 @@ function connect() {
         );
       }
       renderAll();
+    } else if (msg.type === "TABLE_RAKE_UPDATED") {
+      const capTxt = msg.rake_cap > 0 ? ` (cap ${fmtMoney(msg.rake_cap)})` : " (no cap)";
+      showToast(
+        msg.rake_pct > 0
+          ? `Table rake updated to ${msg.rake_pct}%${capTxt} — applies next hand`
+          : "Table rake disabled (0%) — applies next hand",
+        true
+      );
+      if (state.rakeModalTableId === msg.table_id && els.rakeModal && !els.rakeModal.classList.contains("hidden")) {
+        loadRakeModalStats(msg.table_id);
+      }
     } else if (msg.type === "BOTS_KICKED") {
       if (msg.removed_now > 0) {
         showToast(`Removed ${msg.removed_now} bot(s) — table is now human-only`, true);
@@ -3898,6 +3923,14 @@ function renderActiveTable() {
     els.sidebarAdminSection.classList.toggle("hidden", !isAdmin);
   }
   els.btnRenameTableInline.classList.toggle("hidden", !isAdmin);
+  if (els.btnAdminRake) {
+    const showRakeBtn = isAdmin && table.game_type === "cash" && !table.is_simulation;
+    els.btnAdminRake.classList.toggle("hidden", !showRakeBtn);
+    if (showRakeBtn) {
+      const pct = Number(table.rake_pct ?? 0);
+      els.btnAdminRake.textContent = pct > 0 ? `Rake (${pct}%)` : "Rake (Off)";
+    }
+  }
   els.tableRevealWrap.classList.toggle("hidden", !isAdmin);
   els.tableFreezeWrap.classList.toggle("hidden", !isAdmin);
   if (els.tableFullGpuWrap) {
@@ -5582,6 +5615,14 @@ function syncModalBlindDerived(sbValue) {
   els.newTableMaxBuyin.value = String(maxBuy);
   els.newTableMaxBuyin.min = String(minBuy);
   els.newTableBuyinRange.textContent = `Min $${minBuy.toLocaleString()} (20 BB)`;
+  if (els.newTableRakeCap) {
+    const defCap = bb * 3;
+    els.newTableRakeCap.value = String(defCap);
+    if (els.newTableRakeHint) {
+      const curPct = Number(els.newTableRakePct?.value ?? 5);
+      els.newTableRakeHint.textContent = `Default ${curPct}% capped at 3 BB ($${defCap.toLocaleString()}) · $0 cap = uncapped`;
+    }
+  }
 }
 
 const TABLE_NAME_POOL = [
@@ -5871,6 +5912,8 @@ els.createForm.addEventListener("submit", (e) => {
     return;
   }
   const isHumanOnly = Boolean(els.newTableHumanOnly?.checked);
+  const rakePct = Math.max(0, Math.min(20, Number(els.newTableRakePct?.value ?? 5)));
+  const rakeCap = Math.max(0, Math.trunc(Number(els.newTableRakeCap?.value ?? sb * 6)));
   sendMsg({
     type: "CREATE_TABLE",
     name,
@@ -5881,8 +5924,191 @@ els.createForm.addEventListener("submit", (e) => {
     max_buy_in: maxBuyIn,
     human_only: isHumanOnly,
     full_gpu: !isHumanOnly && Boolean(els.newTableFullGpu?.checked),
+    rake_pct: rakePct,
+    rake_cap: rakeCap,
   });
 });
+
+if (els.rakePresets) {
+  els.rakePresets.querySelectorAll("[data-rake-pct]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const pct = btn.dataset.rakePct;
+      if (els.newTableRakePct) els.newTableRakePct.value = pct;
+      els.rakePresets.querySelectorAll(".choice-pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+}
+
+function fmtUptime(totalSeconds) {
+  const s = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const days = Math.floor(s / 86400);
+  const hrs = Math.floor((s % 86400) / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (days > 0) return `${days}d ${hrs}h ${mins}m`;
+  if (hrs > 0) return `${hrs}h ${mins}m ${secs}s`;
+  if (mins > 0) return `${mins}m ${secs}s`;
+  return `${secs}s`;
+}
+
+function fmtDollarDec(val) {
+  const n = Number(val || 0);
+  return `$${n.toLocaleString(undefined, { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+}
+
+async function loadRakeModalStats(tableId) {
+  if (!tableId || !els.rakeStatsBody) return;
+  state.rakeModalTableId = tableId;
+  els.rakeStatsBody.innerHTML = `<div class="muted" style="font-size:13px;">Loading rake metrics…</div>`;
+  try {
+    const res = await apiFetch(`/api/admin/tables/${encodeURIComponent(tableId)}/rake`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      els.rakeStatsBody.innerHTML = `<div class="neg">${esc(err.detail || "Failed to load rake stats")}</div>`;
+      return;
+    }
+    const { rake: r } = await res.json();
+    if (els.rakeModalTitle) els.rakeModalTitle.textContent = `${r.table_name} — Rake Inspector`;
+    if (els.rakeModalSubtitle) {
+      const cfgStr = r.rake_pct > 0
+        ? `${r.rake_pct}%${r.rake_cap > 0 ? ` · Cap ${fmtMoney(r.rake_cap)}` : " · Uncapped"}`
+        : "Rake Off (0%)";
+      els.rakeModalSubtitle.textContent = `${r.blinds} Cash · ${cfgStr} · Running ${fmtUptime(r.uptime_seconds)}`;
+    }
+    if (els.rakeEditPct) els.rakeEditPct.value = String(r.rake_pct);
+    if (els.rakeEditCap) els.rakeEditCap.value = String(r.rake_cap);
+
+    const dailyRows = (r.daily_breakdown || []).length
+      ? r.daily_breakdown
+          .map(
+            (d) => `
+          <tr>
+            <td>${esc(d.date)}</td>
+            <td>${d.hands}</td>
+            <td class="pos">${fmtMoney(d.rake)}</td>
+          </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="3" class="muted" style="text-align:center;">No raked hands recorded yet.</td></tr>`;
+
+    const recentRows = (r.recent_rakes || []).length
+      ? r.recent_rakes
+          .slice(0, 10)
+          .map(
+            (h) => `
+          <tr>
+            <td>#${h.hand_number}</td>
+            <td>${fmtMoney(h.pot)}</td>
+            <td class="pos">${fmtMoney(h.rake)}</td>
+          </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="3" class="muted" style="text-align:center;">No raked hands yet.</td></tr>`;
+
+    els.rakeStatsBody.innerHTML = `
+      <div class="rake-kpi-grid">
+        <div class="rake-kpi-card">
+          <span class="rake-kpi-label">Total Rake</span>
+          <span class="rake-kpi-value is-gold">${fmtMoney(r.total_rake)}</span>
+          <span class="rake-kpi-sub">${r.raked_hands} / ${r.total_hands} hands raked</span>
+        </div>
+        <div class="rake-kpi-card">
+          <span class="rake-kpi-label">Table Uptime</span>
+          <span class="rake-kpi-value">${fmtUptime(r.uptime_seconds)}</span>
+          <span class="rake-kpi-sub">Since ${new Date(r.created_at * 1000).toLocaleString()}</span>
+        </div>
+        <div class="rake-kpi-card">
+          <span class="rake-kpi-label">Avg Hourly Rake</span>
+          <span class="rake-kpi-value">${fmtDollarDec(r.avg_hourly)}/hr</span>
+          <span class="rake-kpi-sub">Last 1h: ${fmtMoney(r.last_1h_rake)}</span>
+        </div>
+        <div class="rake-kpi-card">
+          <span class="rake-kpi-label">Avg Daily Rake</span>
+          <span class="rake-kpi-value">${fmtDollarDec(r.avg_daily)}/day</span>
+          <span class="rake-kpi-sub">Last 24h: ${fmtMoney(r.last_24h_rake)}</span>
+        </div>
+        <div class="rake-kpi-card">
+          <span class="rake-kpi-label">Avg / Hand</span>
+          <span class="rake-kpi-value">${fmtDollarDec(r.avg_per_hand)}</span>
+          <span class="rake-kpi-sub">Raked hand avg: ${fmtDollarDec(r.avg_per_raked_hand)}</span>
+        </div>
+        <div class="rake-kpi-card">
+          <span class="rake-kpi-label">Last 7 Days</span>
+          <span class="rake-kpi-value">${fmtMoney(r.last_7d_rake)}</span>
+          <span class="rake-kpi-sub">No Flop, No Drop</span>
+        </div>
+      </div>
+
+      <div>
+        <div class="rake-section-title">Daily Breakdown (UTC)</div>
+        <table class="rake-table">
+          <thead><tr><th>Date</th><th>Raked Hands</th><th>Rake</th></tr></thead>
+          <tbody>${dailyRows}</tbody>
+        </table>
+      </div>
+
+      <div>
+        <div class="rake-section-title">Recent Raked Hands</div>
+        <table class="rake-table">
+          <thead><tr><th>Hand</th><th>Pot</th><th>Rake</th></tr></thead>
+          <tbody>${recentRows}</tbody>
+        </table>
+      </div>
+    `;
+  } catch (err) {
+    els.rakeStatsBody.innerHTML = `<div class="neg">Error loading rake stats</div>`;
+  }
+}
+
+function openRakeModal(tableId) {
+  if (!els.rakeModal || !tableId) return;
+  els.rakeModal.classList.remove("hidden");
+  loadRakeModalStats(tableId);
+}
+
+function closeRakeModal() {
+  if (els.rakeModal) els.rakeModal.classList.add("hidden");
+  state.rakeModalTableId = null;
+}
+
+if (els.btnAdminRake) {
+  els.btnAdminRake.addEventListener("click", () => {
+    const tid = state.selectedTab;
+    if (tid && state.tableStates[tid]) openRakeModal(tid);
+  });
+}
+if (els.btnCloseRakeModal) {
+  els.btnCloseRakeModal.addEventListener("click", closeRakeModal);
+}
+if (els.btnRefreshRakeModal) {
+  els.btnRefreshRakeModal.addEventListener("click", () => {
+    if (state.rakeModalTableId) loadRakeModalStats(state.rakeModalTableId);
+  });
+}
+if (els.rakeModal) {
+  els.rakeModal.addEventListener("click", (e) => {
+    if (e.target === els.rakeModal) closeRakeModal();
+  });
+}
+if (els.rakeEditForm) {
+  els.rakeEditForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const tid = state.rakeModalTableId;
+    if (!tid) return;
+    const pct = Number(els.rakeEditPct.value);
+    const cap = Math.trunc(Number(els.rakeEditCap.value));
+    if (!Number.isFinite(pct) || pct < 0 || pct > 20) {
+      showToast("Rake % must be between 0 and 20");
+      return;
+    }
+    if (!Number.isFinite(cap) || cap < 0) {
+      showToast("Rake cap must be 0 or greater");
+      return;
+    }
+    sendMsg({ type: "SET_TABLE_RAKE", table_id: tid, rake_pct: pct, rake_cap: cap });
+  });
+}
 
 async function bootstrapAuth() {
   // Each browser tab maintains its own independent session in sessionStorage so
