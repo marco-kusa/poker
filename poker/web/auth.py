@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import os
 import secrets
+import time
 from dataclasses import dataclass, field
 from typing import Dict, Optional
 
@@ -9,6 +10,7 @@ from typing import Dict, Optional
 DEFAULT_ADMIN_USERNAME = os.environ.get("POKER_ADMIN_USER", "admin")
 DEFAULT_ADMIN_PASSWORD = os.environ.get("POKER_ADMIN_PASSWORD", "admin123")
 SESSION_COOKIE_NAME = "poker_session"
+SESSION_TTL_SECONDS = 86400  # 24 hours
 
 
 def hash_password(password: str, salt: Optional[bytes] = None) -> str:
@@ -58,11 +60,28 @@ class UserAccount:
 
 
 class AuthManager(object):
-    """Manages user accounts, password verification, and in-memory session tokens."""
+    """Manages user accounts, password verification, and persistent 24h session tokens."""
 
-    def __init__(self, users: Optional[Dict[str, UserAccount]] = None):
+    def __init__(
+        self,
+        users: Optional[Dict[str, UserAccount]] = None,
+        sessions: Optional[Dict[str, dict]] = None,
+    ):
         self.users: Dict[str, UserAccount] = dict(users) if users else {}
-        self.sessions: Dict[str, str] = {}  # token -> username
+        self.sessions: Dict[str, dict] = {}
+        now = time.time()
+        if sessions:
+            for tok, entry in sessions.items():
+                if isinstance(entry, str):
+                    self.sessions[tok] = {
+                        "username": entry,
+                        "expires_at": now + SESSION_TTL_SECONDS,
+                    }
+                elif isinstance(entry, dict):
+                    uname = entry.get("username")
+                    exp = float(entry.get("expires_at", 0))
+                    if uname and exp > now and uname in self.users:
+                        self.sessions[tok] = {"username": uname, "expires_at": exp}
         self.ensure_default_admin()
 
     def ensure_default_admin(self) -> UserAccount:
@@ -104,7 +123,11 @@ class AuthManager(object):
             raise ValueError(f"Unknown user: {username!r}")
         del self.users[username]
         # Revoke all active sessions for this user
-        for tok in [t for t, u in self.sessions.items() if u == username]:
+        for tok in [
+            t
+            for t, entry in self.sessions.items()
+            if (entry.get("username") if isinstance(entry, dict) else entry) == username
+        ]:
             del self.sessions[tok]
 
     def authenticate(self, username: str, password: str) -> Optional[UserAccount]:
@@ -115,15 +138,27 @@ class AuthManager(object):
             return None
         return acct
 
-    def create_session(self, username: str) -> str:
+    def create_session(self, username: str, ttl: int = SESSION_TTL_SECONDS) -> str:
         token = secrets.token_urlsafe(32)
-        self.sessions[token] = username
+        self.sessions[token] = {
+            "username": username,
+            "expires_at": time.time() + max(60, int(ttl)),
+        }
         return token
 
     def get_user_for_token(self, token: Optional[str]) -> Optional[UserAccount]:
         if not token:
             return None
-        username = self.sessions.get(token)
+        entry = self.sessions.get(token)
+        if not entry:
+            return None
+        if isinstance(entry, dict):
+            if entry.get("expires_at", 0) <= time.time():
+                del self.sessions[token]
+                return None
+            username = entry.get("username")
+        else:
+            username = entry
         if not username:
             return None
         return self.users.get(username)
@@ -131,3 +166,15 @@ class AuthManager(object):
     def revoke_session(self, token: Optional[str]) -> None:
         if token and token in self.sessions:
             del self.sessions[token]
+
+    def export_sessions(self) -> Dict[str, dict]:
+        """Return all non-expired sessions for persistence across server restarts."""
+        now = time.time()
+        valid: Dict[str, dict] = {}
+        for tok, entry in list(self.sessions.items()):
+            if isinstance(entry, dict):
+                if entry.get("expires_at", 0) > now and entry.get("username") in self.users:
+                    valid[tok] = dict(entry)
+                else:
+                    del self.sessions[tok]
+        return valid

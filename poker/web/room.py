@@ -2455,7 +2455,10 @@ class PokerRoom:
 
         restored = self.state_store.load() if self.state_store is not None else None
         if restored is not None and restored.get("version", 1) >= 2:
-            self.auth = AuthManager(users=restored.get("users"))
+            self.auth = AuthManager(
+                users=restored.get("users"),
+                sessions=restored.get("sessions"),
+            )
             self.bankrolls = restored.get("bankrolls", {})
             had_saved_bot_bankrolls = "bot_bankrolls" in restored and bool(restored.get("bot_bankrolls"))
             self.bot_bankrolls = restored.get("bot_bankrolls", {})
@@ -2570,6 +2573,7 @@ class PokerRoom:
         snapshot = {
             "version": 2,
             "users": dict(self.auth.users),
+            "sessions": self.auth.export_sessions(),
             "bankrolls": dict(self.bankrolls),
             "bot_bankrolls": dict(self.bot_bankrolls),
             "table_counter": self._table_counter,

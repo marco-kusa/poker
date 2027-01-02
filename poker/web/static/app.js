@@ -6547,17 +6547,12 @@ if (els.rakeEditForm) {
 }
 
 async function bootstrapAuth() {
-  // Each browser tab maintains its own independent session in sessionStorage so
-  // multiple accounts can be logged in simultaneously across tabs in the same browser.
-  if (!state.token) {
-    showLoginScreen();
-    return;
-  }
+  // Check either the tab's sessionStorage token or the persistent 24h HttpOnly session cookie.
   try {
     const res = await apiFetch("/api/me");
     const data = await res.json();
     if (data.authenticated && data.user) {
-      enterAuthenticatedApp(data.user, state.token);
+      enterAuthenticatedApp(data.user, data.token || state.token);
     } else {
       showLoginScreen();
     }

@@ -1584,6 +1584,52 @@ class TestMultiUserWebRoom(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_persistent_24h_session_cookie_survives_server_restart(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            data_dir = Path(tmpdir)
+            app1 = create_app(
+                bot_delay=None,
+                between_hand_delay=0.05,
+                auto_start=False,
+                data_dir=data_dir,
+            )
+            with TestClient(app1) as client1:
+                res = _login(client1, DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD)
+                self.assertEqual(res.status_code, 200)
+                set_cookie_hdr = res.headers.get("set-cookie", "")
+                self.assertIn("Max-Age=86400", set_cookie_hdr)
+                cookie_val = client1.cookies.get("poker_session")
+                self.assertTrue(cookie_val)
+
+            # Simulate full server restart with a brand new app pointing at the same data_dir
+            app2 = create_app(
+                bot_delay=None,
+                between_hand_delay=0.05,
+                auto_start=False,
+                data_dir=data_dir,
+            )
+            with TestClient(app2) as client2:
+                client2.cookies.set("poker_session", cookie_val)
+                me = client2.get("/api/me").json()
+                self.assertTrue(me["authenticated"])
+                self.assertEqual(me["user"]["username"], DEFAULT_ADMIN_USERNAME)
+                self.assertEqual(me["token"], cookie_val)
+
+                # Logout revokes and persists revocation across restart
+                out = client2.post("/api/logout")
+                self.assertEqual(out.status_code, 200)
+
+            app3 = create_app(
+                bot_delay=None,
+                between_hand_delay=0.05,
+                auto_start=False,
+                data_dir=data_dir,
+            )
+            with TestClient(app3) as client3:
+                client3.cookies.set("poker_session", cookie_val)
+                me3 = client3.get("/api/me").json()
+                self.assertFalse(me3["authenticated"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

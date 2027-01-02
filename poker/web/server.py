@@ -20,6 +20,7 @@ from poker.web.auth import (
     DEFAULT_ADMIN_PASSWORD,
     DEFAULT_ADMIN_USERNAME,
     SESSION_COOKIE_NAME,
+    SESSION_TTL_SECONDS,
     UserAccount,
 )
 from poker.web.persistence import StateStore
@@ -472,10 +473,11 @@ def create_app(
 
     @app.get("/api/me")
     async def api_me(request: Request):
-        user = _get_current_user(request)
+        token = _get_session_token(request)
+        user = hub.room.auth.get_user_for_token(token)
         if user is None:
             return {"authenticated": False, "user": None}
-        return {"authenticated": True, "user": user.to_public_dict()}
+        return {"authenticated": True, "user": user.to_public_dict(), "token": token}
 
     @app.post("/api/login")
     async def api_login(body: LoginBody, request: Request, response: Response):
@@ -483,6 +485,7 @@ def create_app(
         if user is None:
             raise HTTPException(status_code=401, detail="Invalid username or password")
         token = hub.room.auth.create_session(user.username)
+        hub.room.save_state()
         is_https = (
             request.url.scheme == "https"
             or request.headers.get("x-forwarded-proto", "").lower() == "https"
@@ -490,6 +493,7 @@ def create_app(
         response.set_cookie(
             key=SESSION_COOKIE_NAME,
             value=token,
+            max_age=SESSION_TTL_SECONDS,
             httponly=True,
             secure=is_https,
             samesite="lax",
@@ -503,6 +507,7 @@ def create_app(
         token = _get_session_token(request)
         user = hub.room.auth.get_user_for_token(token)
         hub.room.auth.revoke_session(token)
+        hub.room.save_state()
         if request.cookies.get(SESSION_COOKIE_NAME) == token:
             response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
         if user is not None:
