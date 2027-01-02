@@ -490,8 +490,34 @@ def create_app(
         user = hub.room.auth.authenticate(body.username, body.password)
         if user is None:
             raise HTTPException(status_code=401, detail="Invalid username or password")
+
+        # Override any previous browser session (cookie or header) so only one user is active at once
+        prev_tokens = {
+            t
+            for t in (
+                _get_session_token(request),
+                request.cookies.get(SESSION_COOKIE_NAME),
+            )
+            if t
+        }
+        prev_users = set()
+        for old_tok in prev_tokens:
+            old_u = hub.room.auth.get_user_for_token(old_tok)
+            if old_u is not None and old_u.username != user.username:
+                prev_users.add(old_u.username)
+            hub.room.auth.revoke_session(old_tok)
+
         token = hub.room.auth.create_session(user.username)
         hub.room.save_state()
+
+        for old_uname in prev_users:
+            await hub.disconnect_user_sockets(old_uname)
+            await hub.room.on_user_disconnected(
+                old_uname,
+                hub.connected_usernames() - {old_uname},
+                logged_out=True,
+            )
+
         is_https = (
             request.url.scheme == "https"
             or request.headers.get("x-forwarded-proto", "").lower() == "https"
@@ -510,18 +536,33 @@ def create_app(
 
     @app.post("/api/logout")
     async def api_logout(request: Request, response: Response):
-        token = _get_session_token(request)
-        user = hub.room.auth.get_user_for_token(token)
-        hub.room.auth.revoke_session(token)
+        hdr_tok = _get_session_token(request)
+        cookie_tok = request.cookies.get(SESSION_COOKIE_NAME)
+        tokens_to_revoke = {t for t in (hdr_tok, cookie_tok) if t}
+        logged_out_users = set()
+        for tok in tokens_to_revoke:
+            u = hub.room.auth.get_user_for_token(tok)
+            if u is not None:
+                logged_out_users.add(u.username)
+            hub.room.auth.revoke_session(tok)
         hub.room.save_state()
-        if request.cookies.get(SESSION_COOKIE_NAME) == token:
-            response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
-        if user is not None:
-            hub.room._log("USER_LOGOUT", username=user.username)
-            await hub.disconnect_user_sockets(user.username)
+        is_https = (
+            request.url.scheme == "https"
+            or request.headers.get("x-forwarded-proto", "").lower() == "https"
+        )
+        response.delete_cookie(
+            key=SESSION_COOKIE_NAME,
+            path="/",
+            httponly=True,
+            secure=is_https,
+            samesite="lax",
+        )
+        for uname in logged_out_users:
+            hub.room._log("USER_LOGOUT", username=uname)
+            await hub.disconnect_user_sockets(uname)
             await hub.room.on_user_disconnected(
-                user.username,
-                hub.connected_usernames() - {user.username},
+                uname,
+                hub.connected_usernames() - {uname},
                 logged_out=True,
             )
         return {"authenticated": False}
