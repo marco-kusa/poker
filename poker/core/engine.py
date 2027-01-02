@@ -411,6 +411,7 @@ class Hand(object):
         paced_runout=False,
         rake_pct=0.0,
         rake_cap=0,
+        should_run_it_twice=None,
     ):
         self.init = False
         self.persist = persist
@@ -420,6 +421,10 @@ class Hand(object):
         self.rake_pct = max(0.0, float(rake_pct or 0.0))
         self.rake_cap = max(0, int(rake_cap or 0))
         self.rake_taken = 0
+        self.should_run_it_twice = should_run_it_twice
+        self.run_it_twice = False
+        self.comcards_second = []
+        self.showdown_entries_second = []
         self.session_results = session_results or []
         self.id = str(uuid1().hex)
         self.started_at = round(time.time(), 3)
@@ -674,15 +679,42 @@ class Hand(object):
     def SkipBettingTurn(self, player):
         return player.curbet == "Fold" or player.stack.value == 0
 
+    def _maybe_enable_run_it_twice(self):
+        if self.run_it_twice or self.over or self.should_run_it_twice is None:
+            return
+        if len(self.comcards) >= 5:
+            return
+        active = ActivePlayers(self.players)
+        if len(active) < 2:
+            return
+        if bool(self.should_run_it_twice(active)):
+            self.run_it_twice = True
+            self.comcards_second = list(self.comcards)
+
+    def _deal_second_board_cards(self, count):
+        if not self.run_it_twice or count <= 0:
+            return []
+        dealt = []
+        for _ in range(count):
+            if not self.deck.contents:
+                break
+            c = random.choice(self.deck.contents)
+            self.deck.RemoveCard(c)
+            self.comcards_second.append(c)
+            dealt.append(c)
+        return dealt
+
     def _close_street(self, events):
         if self.HandBettingOver():
             if self.over:
                 cards_to_deal = 0
-            elif self.paced_runout:
-                # Defer remaining board cards to step_runout() so each street deals with visible pacing
-                cards_to_deal = 0
             else:
-                cards_to_deal = 5 - len(self.comcards)
+                self._maybe_enable_run_it_twice()
+                if self.paced_runout:
+                    # Defer remaining board cards to step_runout() so each street deals with visible pacing
+                    cards_to_deal = 0
+                else:
+                    cards_to_deal = 5 - len(self.comcards)
         elif self.street < 5:
             cards_to_deal = 3 if self.street == 2 else 1
         else:
@@ -691,6 +723,8 @@ class Hand(object):
         new_cards = []
         if cards_to_deal > 0:
             new_cards = self.DealOntable(cards_to_deal)
+            if self.run_it_twice:
+                self._deal_second_board_cards(cards_to_deal)
 
         if self.street == 2:
             self.PositionPlayersForFlop()
@@ -718,10 +752,87 @@ class Hand(object):
         active = ActivePlayers(self.players)
         self.runout_equities = _compute_allin_equities(active, self.comcards)
 
+    def _award_pots_for_board(self, active_players, board_cards, pot_slices):
+        """Evaluate active players against `board_cards` and award each `(eligible_set, amount)` slice."""
+        for p in active_players:
+            p.GetHandRank(board_cards)
+        ranked_unique_hands = sorted(
+            list({p.hand["strength"] for p in active_players}), reverse=True
+        )
+        entries = [(p, p.hand["hand"], GetHandCards(p.hand)) for p in active_players]
+        for eligible, total_amt in pot_slices:
+            rem = int(total_amt)
+            if rem <= 0:
+                continue
+            for hand_strength in ranked_unique_hands:
+                winners = [
+                    p
+                    for p in ActivePlayersWithHand(active_players, hand_strength)
+                    if p.name in eligible
+                ]
+                if not winners:
+                    continue
+                share = len(winners)
+                for idx, player in enumerate(winners):
+                    chunk = (rem + (share - idx) - 1) // (share - idx)
+                    player.stack.value += chunk
+                    player.hand_winnings += chunk
+                    rem -= chunk
+                break
+        return entries
+
     def _run_showdown(self, events):
         self._apply_rake()
         active_players = ActivePlayers(self.players)
         self.runout_equities = _compute_allin_equities(active_players, self.comcards)
+
+        if self.run_it_twice and len(self.comcards_second) == 5:
+            slices_1 = []
+            slices_2 = []
+            for pot in self.pots:
+                val = pot.value
+                if val <= 0:
+                    continue
+                eligible = set(pot.players_stakes.keys())
+                half1 = (val + 1) // 2
+                half2 = val - half1
+                slices_1.append((eligible, half1))
+                slices_2.append((eligible, half2))
+                pot.players_stakes.clear()
+            self.showdown_entries = self._award_pots_for_board(
+                active_players, self.comcards, slices_1
+            )
+            self.showdown_entries_second = self._award_pots_for_board(
+                active_players, self.comcards_second, slices_2
+            )
+            self._emit(
+                events,
+                "SHOWDOWN",
+                run_it_twice=True,
+                board=[_card_to_str(c) for c in self.comcards],
+                board_second=[_card_to_str(c) for c in self.comcards_second],
+                entries=[
+                    {
+                        "player": p.name,
+                        "cards": [_card_to_str(c) for c in p.cards],
+                        "hand_name": rank_name,
+                        "best_five": list(best_five),
+                    }
+                    for p, rank_name, best_five in self.showdown_entries
+                ],
+                entries_second=[
+                    {
+                        "player": p.name,
+                        "cards": [_card_to_str(c) for c in p.cards],
+                        "hand_name": rank_name,
+                        "best_five": list(best_five),
+                    }
+                    for p, rank_name, best_five in self.showdown_entries_second
+                ],
+                winning_hands=self.winning_hands,
+            )
+            return
+
         ranked_unique_hands = sorted(
             list({p.hand["strength"] for p in active_players}), reverse=True
         )
@@ -876,6 +987,8 @@ class Hand(object):
             self.street_complete = True
             self.NewStreet()
             new_cards = self.DealOntable(cards_to_deal)
+            if self.run_it_twice:
+                self._deal_second_board_cards(cards_to_deal)
             self.street += 1
             self._update_runout_equities()
             self._persist()
@@ -1161,6 +1274,8 @@ class Hand(object):
             "phase": self.phase,
             "street": street_name,
             "board": [_card_to_str(c) for c in self.comcards],
+            "run_it_twice": bool(self.run_it_twice),
+            "board_second": [_card_to_str(c) for c in self.comcards_second] if self.run_it_twice else [],
             "pots": [pot.to_dict() for pot in self.pots],
             "pot_total": GetTotalPotsValue(self.pots),
             "rake": self.rake_taken,
@@ -1180,6 +1295,15 @@ class Hand(object):
                     "best_five": list(best_five),
                 }
                 for p, rank_name, best_five in self.showdown_entries
+            ],
+            "showdown_second": [
+                {
+                    "player": p.name,
+                    "cards": [_card_to_str(c) for c in p.cards],
+                    "hand_name": rank_name,
+                    "best_five": list(best_five),
+                }
+                for p, rank_name, best_five in self.showdown_entries_second
             ],
             "voluntary_show_players": sorted(voluntary_show),
             "over": self.over,
@@ -1203,6 +1327,7 @@ class Table(object):
         paced_runout=False,
         rake_pct=0.0,
         rake_cap=0,
+        should_run_it_twice=None,
     ):
         self.seats = (
             list(seats)
@@ -1219,6 +1344,7 @@ class Table(object):
         self.paced_runout = bool(paced_runout)
         self.rake_pct = max(0.0, float(rake_pct or 0.0))
         self.rake_cap = max(0, int(rake_cap or 0))
+        self.should_run_it_twice = should_run_it_twice
 
         self.hand_number = 0
         self.session_results = []
@@ -1257,6 +1383,7 @@ class Table(object):
             paced_runout=self.paced_runout,
             rake_pct=self.rake_pct,
             rake_cap=self.rake_cap,
+            should_run_it_twice=self.should_run_it_twice,
         )
         events = self.current_hand.start()
         if self.current_hand.phase == "HAND_OVER":

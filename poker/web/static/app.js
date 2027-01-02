@@ -240,6 +240,7 @@ const els = {
   styleBgSwatches: document.getElementById("style-bg-swatches"),
   potsBar: document.getElementById("pots-bar"),
   boardCards: document.getElementById("board-cards"),
+  boardCardsSecond: document.getElementById("board-cards-second"),
   statusBanner: document.getElementById("status-banner"),
   adminRevealWarning: document.getElementById("admin-reveal-warning"),
   sitoutFloatingBanner: document.getElementById("sitout-floating-banner"),
@@ -2560,7 +2561,30 @@ function renderBoardAndPots(table) {
         state.lastBoardKeys[i] = "empty";
       }
     }
-    if (table.paused) {
+    const isRit = Boolean(hand && hand.run_it_twice && Array.isArray(hand.board_second) && hand.board_second.length > 0);
+  const tableCenterEl = els.boardCards?.parentElement;
+  if (tableCenterEl) tableCenterEl.classList.toggle("is-rit", isRit);
+  if (els.boardCardsSecond) {
+    if (isRit) {
+      const ritKey = `${hand.hand_id}:${hand.board_second.join(",")}:${cardStyle}:${fourColor}`;
+      if (state.lastSecondBoardKey !== ritKey) {
+        state.lastSecondBoardKey = ritKey;
+        const cardsHtml = [];
+        for (let i = 0; i < 5; i++) {
+          const c = hand.board_second[i];
+          cardsHtml.push(c ? renderCardSVG(c, { style: cardStyle, fourColor }) : `<div class="board-slot"></div>`);
+        }
+        els.boardCardsSecond.innerHTML = `<span class="rit-board-tag">Run 2</span>${cardsHtml.join("")}`;
+      }
+      els.boardCardsSecond.classList.remove("hidden");
+    } else {
+      state.lastSecondBoardKey = "";
+      els.boardCardsSecond.innerHTML = "";
+      els.boardCardsSecond.classList.add("hidden");
+    }
+  }
+
+  if (table.paused) {
       const label = table.admin_frozen ? "FROZEN" : "PAUSED";
       els.statusBanner.textContent = `${label} — ${table.pause_reason || "Frozen by admin"}`;
     } else if (table.game_type === "tournament" && table.tournament?.status === "registering") {
@@ -2664,6 +2688,29 @@ function renderBoardAndPots(table) {
         boardSlotWrappers[i].innerHTML = `<div class="board-slot"></div>`;
       }
       state.lastBoardKeys[i] = key;
+    }
+  }
+
+  const isRit = Boolean(hand && hand.run_it_twice && Array.isArray(hand.board_second) && hand.board_second.length > 0);
+  const tableCenterEl = els.boardCards?.parentElement;
+  if (tableCenterEl) tableCenterEl.classList.toggle("is-rit", isRit);
+  if (els.boardCardsSecond) {
+    if (isRit) {
+      const ritKey = `${hand.hand_id}:${hand.board_second.join(",")}:${cardStyle}:${fourColor}`;
+      if (state.lastSecondBoardKey !== ritKey) {
+        state.lastSecondBoardKey = ritKey;
+        const cardsHtml = [];
+        for (let i = 0; i < 5; i++) {
+          const c = hand.board_second[i];
+          cardsHtml.push(c ? renderCardSVG(c, { style: cardStyle, fourColor }) : `<div class="board-slot"></div>`);
+        }
+        els.boardCardsSecond.innerHTML = `<span class="rit-board-tag">Run 2</span>${cardsHtml.join("")}`;
+      }
+      els.boardCardsSecond.classList.remove("hidden");
+    } else {
+      state.lastSecondBoardKey = "";
+      els.boardCardsSecond.innerHTML = "";
+      els.boardCardsSecond.classList.add("hidden");
     }
   }
 
@@ -3010,6 +3057,7 @@ function renderHistoryAndSeatPanel(table) {
     pendingIn: table.pending_sit_in,
     pendingTopUp,
     pendingOut: table.pending_leave,
+    ritPref: Boolean(table.run_it_twice_pref),
     maxAdd,
     wallet,
   });
@@ -3151,15 +3199,27 @@ function renderHistoryAndSeatPanel(table) {
               : `<button id="btn-sit-out" class="btn btn-ghost btn-sm" style="flex:1;" title="Sit out for up to 10 minutes while keeping your seat">Sit Out</button>`
           }
           <button id="btn-leave-table" class="btn btn-danger btn-sm">Leave</button>`;
+      const ritToggleHtml = !isTournSeat
+        ? `<label class="toggle-label" style="font-size:11.5px; margin-top:2px;" title="When all-in before the river, deal two boards and split the pot 50/50 (requires all all-in humans to opt in; bots auto-agree)">
+            <input type="checkbox" id="chk-run-it-twice" ${table.run_it_twice_pref ? "checked" : ""} />
+            <span>Run It Twice (All-In)</span>
+          </label>`
+        : "";
       els.seatPanel.innerHTML = `
         <div class="muted">${isTournSeat ? `Registered (${fmtMoney(table.human_buy_in)} entry).` : `Seated with buy-in <strong>${fmtMoney(table.human_buy_in)}</strong>.`}</div>
         ${isTournSeat ? "" : sitOutNotice}
         ${isTournSeat ? "" : topUpNotice}
         ${topUpControls}
+        ${ritToggleHtml}
         <div style="display:flex; gap:6px; margin-top:2px;">
           ${actionRowHtml}
         </div>
       `;
+      const chkRit = document.getElementById("chk-run-it-twice");
+      if (chkRit) {
+        chkRit.onchange = () =>
+          sendMsg({ type: "SET_RUN_IT_TWICE", table_id: table.table_id, enabled: chkRit.checked });
+      }
       const btnAdd = document.getElementById("btn-add-chips");
       if (btnAdd) {
         btnAdd.onclick = () => {

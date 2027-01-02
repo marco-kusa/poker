@@ -477,6 +477,7 @@ class LiveTable:
             clear_screen=False,
             rake_pct=self.rake_pct,
             rake_cap=self.rake_cap,
+            should_run_it_twice=self._should_run_it_twice,
         )
         if self.game_type == "tournament" and self.tournament_status == "registering":
             self.table.status = "waiting_for_players"
@@ -1992,6 +1993,31 @@ class LiveTable:
             "recent_rakes": recent_rakes,
         }
 
+    def _should_run_it_twice(self, active_players) -> bool:
+        """Cash-only Run It Twice: triggers when all active humans opted in (bots agree automatically)."""
+        if self.game_type != "cash" or self.is_simulation:
+            return False
+        active_humans = [p for p in active_players if not p.is_bot]
+        if not active_humans:
+            return False
+        return all(
+            bool((self.human_seats.get(p.name) or {}).get("run_it_twice"))
+            for p in active_humans
+        )
+
+    async def set_run_it_twice(self, username: str, enabled: bool):
+        """Toggle Run It Twice preference for a seated human on a cash table."""
+        if self.game_type != "cash":
+            raise InvalidActionError("Run It Twice is only available on cash tables")
+        async with self.controller.lock:
+            info = self.human_seats.get(username)
+            if info is None:
+                raise InvalidActionError(f"Not seated at {self.name}")
+            info["run_it_twice"] = bool(enabled)
+        await self.on_broadcast(
+            self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
+        )
+
     async def use_time_bank(self, username: str, seconds: float = TIME_BANK_STEP_SECONDS) -> dict:
         """Spend up to `seconds` from the player's reserve time bank to extend their active turn."""
         if self.paused:
@@ -2108,6 +2134,11 @@ class LiveTable:
             round(float(seat_info.get("time_bank", DEFAULT_TIME_BANK_SECONDS)), 1)
             if seat_info is not None
             else 0.0
+        )
+        state["run_it_twice_pref"] = (
+            bool(seat_info.get("run_it_twice"))
+            if (seat_info is not None and self.game_type == "cash")
+            else False
         )
         state["human_absent"] = bool(seat_info.get("absent")) if seat_info else False
         state["absent_players"] = sorted(

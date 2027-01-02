@@ -1378,6 +1378,10 @@ def create_app(
                     elif mtype == "USE_TIME_BANK":
                         lt = hub.room.get_table(table_id)
                         await lt.use_time_bank(username)
+                    elif mtype == "SET_RUN_IT_TWICE":
+                        lt = hub.room.get_table(table_id)
+                        await lt.set_run_it_twice(username, bool(msg.get("enabled", False)))
+                        hub.room.save_state()
                     elif mtype == "TABLE_CHAT":
                         lt = hub.room.get_table(table_id)
                         settings = hub.room.get_user_settings(username)

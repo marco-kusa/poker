@@ -1678,6 +1678,62 @@ class TestMultiUserWebRoom(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_run_it_twice_deals_two_boards_and_splits_pot_conserving_chips(self):
+        async def run():
+            async def noop_broadcast(_tid, _ev):
+                pass
+
+            room = PokerRoom(
+                table_configs=[],
+                on_broadcast=noop_broadcast,
+                bot_delay=None,
+                between_hand_delay=0.05,
+                state_store=None,
+            )
+            try:
+                room.create_user("alice", "secret", balance=5000)
+                room.create_user("bob", "secret", balance=5000)
+                lt = room.create_table(
+                    name="RIT Cash",
+                    small_blind=10,
+                    max_seats=2,
+                    human_only=True,
+                    rake_pct=0.0,
+                    rake_cap=0,
+                    created_by="admin",
+                )
+                await lt.sit_in("alice", 1000)
+                await lt.sit_in("bob", 1000)
+                await lt.set_run_it_twice("alice", True)
+                await lt.set_run_it_twice("bob", True)
+                self.assertTrue(lt.get_state("alice")["run_it_twice_pref"])
+
+                await lt.controller.start_next_hand()
+                a1 = lt.table.current_hand.current_actor.name
+                await lt.submit_action(a1, "AllIn")
+                a2 = lt.table.current_hand.current_actor.name
+                await lt.submit_action(a2, "AllIn")
+
+                hand = lt.table.current_hand
+                self.assertEqual(hand.phase, "HAND_OVER")
+                self.assertTrue(hand.run_it_twice)
+                self.assertEqual(len(hand.comcards), 5)
+                self.assertEqual(len(hand.comcards_second), 5)
+                # All 10 board cards across Run 1 and Run 2 must be distinct (dealt from same deck)
+                all_board = [str(c) for c in hand.comcards] + [str(c) for c in hand.comcards_second]
+                self.assertEqual(len(set(all_board)), 10)
+                # Total chips across both players strictly conserved (= 2000)
+                total_chips = sum(p.stack.value for p in lt.table.seats)
+                self.assertEqual(total_chips, 2000)
+                hdict = hand.to_dict(viewer="alice")
+                self.assertTrue(hdict["run_it_twice"])
+                self.assertEqual(len(hdict["board_second"]), 5)
+                self.assertEqual(len(hdict["showdown_second"]), 2)
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
