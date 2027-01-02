@@ -3999,11 +3999,7 @@ function renderTableChat(table, { forceScroll = false } = {}) {
       const timeStr = `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
       return `
         <div class="chat-msg${isSelf ? " is-self" : ""}">
-          <div class="chat-msg-meta">
-            <span><span class="chat-msg-sender ${senderCls}">${esc(m.display_name || m.user)}</span>${tagHtml}</span>
-            <span class="chat-msg-time">${timeStr}</span>
-          </div>
-          <div class="chat-msg-text">${esc(m.text)}</div>
+          <span class="chat-msg-time">${timeStr}</span><span class="chat-msg-sender ${senderCls}">${esc(m.display_name || m.user)}</span>${tagHtml}: <span class="chat-msg-text">${esc(m.text)}</span>
         </div>`;
     })
     .join("");

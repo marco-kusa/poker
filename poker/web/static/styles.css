@@ -2884,31 +2884,20 @@ body.is-resizing-sidebar * {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 4px 2px 8px;
+  gap: 2px;
+  padding: 2px 2px 6px;
 }
 
 .chat-msg {
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  padding: 6px 8px;
-  font-size: 12px;
-  line-height: 1.38;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  line-height: 1.32;
   word-break: break-word;
 }
 
 .chat-msg.is-self {
-  background: rgba(56, 189, 248, 0.08);
-  border-color: rgba(56, 189, 248, 0.22);
-}
-
-.chat-msg-meta {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 2px;
+  background: rgba(56, 189, 248, 0.06);
 }
 
 .chat-msg-sender {
@@ -2926,22 +2915,24 @@ body.is-resizing-sidebar * {
 }
 
 .chat-msg-tag {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: rgba(148, 163, 184, 0.16);
+  letter-spacing: 0.04em;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(148, 163, 184, 0.14);
   color: #94a3b8;
-  margin-left: 4px;
+  margin-left: 3px;
+  vertical-align: 1px;
 }
 
 .chat-msg-time {
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--text-muted);
+  opacity: 0.7;
   font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
+  margin-right: 4px;
 }
 
 .chat-msg-text {
@@ -2950,21 +2941,21 @@ body.is-resizing-sidebar * {
 
 .chat-quick-bar {
   display: flex;
-  gap: 5px;
-  padding: 6px 0 6px;
+  gap: 4px;
+  padding: 4px 0;
   border-top: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 
 .chat-quick-pill {
   flex: 1;
-  background: var(--bg-deep);
+  background: transparent;
   border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border-radius: 5px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  padding: 3px 6px;
+  padding: 2px 4px;
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
@@ -2977,7 +2968,7 @@ body.is-resizing-sidebar * {
 
 .chat-form {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -2986,10 +2977,10 @@ body.is-resizing-sidebar * {
   min-width: 0;
   background: var(--bg-deep);
   border: 1px solid var(--border-subtle);
-  border-radius: 7px;
+  border-radius: 6px;
   color: var(--text-main);
-  padding: 6px 9px;
-  font-size: 12px;
+  padding: 4px 8px;
+  font-size: 11.5px;
   outline: none;
 }
 
