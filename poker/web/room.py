@@ -8,7 +8,7 @@ from uuid import uuid4
 
 logger = logging.getLogger("poker.room")
 
-from poker.core.bot import BOT_NAMES, PokerBot
+from poker.core.bot import BOT_NAMES, BOT_SIGNATURE_STYLES, PokerBot
 from poker.core.controller import AsyncTableController
 from poker.core.engine import InvalidActionError, Player, Table
 from poker.core.gpu_engine import is_gpu_available
@@ -556,6 +556,7 @@ class LiveTable:
             bot_name,
             ValueContainer(stack_chips),
             agent=PokerBot(
+                style=BOT_SIGNATURE_STYLES.get(bot_name),
                 delay=self.bot_delay,
                 tracker=self.stats_tracker,
                 use_gpu=self.full_gpu and is_gpu_available(),

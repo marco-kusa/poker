@@ -50,7 +50,13 @@ BOT_NAMES = [
     "Hansen",
     "Laak",
     "Koon",
+    "SlickVic",
 ]
+
+# Optional signature styles pinned to specific bot characters
+BOT_SIGNATURE_STYLES = {
+    "SlickVic": "TRICKY_MANIAC",
+}
 
 # Winning-regular & realistic casino archetypes:
 # - tightness:      hand-selection strictness (higher = tighter)
@@ -107,6 +113,13 @@ STYLES = {
         "bluff_freq": 0.08,
         "call_looseness": 0.10,
         "trap_freq": 0.08,
+    },
+    "TRICKY_MANIAC": {
+        "tightness": -0.09,
+        "aggression": 0.90,
+        "bluff_freq": 0.44,
+        "call_looseness": 0.09,
+        "trap_freq": 0.38,
     },
 }
 
