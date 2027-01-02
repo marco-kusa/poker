@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b1017" />
   <title>Holdem.py — Multi-Table Poker Room</title>
-  <link rel="stylesheet" href="/static/styles.css?v=31" />
+  <link rel="stylesheet" href="/static/styles.css?v=32" />
 </head>
 <body>
   <!-- Full-Screen Login Gate (shown until authenticated) -->
@@ -704,6 +704,13 @@
                 <option value="0">Table Max</option>
               </select>
             </div>
+
+            <div class="form-field">
+              <label for="opt-winner-style">Winning Hand Style</label>
+              <select id="opt-winner-style" class="deck-select">
+                <option value="yellow">Yellow Glow</option>
+              </select>
+            </div>
           </div>
 
           <div class="options-toggles">
@@ -1110,6 +1117,13 @@
           </div>
         </div>
 
+        <div class="form-field">
+          <label>Winning Hand Style</label>
+          <div id="style-winner-pills" class="choice-pills">
+            <button type="button" class="choice-pill active" data-winner-style="yellow">Yellow Glow</button>
+          </div>
+        </div>
+
         <div class="modal-actions">
           <button type="button" id="btn-done-style-modal" class="btn btn-primary btn-sm">Done</button>
         </div>
@@ -1181,6 +1195,6 @@
   <!-- Error / Info Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/static/app.js?v=38"></script>
+  <script type="module" src="/static/app.js?v=39"></script>
 </body>
 </html>
