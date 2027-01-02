@@ -4303,6 +4303,7 @@ class PokerRoom:
                     "four_color": cur["default_four_color"],
                     "bg_theme": cur["default_bg_theme"],
                     "table_theme": cur["default_table_theme"],
+                    "winner_highlight_style": cur["winner_highlight_style"],
                     "reveal_cards": keep_reveal,
                 }
 
@@ -4327,6 +4328,9 @@ class PokerRoom:
         table_theme = prefs.get("table_theme", defaults["default_table_theme"])
         if table_theme not in VALID_TABLE_THEMES:
             table_theme = defaults["default_table_theme"]
+        winner_style = prefs.get("winner_highlight_style", defaults["winner_highlight_style"])
+        if winner_style not in VALID_WINNER_STYLES:
+            winner_style = defaults["winner_highlight_style"]
         four_color = prefs.get("four_color", defaults["default_four_color"])
         return {
             "card_style": style,
@@ -4334,6 +4338,7 @@ class PokerRoom:
             "four_color": bool(four_color),
             "bg_theme": bg_theme,
             "table_theme": table_theme,
+            "winner_highlight_style": winner_style,
             "reveal_cards": bool(prefs.get("reveal_cards", False)) if is_admin else False,
         }
 
@@ -4346,6 +4351,7 @@ class PokerRoom:
         four_color: Optional[bool] = None,
         bg_theme: Optional[str] = None,
         table_theme: Optional[str] = None,
+        winner_highlight_style: Optional[str] = None,
         reveal_cards: Optional[bool] = None,
     ) -> dict:
         self.get_table(table_id)
@@ -4370,6 +4376,10 @@ class PokerRoom:
             if table_theme not in VALID_TABLE_THEMES:
                 raise InvalidActionError(f"Unknown table theme: {table_theme!r}")
             current["table_theme"] = table_theme
+        if winner_highlight_style is not None:
+            if winner_highlight_style not in VALID_WINNER_STYLES:
+                raise InvalidActionError(f"Unknown winning hand style: {winner_highlight_style!r}")
+            current["winner_highlight_style"] = winner_highlight_style
         if reveal_cards is not None:
             if not is_admin:
                 raise InvalidActionError("Only admins can reveal all cards")
@@ -4384,6 +4394,7 @@ class PokerRoom:
             four_color=current["four_color"],
             bg_theme=current["bg_theme"],
             table_theme=current["table_theme"],
+            winner_highlight_style=current["winner_highlight_style"],
             reveal_cards=current["reveal_cards"],
         )
         self.save_state()
@@ -4410,6 +4421,7 @@ class PokerRoom:
         state["four_color"] = pref["four_color"]
         state["bg_theme"] = pref["bg_theme"]
         state["table_theme"] = pref["table_theme"]
+        state["winner_highlight_style"] = pref["winner_highlight_style"]
         state["reveal_cards"] = pref["reveal_cards"]
         state["admin_revealing"] = self.admins_revealing_table(table_id)
         state["disconnected_players"] = sorted(
@@ -4431,6 +4443,7 @@ class PokerRoom:
             s["four_color"] = pref["four_color"]
             s["bg_theme"] = pref["bg_theme"]
             s["table_theme"] = pref["table_theme"]
+            s["winner_highlight_style"] = pref["winner_highlight_style"]
             tables_summary.append(s)
 
         summary = {

@@ -1300,6 +1300,7 @@ def create_app(
                             four_color=msg.get("four_color"),
                             bg_theme=msg.get("bg_theme"),
                             table_theme=msg.get("table_theme"),
+                            winner_highlight_style=msg.get("winner_highlight_style"),
                             reveal_cards=msg.get("reveal_cards"),
                         )
                         # Notify all sockets when admin reveal_cards changes (for player warning);

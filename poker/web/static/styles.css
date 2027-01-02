@@ -3710,7 +3710,8 @@ body.is-resizing-sidebar * {
   justify-content: center;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-.style-menu-btn:hover {
+.style-menu-btn:hover,
+.style-menu-btn.is-active {
   background: var(--btn-ghost-hover);
   border-color: var(--gold);
   color: var(--gold);

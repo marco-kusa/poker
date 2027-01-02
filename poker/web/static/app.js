@@ -240,6 +240,7 @@ const els = {
   styleBackPills: document.getElementById("style-back-pills"),
   styleTableSwatches: document.getElementById("style-table-swatches"),
   styleBgSwatches: document.getElementById("style-bg-swatches"),
+  styleWinnerPills: document.getElementById("style-winner-pills"),
   potsBar: document.getElementById("pots-bar"),
   boardCards: document.getElementById("board-cards"),
   boardCardsSecond: document.getElementById("board-cards-second"),
@@ -3937,8 +3938,13 @@ function tickTurnTimer() {
 function applyTableThemes(table) {
   const bgTheme = table?.bg_theme || "midnight";
   const tableTheme = table?.table_theme || "emerald";
+  const winnerStyle =
+    table?.winner_highlight_style ||
+    state.room?.settings?.winner_highlight_style ||
+    "vintage";
   document.documentElement.dataset.bgTheme = bgTheme;
   document.documentElement.dataset.tableTheme = tableTheme;
+  applyWinnerHighlightStyle(winnerStyle);
 }
 
 function syncStyleModalUI(table) {
@@ -3948,6 +3954,10 @@ function syncStyleModalUI(table) {
   const fourColor = Boolean(table.four_color);
   const bgTheme = table.bg_theme || "midnight";
   const tableTheme = table.table_theme || "emerald";
+  const winnerStyle =
+    table.winner_highlight_style ||
+    state.room?.settings?.winner_highlight_style ||
+    "vintage";
 
   els.styleFrontPills.querySelectorAll("[data-front]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.front === front);
@@ -3961,6 +3971,11 @@ function syncStyleModalUI(table) {
   els.styleBgSwatches.querySelectorAll("[data-bg-theme]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.bgTheme === bgTheme);
   });
+  if (els.styleWinnerPills) {
+    els.styleWinnerPills.querySelectorAll("[data-winner-style]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.winnerStyle === winnerStyle);
+    });
+  }
 
   els.stylePreviewFront.innerHTML =
     renderCardSVG("A♠", { style: front, fourColor }) +
@@ -3972,11 +3987,19 @@ function openStyleModal() {
   const table = state.tableStates[state.selectedTab];
   if (!table) return;
   els.styleModal.classList.remove("hidden");
+  if (els.btnOpenStyleModal) {
+    els.btnOpenStyleModal.classList.add("is-active");
+    els.btnOpenStyleModal.setAttribute("aria-expanded", "true");
+  }
   syncStyleModalUI(table);
 }
 
 function closeStyleModal() {
   els.styleModal.classList.add("hidden");
+  if (els.btnOpenStyleModal) {
+    els.btnOpenStyleModal.classList.remove("is-active");
+    els.btnOpenStyleModal.setAttribute("aria-expanded", "false");
+  }
 }
 
 function renderTournamentHud(table) {
@@ -5692,7 +5715,13 @@ els.adminCreateForm?.addEventListener("submit", async (e) => {
 els.btnEmptyNewTable.addEventListener("click", openCreateTableModal);
 els.btnEmptyHistory.addEventListener("click", () => selectTab("admin"));
 
-els.btnOpenStyleModal.addEventListener("click", openStyleModal);
+els.btnOpenStyleModal.addEventListener("click", () => {
+  if (els.styleModal && !els.styleModal.classList.contains("hidden")) {
+    closeStyleModal();
+  } else {
+    openStyleModal();
+  }
+});
 if (els.btnRandomStyle) {
   els.btnRandomStyle.addEventListener("click", () => {
     const tableOpts = [...els.styleTableSwatches.querySelectorAll("[data-table-theme]")].map((b) => ({
@@ -5784,6 +5813,19 @@ els.styleBgSwatches.querySelectorAll("[data-bg-theme]").forEach((btn) => {
     });
   });
 });
+
+if (els.styleWinnerPills) {
+  els.styleWinnerPills.querySelectorAll("[data-winner-style]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!state.tableStates[state.selectedTab]) return;
+      sendMsg({
+        type: "UPDATE_TABLE_STYLE",
+        table_id: state.selectedTab,
+        winner_highlight_style: btn.dataset.winnerStyle,
+      });
+    });
+  });
+}
 
 els.tableFourColor.addEventListener("change", () => {
   if (!state.tableStates[state.selectedTab]) return;
