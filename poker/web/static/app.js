@@ -4083,7 +4083,13 @@ function renderBankrollScreen() {
   els.earningsChart.innerHTML = renderEarningsChartSVG(b.equity_curve);
 
   els.activeSeatsCount.textContent = `${b.active_seats.length} seated`;
-  if (!b.active_seats.length) {
+  const activeSeatsKey = JSON.stringify({
+    seats: b.active_seats,
+    bal: b.balance,
+    tables: (state.room.tables || []).map((t) => [t.id, t.default_buy_in, t.human_absent]),
+  });
+  if (canRewriteAdminSection(els.activeSeatsList, "bankroll_seats", activeSeatsKey)) {
+    if (!b.active_seats.length) {
     els.activeSeatsList.innerHTML = `
       <div class="muted" style="font-size:13px;">You are not seated at any table yet. Pick a table from the top bar or click below:</div>
       <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
@@ -4158,9 +4164,12 @@ function renderBankrollScreen() {
         });
     });
   }
+  }
 
   const ledger = [...(b.ledger || [])].reverse();
-  if (!ledger.length) {
+  const ledgerKey = JSON.stringify(ledger.slice(0, 60));
+  if (canRewriteAdminSection(els.ledgerList, "bankroll_ledger", ledgerKey)) {
+    if (!ledger.length) {
     els.ledgerList.innerHTML = `<div class="muted" style="font-size:12px;">No buy-ins, cash-outs, or hands recorded yet.</div>`;
   } else {
     els.ledgerList.innerHTML = ledger
@@ -4204,6 +4213,7 @@ function renderBankrollScreen() {
           </div>`;
       })
       .join("");
+    }
   }
 }
 
@@ -4316,7 +4326,7 @@ function canRewriteAdminSection(el, keyName, nextKey, force = false) {
   if (!state.adminRenderKeys) state.adminRenderKeys = {};
   if (!force) {
     if (state.adminRenderKeys[keyName] === nextKey) return false;
-    if (el.querySelector("button:hover, a:hover")) return false;
+    if (el.querySelector("button:hover, a:hover, label:hover, input:hover")) return false;
   }
   state.adminRenderKeys[keyName] = nextKey;
   return true;
@@ -4862,6 +4872,16 @@ function renderTablesLobby() {
     els.btnTablesDeleteAll.disabled = tables.length === 0;
   }
 
+  const lobbyKey = JSON.stringify({
+    tables: tables.map((t) => [
+      t.id, t.name, t.game_type, t.blinds, t.max_seats, t.seat_count,
+      t.hand_number, t.street, t.human_seated, t.human_stack, t.pending_sit_in,
+      t.paused, t.full_gpu, t.human_only, t.pending_close,
+    ]),
+    opened: state.openedTableIds,
+    isAdmin,
+  });
+  if (canRewriteAdminSection(els.tablesLobbyList, "tables_lobby", lobbyKey)) {
   if (!tables.length) {
     els.tablesLobbyList.innerHTML = `<div class="muted" style="font-size:12px;">No active tables right now. Click "+ New Table" to start one.</div>`;
   } else {
@@ -4976,6 +4996,7 @@ function renderTablesLobby() {
       }
     };
   });
+  }
   }
 
   // Render past/archived tables the current user participated in
