@@ -1767,20 +1767,20 @@ class LiveTable:
                 self.id,
                 {"type": "TABLE_CHAT", "table_id": self.id, "message": msg},
             )
-            if allow_followup and random.random() < 0.35:
+            if allow_followup and random.random() < 0.52:
                 other_bots = [p.name for p in self.table.seats if p.is_bot and p.name != bot_name]
                 if other_bots:
                     responder = random.choice(other_bots)
                     followup_prompt = (
                         f"Table: {self.name} ({self._blinds_label()} {self.game_type}).\n"
                         f"{bot_name} just said in table chat: \"{line}\"\n"
-                        f"Reply briefly to {bot_name} with one witty, in-character poker remark."
+                        f"Chirp back at {bot_name} in character — needle, roast, or react bluntly in one short line."
                     )
                     asyncio.create_task(
                         self._emit_bot_chat(
                             responder,
                             followup_prompt,
-                            delay=random.uniform(3.5, 6.5),
+                            delay=random.uniform(3.0, 5.8),
                             allow_followup=False,
                         )
                     )
@@ -1790,20 +1790,20 @@ class LiveTable:
             logger.exception("Failed emitting bot chat for %s on %s", bot_name, self.id)
 
     def _maybe_schedule_bot_chat_for_action(self, event: dict, hand):
-        """Occasional mid-hand bot reactions to All-In shoves or huge raises."""
+        """Mid-hand bot reactions to All-In shoves or big raises."""
         if hand is None:
             return
         action = event.get("action")
         amount = int(event.get("amount") or 0)
         actor_name = event.get("player", "")
         is_allin = action == "AllIn"
-        is_huge_raise = action in ("Raise", "Bet") and amount >= self.big_blind * 10
+        is_huge_raise = action in ("Raise", "Bet") and amount >= self.big_blind * 8
         if not (is_allin or is_huge_raise):
             return
         now = time.time()
-        if now - self._last_bot_chat_at < 18.0:
+        if now - self._last_bot_chat_at < 10.0:
             return
-        prob = 0.42 if is_allin else 0.18
+        prob = 0.58 if is_allin else 0.28
         if random.random() > prob:
             return
         # Pick another bot still in the hand (or any other seated bot) to react
@@ -1826,23 +1826,23 @@ class LiveTable:
             f"Table: {self.name} ({self._blinds_label()} {self.game_type}). "
             f"Mid-hand on {street} (board: {board_str}, pot: {pot_total}), "
             f"{actor_name} just {act_desc}!\n"
-            f"React in character with one short poker table remark."
+            f"React in character with one sharp, unfiltered poker table remark."
         )
         asyncio.create_task(
-            self._emit_bot_chat(chosen, prompt, delay=random.uniform(2.0, 4.2), allow_followup=False)
+            self._emit_bot_chat(chosen, prompt, delay=random.uniform(1.8, 3.8), allow_followup=is_allin)
         )
 
     def _maybe_schedule_bot_chat_for_hand(self, hand, all_p, gross_pot: int):
         now = time.time()
-        if now - self._last_bot_chat_at < 18.0:
+        if now - self._last_bot_chat_at < 10.0:
             return
         bots_in_hand = [p for p in all_p if p.is_bot]
         if not bots_in_hand:
             return
         is_showdown = not hand.over and bool(hand.showdown_entries)
         voluntary_show = set(getattr(hand, "voluntary_show_players", set()) or set())
-        big_pot = gross_pot >= self.big_blind * 12
-        prob = 0.50 if voluntary_show else (0.42 if (is_showdown or big_pot) else 0.14)
+        big_pot = gross_pot >= self.big_blind * 10
+        prob = 0.65 if voluntary_show else (0.58 if (is_showdown or big_pot) else 0.24)
         if random.random() > prob:
             return
 
@@ -1906,17 +1906,17 @@ class LiveTable:
             chosen = random.choice(mentioned)
             direct_instruction = (
                 f"{sender_name} just addressed you directly in table chat: \"{text}\"\n"
-                f"Reply directly to {sender_name} in character, reacting specifically to what they said to you."
+                f"Fire back at {sender_name} in character — banter, needle, or clap back bluntly."
             )
         else:
-            if now - self._last_bot_chat_at < 5.0:
+            if now - self._last_bot_chat_at < 4.5:
                 return
-            if random.random() > 0.70:
+            if random.random() > 0.80:
                 return
             chosen = random.choice(seated_bots)
             direct_instruction = (
                 f"{sender_name} just said in table chat: \"{text}\"\n"
-                f"Reply naturally to {sender_name} in one short poker table chat line."
+                f"Chirp back at {sender_name} in character with one sharp poker table chat line."
             )
         self._last_bot_chat_at = now
         recent_chat = "\n".join(
@@ -1929,7 +1929,12 @@ class LiveTable:
             + direct_instruction
         )
         asyncio.create_task(
-            self._emit_bot_chat(chosen.name, prompt, delay=random.uniform(3.5, 7.5))
+            self._emit_bot_chat(
+                chosen.name,
+                prompt,
+                delay=random.uniform(3.0, 6.8),
+                allow_followup=True,
+            )
         )
 
     def get_rake_stats(self) -> dict:
