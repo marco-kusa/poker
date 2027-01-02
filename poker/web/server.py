@@ -114,6 +114,7 @@ class WebRoomHub(object):
         self.asset_version: str = str(int(time.time()))
         self.auto_reload_assets: bool = False
         self._watch_task: Optional[asyncio.Task] = None
+        self._llm_autoload_task: Optional[asyncio.Task] = None
         self._asset_mtimes: Dict[str, float] = {}
         store = StateStore(data_dir) if data_dir is not None else None
         self.room = PokerRoom(
@@ -128,9 +129,30 @@ class WebRoomHub(object):
 
     def start(self):
         self.room.start()
+        if self._llm_autoload_task is None or self._llm_autoload_task.done():
+            self._llm_autoload_task = asyncio.create_task(self._autoload_llm_chat())
+
+    async def _autoload_llm_chat(self):
+        try:
+            if not bot_chat_llm._libraries_available():
+                return
+            if not bot_chat_llm._is_model_cached(bot_chat_llm.model_id):
+                return
+            st = await bot_chat_llm.load(
+                model_id=bot_chat_llm.model_id,
+                device=bot_chat_llm.device,
+            )
+            if st.get("status") == "loaded":
+                await self.broadcast_sync_all()
+        except asyncio.CancelledError:
+            return
+        except Exception:
+            pass
 
     async def close(self):
         self.set_auto_reload(False)
+        if self._llm_autoload_task is not None and not self._llm_autoload_task.done():
+            self._llm_autoload_task.cancel()
         await self.room.close()
 
     def _scan_asset_mtimes(self) -> Dict[str, float]:
@@ -758,6 +780,7 @@ def create_app(
     async def api_admin_load_llm_chat(body: LlmChatLoadBody, request: Request):
         _require_admin(request)
         status = await bot_chat_llm.load(model_id=body.model_id, device=body.device)
+        hub.room.save_state()
         await hub.broadcast_sync_all()
         return {"llm": status}
 

@@ -2451,6 +2451,10 @@ class PokerRoom:
         self.user_table_prefs: Dict[str, Dict[str, dict]] = {}
         # Per-user profile & default options (decoupled table display_name + defaults)
         self.user_settings: Dict[str, dict] = {}
+        self.llm_chat_prefs: dict = {
+            "model_id": bot_chat_llm.model_id,
+            "device": bot_chat_llm.device,
+        }
         self.connected_users: Set[str] = set()
 
         restored = self.state_store.load() if self.state_store is not None else None
@@ -2466,6 +2470,16 @@ class PokerRoom:
             self.archived_tables = dict(restored.get("archived_tables", {}))
             self.user_table_prefs = dict(restored.get("user_table_prefs", {}))
             self.user_settings = dict(restored.get("user_settings", {}))
+            saved_llm = restored.get("llm_chat_prefs")
+            if isinstance(saved_llm, dict):
+                if saved_llm.get("model_id"):
+                    bot_chat_llm.model_id = str(saved_llm["model_id"])
+                if saved_llm.get("device"):
+                    bot_chat_llm.device = str(saved_llm["device"])
+                self.llm_chat_prefs = {
+                    "model_id": bot_chat_llm.model_id,
+                    "device": bot_chat_llm.device,
+                }
             for uname in self.auth.users:
                 self._ensure_bankroll(uname)
             for t_snap in restored["tables"]:
@@ -2581,6 +2595,10 @@ class PokerRoom:
             "archived_tables": dict(self.archived_tables),
             "user_table_prefs": dict(self.user_table_prefs),
             "user_settings": dict(self.user_settings),
+            "llm_chat_prefs": {
+                "model_id": bot_chat_llm.model_id,
+                "device": bot_chat_llm.device,
+            },
         }
         self.state_store.save_atomic(snapshot)
 
