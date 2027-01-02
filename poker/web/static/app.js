@@ -5722,6 +5722,13 @@ els.btnOpenStyleModal.addEventListener("click", () => {
     openStyleModal();
   }
 });
+
+document.addEventListener("pointerdown", (e) => {
+  if (!els.styleModal || els.styleModal.classList.contains("hidden")) return;
+  if (els.styleModalCard && els.styleModalCard.contains(e.target)) return;
+  if (els.btnOpenStyleModal && els.btnOpenStyleModal.contains(e.target)) return;
+  closeStyleModal();
+});
 if (els.btnRandomStyle) {
   els.btnRandomStyle.addEventListener("click", () => {
     const tableOpts = [...els.styleTableSwatches.querySelectorAll("[data-table-theme]")].map((b) => ({
