@@ -892,6 +892,18 @@
           </label>
         </div>
 
+        <div id="table-bot-picker-field" class="form-field">
+          <div class="bot-picker-header">
+            <label style="margin:0;">Bot Lineup <span id="bot-picker-count" class="muted" style="font-weight:500;">(6 / 6)</span></label>
+            <div class="bot-picker-actions">
+              <button type="button" id="btn-randomize-bots" class="btn btn-ghost btn-sm">🎲 Random</button>
+              <button type="button" id="btn-clear-bots" class="btn btn-ghost btn-sm">Clear</button>
+            </div>
+          </div>
+          <div id="bot-picker-grid" class="bot-picker-grid"></div>
+          <span class="muted" style="font-size:11px;">Click bots to pick manually, or use Random to populate. Empty slots auto-fill randomly.</span>
+        </div>
+
         <div id="table-gpu-field" class="form-field">
           <label class="toggle-label" style="text-transform:none; letter-spacing:0; font-size:12px;">
             <input id="new-table-full-gpu" type="checkbox" />

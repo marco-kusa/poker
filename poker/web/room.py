@@ -465,8 +465,12 @@ class LiveTable:
                 if self.game_type == "tournament"
                 else (0 if self.human_only else self.max_seats)
             )
-            for _ in range(initial_bot_target):
-                bot = self._make_bot()
+            preferred_bots = list(config.get("selected_bots") or [])
+            for idx in range(initial_bot_target):
+                pref = preferred_bots[idx] if idx < len(preferred_bots) else None
+                bot = self._make_bot(preferred_name=pref)
+                if bot is None and pref is not None:
+                    bot = self._make_bot()
                 if bot is None:
                     break
                 seats.append(bot)
@@ -522,7 +526,7 @@ class LiveTable:
             bot.stack.value = 0
             self.get_bot_bankroll(bot.name).deposit_cash_out(amt, self.id, self.name)
 
-    def _make_bot(self) -> Optional[Player]:
+    def _make_bot(self, preferred_name: Optional[str] = None) -> Optional[Player]:
         used = (
             {p.name for p in self.table.seats}
             if hasattr(self, "table") and self.table is not None
@@ -531,14 +535,22 @@ class LiveTable:
         used |= set(self.human_seats.keys()) | set(self.pending_sit_ins.keys())
         min_needed = self.tournament_buy_in if self.game_type == "tournament" else self.min_buy_in
         bot_name = None
-        for _ in range(len(self._name_pool)):
-            candidate = self._name_pool[self._bot_counter % len(self._name_pool)]
-            self._bot_counter += 1
-            if candidate in used:
-                continue
-            if self.get_bot_bankroll(candidate).balance >= min_needed:
-                bot_name = candidate
-                break
+        if (
+            preferred_name
+            and preferred_name in BOT_NAMES
+            and preferred_name not in used
+            and self.get_bot_bankroll(preferred_name).balance >= min_needed
+        ):
+            bot_name = preferred_name
+        else:
+            for _ in range(len(self._name_pool)):
+                candidate = self._name_pool[self._bot_counter % len(self._name_pool)]
+                self._bot_counter += 1
+                if candidate in used:
+                    continue
+                if self.get_bot_bankroll(candidate).balance >= min_needed:
+                    bot_name = candidate
+                    break
         if bot_name is None:
             return None
         br = self.get_bot_bankroll(bot_name)
@@ -3081,6 +3093,7 @@ class PokerRoom:
         allow_rebuy: bool = False,
         late_reg_levels: int = 2,
         bot_count: Optional[int] = None,
+        selected_bots: Optional[List[str]] = None,
         full_gpu: bool = False,
         rake_pct: Optional[float] = None,
         rake_cap: Optional[int] = None,
@@ -3185,6 +3198,10 @@ class PokerRoom:
             "allow_rebuy": bool(allow_rebuy),
             "late_reg_levels": max(0, int(late_reg_levels)),
             "bot_count": resolved_bots,
+            "selected_bots": [
+                b for b in dict.fromkeys(selected_bots or [])
+                if isinstance(b, str) and b in BOT_NAMES
+            ][:resolved_bots],
             "rake_pct": (
                 max(0.0, min(MAX_RAKE_PCT, round(float(rake_pct), 2)))
                 if (game_type == "cash" and rake_pct is not None)
@@ -4299,6 +4316,7 @@ class PokerRoom:
             "display_name": self.get_display_name(viewer),
             "display_names": self.get_display_names_map(),
             "settings": self.get_user_settings(viewer),
+            "bot_roster": list(BOT_NAMES),
             "is_admin": is_admin,
             "tables": tables_summary,
             "my_archived_tables": self.list_user_archived_tables(viewer),

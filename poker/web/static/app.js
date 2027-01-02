@@ -327,6 +327,11 @@ const els = {
   newTableRakeCap: document.getElementById("new-table-rake-cap"),
   newTableRakeHint: document.getElementById("new-table-rake-hint"),
   newTableHumanOnly: document.getElementById("new-table-human-only"),
+  tableBotPickerField: document.getElementById("table-bot-picker-field"),
+  botPickerCount: document.getElementById("bot-picker-count"),
+  botPickerGrid: document.getElementById("bot-picker-grid"),
+  btnRandomizeBots: document.getElementById("btn-randomize-bots"),
+  btnClearBots: document.getElementById("btn-clear-bots"),
   newTableFullGpu: document.getElementById("new-table-full-gpu"),
   tableGpuField: document.getElementById("table-gpu-field"),
   blindPresets: document.getElementById("blind-presets"),
@@ -6203,6 +6208,86 @@ function setModalGameType(type) {
     syncTournamentModalDerived();
   }
   syncTableGpuOptionAvailability();
+  syncBotPickerLimit();
+}
+
+const selectedModalBots = new Set();
+
+function getModalBotTargetCount() {
+  if (selectedGameType === "tournament") {
+    return Math.max(0, Math.min(selectedSeatCount, Math.trunc(Number(els.newTournBots?.value ?? 0))));
+  }
+  if (els.newTableHumanOnly?.checked) return 0;
+  return selectedSeatCount;
+}
+
+function getAvailableBotRoster() {
+  const roster = state.room?.bot_roster;
+  if (Array.isArray(roster) && roster.length > 0) return roster;
+  return [
+    "Negreanu", "Ivey", "Jungleman", "Moneymaker", "Hellmuth", "Brunson",
+    "Dwan", "Galfond", "Antonius", "Polk", "Seidel", "Esfandiari",
+    "Selbst", "Mercier", "Chidwick", "Holz", "Kenney", "Foxen",
+    "Haxton", "Bonomo", "Mateos", "Hansen", "Laak", "Koon", "SlickVic",
+  ];
+}
+
+function randomizeBotSelection() {
+  selectedModalBots.clear();
+  const target = getModalBotTargetCount();
+  const pool = [...getAvailableBotRoster()];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  for (let i = 0; i < Math.min(target, pool.length); i++) {
+    selectedModalBots.add(pool[i]);
+  }
+  renderBotPicker();
+}
+
+function syncBotPickerLimit() {
+  const target = getModalBotTargetCount();
+  if (selectedModalBots.size > target) {
+    const keep = Array.from(selectedModalBots).slice(0, target);
+    selectedModalBots.clear();
+    keep.forEach((b) => selectedModalBots.add(b));
+  }
+  renderBotPicker();
+}
+
+function renderBotPicker() {
+  if (!els.tableBotPickerField || !els.botPickerGrid) return;
+  const target = getModalBotTargetCount();
+  els.tableBotPickerField.classList.toggle("hidden", target <= 0);
+  if (els.botPickerCount) {
+    els.botPickerCount.textContent = `(${selectedModalBots.size} / ${target} selected)`;
+  }
+  if (target <= 0) return;
+  const roster = getAvailableBotRoster();
+  els.botPickerGrid.innerHTML = "";
+  for (const name of roster) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const isSel = selectedModalBots.has(name);
+    btn.className = "bot-pick-pill" + (isSel ? " is-selected" : "") + (name === "SlickVic" ? " is-maniac" : "");
+    btn.textContent = name === "SlickVic" ? "🔥 SlickVic" : name;
+    btn.title = name === "SlickVic" ? "Loose, hyper-aggressive tricky maniac" : `Toggle ${name}`;
+    btn.addEventListener("click", () => {
+      if (selectedModalBots.has(name)) {
+        selectedModalBots.delete(name);
+      } else {
+        const limit = getModalBotTargetCount();
+        if (selectedModalBots.size >= limit) {
+          showToast(`Max ${limit} bots for this table — deselect one first`);
+          return;
+        }
+        selectedModalBots.add(name);
+      }
+      renderBotPicker();
+    });
+    els.botPickerGrid.appendChild(btn);
+  }
 }
 
 function openCreateTableModal() {
@@ -6254,6 +6339,7 @@ function openCreateTableModal() {
   syncModalBlindDerived(10);
   syncTournamentModalDerived();
   syncTableGpuOptionAvailability();
+  randomizeBotSelection();
   els.createModal.classList.remove("hidden");
   requestAnimationFrame(() => {
     els.newTableName.focus();
@@ -6307,10 +6393,23 @@ if (els.tournSpeedPresets) {
     inp.addEventListener("input", () => {
       syncTournamentModalDerived();
       syncTableGpuOptionAvailability();
+      syncBotPickerLimit();
     });
 });
 if (els.newTableHumanOnly) {
-  els.newTableHumanOnly.addEventListener("change", syncTableGpuOptionAvailability);
+  els.newTableHumanOnly.addEventListener("change", () => {
+    syncTableGpuOptionAvailability();
+    syncBotPickerLimit();
+  });
+}
+if (els.btnRandomizeBots) {
+  els.btnRandomizeBots.addEventListener("click", randomizeBotSelection);
+}
+if (els.btnClearBots) {
+  els.btnClearBots.addEventListener("click", () => {
+    selectedModalBots.clear();
+    renderBotPicker();
+  });
 }
 
 els.blindPresets.querySelectorAll(".choice-pill").forEach((btn) => {
@@ -6341,6 +6440,7 @@ els.seatCountPills.querySelectorAll(".choice-pill").forEach((btn) => {
       b.classList.toggle("active", b === btn);
     });
     syncTournamentModalDerived();
+    syncBotPickerLimit();
   });
 });
 
@@ -6365,6 +6465,7 @@ els.createForm.addEventListener("submit", (e) => {
       small_blind: sb,
       max_seats: selectedSeatCount,
       bot_count: bots,
+      selected_bots: bots > 0 ? Array.from(selectedModalBots).slice(0, bots) : [],
       default_buy_in: buyIn,
       starting_chips: chips,
       blind_level_minutes: lvlMins,
@@ -6392,6 +6493,7 @@ els.createForm.addEventListener("submit", (e) => {
     game_type: "cash",
     small_blind: sb,
     max_seats: selectedSeatCount,
+    selected_bots: !isHumanOnly ? Array.from(selectedModalBots).slice(0, selectedSeatCount) : [],
     default_buy_in: buyIn,
     max_buy_in: maxBuyIn,
     human_only: isHumanOnly,

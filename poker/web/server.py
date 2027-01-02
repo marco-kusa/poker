@@ -1257,6 +1257,12 @@ def create_app(
                         except (TypeError, ValueError):
                             raise InvalidActionError("Invalid table numeric parameters")
 
+                        raw_selected_bots = msg.get("selected_bots")
+                        selected_bots = (
+                            [str(b) for b in raw_selected_bots if isinstance(b, str)]
+                            if isinstance(raw_selected_bots, list)
+                            else None
+                        )
                         lt = hub.room.create_table(
                             name=name,
                             small_blind=sb,
@@ -1271,6 +1277,7 @@ def create_app(
                             allow_rebuy=allow_rebuy,
                             late_reg_levels=late_reg_levels,
                             bot_count=bot_count,
+                            selected_bots=selected_bots,
                             full_gpu=bool(msg.get("full_gpu", False)),
                             rake_pct=rake_pct,
                             rake_cap=rake_cap,
