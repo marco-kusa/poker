@@ -3981,6 +3981,49 @@ function syncStyleModalUI(table) {
     renderCardSVG("A♠", { style: front, fourColor }) +
     renderCardSVG(front === "tarot" ? "Q♦" : "Q♥", { style: front, fourColor });
   els.stylePreviewBack.innerHTML = renderCardBack({ style: back });
+  if (state._winnerPreviewUntil && Date.now() < state._winnerPreviewUntil) {
+    els.stylePreviewFront.querySelectorAll(".playing-card").forEach((c) => {
+      c.classList.add("card-win-highlight");
+    });
+    els.stylePreviewBack.querySelectorAll(".playing-card").forEach((c) => {
+      c.classList.add("card-win-dim");
+    });
+  }
+}
+
+function triggerWinnerStylePreview(style) {
+  applyWinnerHighlightStyle(style);
+  if (state._winnerPreviewTimer) {
+    clearTimeout(state._winnerPreviewTimer);
+    state._winnerPreviewTimer = null;
+  }
+  state._winnerPreviewUntil = Date.now() + 3200;
+  if (els.stylePreviewFront) {
+    els.stylePreviewFront.querySelectorAll(".playing-card").forEach((c) => {
+      c.classList.remove("card-win-highlight");
+      void c.offsetWidth;
+      c.classList.add("card-win-highlight");
+    });
+  }
+  if (els.stylePreviewBack) {
+    els.stylePreviewBack.querySelectorAll(".playing-card").forEach((c) => {
+      c.classList.add("card-win-dim");
+    });
+  }
+  state._winnerPreviewTimer = setTimeout(() => {
+    state._winnerPreviewUntil = 0;
+    state._winnerPreviewTimer = null;
+    if (els.stylePreviewFront) {
+      els.stylePreviewFront.querySelectorAll(".playing-card").forEach((c) => {
+        c.classList.remove("card-win-highlight");
+      });
+    }
+    if (els.stylePreviewBack) {
+      els.stylePreviewBack.querySelectorAll(".playing-card").forEach((c) => {
+        c.classList.remove("card-win-dim");
+      });
+    }
+  }, 3200);
 }
 
 function openStyleModal() {
@@ -5833,10 +5876,15 @@ if (els.styleWinnerPills) {
   els.styleWinnerPills.querySelectorAll("[data-winner-style]").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (!state.tableStates[state.selectedTab]) return;
+      const chosen = btn.dataset.winnerStyle;
+      els.styleWinnerPills.querySelectorAll("[data-winner-style]").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+      triggerWinnerStylePreview(chosen);
       sendMsg({
         type: "UPDATE_TABLE_STYLE",
         table_id: state.selectedTab,
-        winner_highlight_style: btn.dataset.winnerStyle,
+        winner_highlight_style: chosen,
       });
     });
   });
