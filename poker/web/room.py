@@ -2527,6 +2527,9 @@ class LiveTable:
         lt.table.status = t_snap["status"]
         lt.table.session_over_reason = t_snap["session_over_reason"]
         lt.table.current_hand = t_snap["current_hand"]
+        lt.table.should_run_it_twice = lt._should_run_it_twice
+        if lt.table.current_hand is not None:
+            lt.table.current_hand.should_run_it_twice = lt._should_run_it_twice
         if lt.table.current_hand is not None:
             lt.table.current_hand.event_bus = lt.table.event_bus
 
