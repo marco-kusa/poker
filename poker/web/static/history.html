@@ -155,6 +155,96 @@
       display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: #cbd5e1;
     }
     .filter-count { margin-left: auto; color: #8b98ab; font-size: 12px; }
+    .btn-replay {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 11px; border-radius: 7px; border: 1px solid rgba(229,193,108,0.45);
+      background: rgba(229,193,108,0.12); color: #f3d27a;
+      font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+    .btn-replay:hover { background: rgba(229,193,108,0.22); }
+
+    /* Visual Hand Replayer Modal */
+    .replayer-backdrop {
+      position: fixed; inset: 0; z-index: 200;
+      background: rgba(5, 8, 14, 0.82); backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .replayer-backdrop.hidden { display: none; }
+    .replayer-modal {
+      width: min(880px, 100%); max-height: 94vh; overflow-y: auto;
+      background: #121924; border: 1px solid rgba(229,193,108,0.38);
+      border-radius: 16px; padding: 16px 18px;
+      box-shadow: 0 28px 70px rgba(0,0,0,0.7);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .replayer-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .replayer-stage {
+      position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 320px;
+      border-radius: 14px; background: radial-gradient(circle at 50% 45%, #172334, #0a1019);
+      border: 1px solid rgba(255,255,255,0.08); overflow: hidden;
+    }
+    .replayer-felt {
+      position: absolute; inset: 14% 11%; border-radius: 999px;
+      background: radial-gradient(ellipse at center, #1d7548 0%, #125634 60%, #0a341f 100%);
+      border: 8px solid #3c2214;
+      box-shadow: inset 0 0 28px rgba(0,0,0,0.6), 0 12px 30px rgba(0,0,0,0.55);
+    }
+    .replayer-center {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 4;
+    }
+    .replayer-pot {
+      font-size: 16px; font-weight: 800; color: #fef08a;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.9);
+      font-variant-numeric: tabular-nums;
+    }
+    .replayer-board {
+      display: flex; align-items: center; gap: 6px; min-height: 36px;
+    }
+    .replayer-seat {
+      position: absolute; transform: translate(-50%, -50%); z-index: 6;
+      min-width: 112px; max-width: 148px; padding: 6px 9px; border-radius: 9px;
+      background: rgba(13, 19, 30, 0.94); border: 1.5px solid rgba(255,255,255,0.14);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.55); text-align: center;
+      transition: border-color 0.18s, opacity 0.18s, box-shadow 0.18s;
+    }
+    .replayer-seat.is-actor {
+      border-color: #e5c16c; box-shadow: 0 0 16px rgba(229,193,108,0.45);
+    }
+    .replayer-seat.is-winner {
+      border-color: #2ecc71; box-shadow: 0 0 16px rgba(46,204,113,0.45);
+    }
+    .replayer-seat.is-folded { opacity: 0.48; }
+    .replayer-seat-name { font-size: 11.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .replayer-seat-pos { font-size: 9.5px; color: #8b98ab; text-transform: uppercase; letter-spacing: 0.04em; }
+    .replayer-seat-stack { font-size: 12px; font-weight: 700; color: #2ecc71; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .replayer-seat-cards { display: flex; justify-content: center; gap: 3px; margin-bottom: 4px; }
+    .replayer-seat-act {
+      margin-top: 3px; font-size: 10px; font-weight: 800; color: #fde68a;
+      text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    .replayer-banner {
+      padding: 8px 12px; border-radius: 8px; background: #0b1017;
+      border: 1px solid rgba(255,255,255,0.08); font-size: 13px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .replayer-controls {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    }
+    .replayer-controls button, .replayer-controls select {
+      background: rgba(255,255,255,0.08); color: #eef2f7;
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 7px;
+      padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .replayer-controls button.is-primary {
+      background: rgba(229,193,108,0.2); border-color: rgba(229,193,108,0.55); color: #fde68a;
+    }
+    .replayer-controls button:disabled { opacity: 0.4; cursor: default; }
+    .replayer-scrubber { flex: 1 1 160px; accent-color: #e5c16c; cursor: pointer; }
+    .replayer-streets { display: flex; gap: 5px; flex-wrap: wrap; }
+    .replayer-streets button { padding: 4px 8px; font-size: 11px; }
   </style>
 </head>
 <body>
@@ -185,6 +275,46 @@
       <span id="filter-count" class="filter-count"></span>
     </div>
     <div id="hands-container" style="display:flex; flex-direction:column; gap:14px;"></div>
+  </div>
+
+  <!-- Interactive Hand Replayer Modal -->
+  <div id="replayer-backdrop" class="replayer-backdrop hidden" role="dialog" aria-modal="true" aria-label="Hand Replayer">
+    <div class="replayer-modal">
+      <div class="replayer-head">
+        <div>
+          <h3 id="replayer-title">Hand Replayer</h3>
+          <div id="replayer-sub" class="muted" style="font-size:12px;"></div>
+        </div>
+        <button id="btn-replayer-close" type="button" class="btn" style="cursor:pointer; border:none;">✕ Close</button>
+      </div>
+      <div id="replayer-stage" class="replayer-stage">
+        <div class="replayer-felt"></div>
+        <div class="replayer-center">
+          <div id="replayer-pot" class="replayer-pot">Pot: $0</div>
+          <div id="replayer-board" class="replayer-board"></div>
+        </div>
+        <div id="replayer-seats"></div>
+      </div>
+      <div class="replayer-banner">
+        <span id="replayer-step-desc">Deal</span>
+        <span id="replayer-step-counter" class="muted" style="font-variant-numeric:tabular-nums;">Step 0 / 0</span>
+      </div>
+      <div class="replayer-controls">
+        <button id="btn-rp-start" type="button" title="Start">⏮</button>
+        <button id="btn-rp-prev" type="button" title="Previous step (←)">◀</button>
+        <button id="btn-rp-play" type="button" class="is-primary" title="Play / Pause (Space)">▶ Play</button>
+        <button id="btn-rp-next" type="button" title="Next step (→)">▶</button>
+        <button id="btn-rp-end" type="button" title="End">⏭</button>
+        <input id="rp-scrubber" class="replayer-scrubber" type="range" min="0" max="0" value="0" />
+        <select id="rp-speed" title="Playback speed">
+          <option value="1400">0.75×</option>
+          <option value="1000" selected>1×</option>
+          <option value="650">1.5×</option>
+          <option value="400">2×</option>
+        </select>
+        <div id="rp-streets" class="replayer-streets"></div>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -401,7 +531,10 @@
                 ${handTsLine ? `<div class="hand-ts">${esc(handTsLine)}</div>` : ""}
                 ${boardHtml}
               </div>
-              <div class="muted">Pot: <strong>${fmtChip(h.pot_total || 0)}</strong></div>
+              <div style="display:flex; align-items:center; gap:10px;">
+                <div class="muted">Pot: <strong>${fmtChip(h.pot_total || 0)}</strong></div>
+                <button type="button" class="btn-replay" data-replay-hand="${esc(h.hand_id)}">▶ Replay</button>
+              </div>
             </div>
             <div class="players-tbl-wrap">
               <table class="players-tbl">
@@ -412,7 +545,277 @@
             <div class="actions-box">${actionRows || '<div class="muted">No actions yet.</div>'}</div>
           </section>`;
       }).join("");
+
+      elHands.querySelectorAll("[data-replay-hand]").forEach((btn) => {
+        btn.onclick = () => {
+          const hObj = allHands.find((x) => x.hand_id === btn.dataset.replayHand);
+          if (hObj) openReplayer(hObj, data);
+        };
+      });
     }
+
+    /* ==================== VISUAL HAND REPLAYER ==================== */
+    const rpBackdrop = document.getElementById("replayer-backdrop");
+    const rpTitle = document.getElementById("replayer-title");
+    const rpSub = document.getElementById("replayer-sub");
+    const rpPot = document.getElementById("replayer-pot");
+    const rpBoard = document.getElementById("replayer-board");
+    const rpSeats = document.getElementById("replayer-seats");
+    const rpDesc = document.getElementById("replayer-step-desc");
+    const rpCounter = document.getElementById("replayer-step-counter");
+    const rpScrubber = document.getElementById("rp-scrubber");
+    const rpSpeed = document.getElementById("rp-speed");
+    const rpStreets = document.getElementById("rp-streets");
+    const btnRpPlay = document.getElementById("btn-rp-play");
+    const btnRpPrev = document.getElementById("btn-rp-prev");
+    const btnRpNext = document.getElementById("btn-rp-next");
+    const btnRpStart = document.getElementById("btn-rp-start");
+    const btnRpEnd = document.getElementById("btn-rp-end");
+    const btnRpClose = document.getElementById("btn-replayer-close");
+
+    const rpState = { steps: [], idx: 0, timer: null, fourColor: false, isTournament: false, streetIdx: {} };
+
+    function rpFmt(val) {
+      const n = Number(val || 0);
+      const abs = Math.abs(n).toLocaleString();
+      if (rpState.isTournament) return n < 0 ? `-${abs}` : abs;
+      return n < 0 ? `-$${abs}` : `$${abs}`;
+    }
+
+    function buildReplaySteps(hand) {
+      const players = (hand.players || []).map((p) => ({
+        name: p.name,
+        position: p.position || "",
+        is_bot: Boolean(p.is_bot),
+        cards: Array.isArray(p.cards) ? [...p.cards] : [],
+        stack: Number(p.starting_stack || 0),
+        starting_stack: Number(p.starting_stack || 0),
+        ending_stack: Number(p.ending_stack || 0),
+        won: Number(p.won || 0),
+        net: Number(p.net || 0),
+        folded: false,
+        lastAct: "",
+      }));
+      const fullBoard = Array.isArray(hand.board) ? hand.board : [];
+      const cloneP = () => players.map((p) => ({ ...p }));
+      const steps = [];
+      const streetIdx = { PreFlop: 0 };
+      let pot = 0;
+      let boardCount = 0;
+      let curStreet = "PreFlop";
+
+      steps.push({
+        street: "PreFlop",
+        board: [],
+        pot: 0,
+        actor: null,
+        desc: `Hand #${hand.hand_number} dealt (${players.length} players)`,
+        players: cloneP(),
+        isEnd: false,
+      });
+
+      for (const row of hand.history || []) {
+        if (!Array.isArray(row) || !row.length || row[0] === "Hand Id:") continue;
+        if (row[0] === "New Street:") {
+          curStreet = String(row[1] || curStreet);
+          for (const p of players) p.lastAct = "";
+          if (curStreet === "Flop") boardCount = Math.min(3, fullBoard.length);
+          else if (curStreet === "Turn") boardCount = Math.min(4, fullBoard.length);
+          else if (curStreet === "River") boardCount = Math.min(5, fullBoard.length);
+          streetIdx[curStreet] = steps.length;
+          steps.push({
+            street: curStreet,
+            board: fullBoard.slice(0, boardCount),
+            pot,
+            actor: null,
+            desc: `${curStreet} dealt${boardCount ? ` — ${fullBoard.slice(0, boardCount).join(" ")}` : ""}`,
+            players: cloneP(),
+            isEnd: false,
+          });
+          continue;
+        }
+        if (row.length >= 4) {
+          const pname = row[1];
+          const act = String(row[2] || "");
+          const amt = row.length >= 5 ? Math.max(0, Number(row[3] || 0)) : 0;
+          const p = players.find((x) => x.name === pname);
+          if (p) {
+            if (act === "Fold") {
+              p.folded = true;
+              p.lastAct = "Fold";
+            } else {
+              if (amt > 0) {
+                const paid = Math.min(p.stack, amt);
+                p.stack -= paid;
+                pot += paid;
+              }
+              p.lastAct = amt > 0 ? `${act} ${rpFmt(amt)}` : act;
+            }
+          }
+          steps.push({
+            street: curStreet,
+            board: fullBoard.slice(0, boardCount),
+            pot,
+            actor: pname,
+            desc: `${pname}: ${act}${amt > 0 ? ` ${rpFmt(amt)}` : ""}`,
+            players: cloneP(),
+            isEnd: false,
+          });
+        }
+      }
+
+      const finalPlayers = players.map((p) => ({
+        ...p,
+        stack: p.ending_stack,
+        lastAct: p.won > 0 ? `WON ${rpFmt(p.won)}` : p.folded ? "Folded" : "",
+      }));
+      const winners = finalPlayers.filter((p) => p.won > 0);
+      const sdMap = new Map((hand.showdown || []).map((s) => [s.player, s.hand_name]));
+      const winSummary = winners.length
+        ? winners
+            .map((w) => `${w.name} wins ${rpFmt(w.won)}${sdMap.get(w.name) ? ` (${sdMap.get(w.name)})` : ""}`)
+            .join(" • ")
+        : "Hand complete";
+      streetIdx.End = steps.length;
+      steps.push({
+        street: "Showdown",
+        board: fullBoard.slice(),
+        pot: Number(hand.pot_total || pot),
+        actor: null,
+        desc: winSummary,
+        players: finalPlayers,
+        isEnd: true,
+      });
+
+      return { steps, streetIdx };
+    }
+
+    function renderReplayFrame() {
+      const st = rpState.steps[rpState.idx];
+      if (!st) return;
+      rpPot.textContent = `Pot: ${rpFmt(st.pot)}`;
+      rpBoard.innerHTML = st.board.length
+        ? st.board.map((c) => renderCardChip(c, { fourColor: rpState.fourColor, variant: "board" })).join("")
+        : `<span class="muted" style="font-size:11px;">Pre-Flop</span>`;
+
+      const n = st.players.length;
+      rpSeats.innerHTML = st.players
+        .map((p, i) => {
+          const angle = Math.PI / 2 + (2 * Math.PI * i) / Math.max(1, n);
+          const xPct = 50 + 39 * Math.cos(angle);
+          const yPct = 50 + 39 * Math.sin(angle);
+          const cls = [
+            "replayer-seat",
+            st.actor === p.name ? "is-actor" : "",
+            st.isEnd && p.won > 0 ? "is-winner" : "",
+            p.folded ? "is-folded" : "",
+          ].filter(Boolean).join(" ");
+          const cardsHtml = p.cards.length
+            ? `<div class="replayer-seat-cards">${p.cards.map((c) => renderCardChip(c, { fourColor: rpState.fourColor, variant: "hole", folded: p.folded })).join("")}</div>`
+            : "";
+          return `
+            <div class="${cls}" style="left:${xPct.toFixed(1)}%; top:${yPct.toFixed(1)}%;">
+              ${cardsHtml}
+              <div class="replayer-seat-name">${esc(p.name)}</div>
+              <div class="replayer-seat-pos">${esc(p.position)}</div>
+              <div class="replayer-seat-stack">${rpFmt(p.stack)}</div>
+              ${p.lastAct ? `<div class="replayer-seat-act">${esc(p.lastAct)}</div>` : ""}
+            </div>`;
+        })
+        .join("");
+
+      rpDesc.textContent = st.desc;
+      rpCounter.textContent = `Step ${rpState.idx} / ${rpState.steps.length - 1}`;
+      rpScrubber.max = String(Math.max(0, rpState.steps.length - 1));
+      rpScrubber.value = String(rpState.idx);
+      btnRpPrev.disabled = rpState.idx <= 0;
+      btnRpStart.disabled = rpState.idx <= 0;
+      btnRpNext.disabled = rpState.idx >= rpState.steps.length - 1;
+      btnRpEnd.disabled = rpState.idx >= rpState.steps.length - 1;
+    }
+
+    function stopReplayTimer() {
+      if (rpState.timer) {
+        clearInterval(rpState.timer);
+        rpState.timer = null;
+      }
+      btnRpPlay.textContent = "▶ Play";
+    }
+
+    function toggleReplayPlay() {
+      if (rpState.timer) {
+        stopReplayTimer();
+        return;
+      }
+      if (rpState.idx >= rpState.steps.length - 1) rpState.idx = 0;
+      btnRpPlay.textContent = "⏸ Pause";
+      const ms = Number(rpSpeed.value || 1000);
+      rpState.timer = setInterval(() => {
+        if (rpState.idx < rpState.steps.length - 1) {
+          rpState.idx += 1;
+          renderReplayFrame();
+        } else {
+          stopReplayTimer();
+        }
+      }, ms);
+    }
+
+    function openReplayer(hand, tableData) {
+      stopReplayTimer();
+      rpState.fourColor = Boolean(tableData.four_color);
+      rpState.isTournament = tableData.game_type === "tournament";
+      const built = buildReplaySteps(hand);
+      rpState.steps = built.steps;
+      rpState.streetIdx = built.streetIdx;
+      rpState.idx = 0;
+      rpTitle.textContent = `Hand #${hand.hand_number} — Visual Replayer`;
+      rpSub.textContent = `${tableData.name} • Blinds ${tableData.blinds} • Pot ${rpFmt(hand.pot_total || 0)}`;
+      rpStreets.innerHTML = Object.entries(built.streetIdx)
+        .map(([label, sIdx]) => `<button type="button" data-rp-jump="${sIdx}">${esc(label)}</button>`)
+        .join("");
+      rpStreets.querySelectorAll("[data-rp-jump]").forEach((b) => {
+        b.onclick = () => {
+          stopReplayTimer();
+          rpState.idx = Number(b.dataset.rpJump);
+          renderReplayFrame();
+        };
+      });
+      rpBackdrop.classList.remove("hidden");
+      renderReplayFrame();
+    }
+
+    function closeReplayer() {
+      stopReplayTimer();
+      rpBackdrop.classList.add("hidden");
+    }
+
+    btnRpClose.onclick = closeReplayer;
+    rpBackdrop.addEventListener("click", (e) => {
+      if (e.target === rpBackdrop) closeReplayer();
+    });
+    btnRpPlay.onclick = toggleReplayPlay;
+    btnRpPrev.onclick = () => { stopReplayTimer(); rpState.idx = Math.max(0, rpState.idx - 1); renderReplayFrame(); };
+    btnRpNext.onclick = () => { stopReplayTimer(); rpState.idx = Math.min(rpState.steps.length - 1, rpState.idx + 1); renderReplayFrame(); };
+    btnRpStart.onclick = () => { stopReplayTimer(); rpState.idx = 0; renderReplayFrame(); };
+    btnRpEnd.onclick = () => { stopReplayTimer(); rpState.idx = rpState.steps.length - 1; renderReplayFrame(); };
+    rpScrubber.addEventListener("input", () => {
+      stopReplayTimer();
+      rpState.idx = Number(rpScrubber.value);
+      renderReplayFrame();
+    });
+    rpSpeed.addEventListener("change", () => {
+      if (rpState.timer) {
+        stopReplayTimer();
+        toggleReplayPlay();
+      }
+    });
+    window.addEventListener("keydown", (e) => {
+      if (rpBackdrop.classList.contains("hidden")) return;
+      if (e.key === "Escape") closeReplayer();
+      else if (e.key === " ") { e.preventDefault(); toggleReplayPlay(); }
+      else if (e.key === "ArrowLeft") { stopReplayTimer(); rpState.idx = Math.max(0, rpState.idx - 1); renderReplayFrame(); }
+      else if (e.key === "ArrowRight") { stopReplayTimer(); rpState.idx = Math.min(rpState.steps.length - 1, rpState.idx + 1); renderReplayFrame(); }
+    });
 
     let fetchPending = false;
     let refreshQueued = false;
