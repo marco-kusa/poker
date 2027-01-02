@@ -1003,6 +1003,8 @@ class LiveTable:
                 action=event.get("action", ""),
                 faced_bet=faced_bet,
             )
+            if bot_chat_llm.is_ready() and not self.is_simulation and not self.paused:
+                self._maybe_schedule_bot_chat_for_action(event, hand)
 
         if etype == "SESSION_UPDATED":
             hand = self.table.current_hand
@@ -1741,7 +1743,13 @@ class LiveTable:
             self.chat_messages = self.chat_messages[-100:]
         return msg
 
-    async def _emit_bot_chat(self, bot_name: str, context_prompt: str, delay: float = 1.8):
+    async def _emit_bot_chat(
+        self,
+        bot_name: str,
+        context_prompt: str,
+        delay: float = 1.8,
+        allow_followup: bool = False,
+    ):
         try:
             if delay > 0:
                 await asyncio.sleep(delay)
@@ -1755,21 +1763,82 @@ class LiveTable:
                 self.id,
                 {"type": "TABLE_CHAT", "table_id": self.id, "message": msg},
             )
+            if allow_followup and random.random() < 0.35:
+                other_bots = [p.name for p in self.table.seats if p.is_bot and p.name != bot_name]
+                if other_bots:
+                    responder = random.choice(other_bots)
+                    followup_prompt = (
+                        f"Table: {self.name} ({self._blinds_label()} {self.game_type}).\n"
+                        f"{bot_name} just said in table chat: \"{line}\"\n"
+                        f"Reply briefly to {bot_name} with one witty, in-character poker remark."
+                    )
+                    asyncio.create_task(
+                        self._emit_bot_chat(
+                            responder,
+                            followup_prompt,
+                            delay=random.uniform(3.5, 6.5),
+                            allow_followup=False,
+                        )
+                    )
         except asyncio.CancelledError:
             return
         except Exception:
             logger.exception("Failed emitting bot chat for %s on %s", bot_name, self.id)
 
+    def _maybe_schedule_bot_chat_for_action(self, event: dict, hand):
+        """Occasional mid-hand bot reactions to All-In shoves or huge raises."""
+        if hand is None:
+            return
+        action = event.get("action")
+        amount = int(event.get("amount") or 0)
+        actor_name = event.get("player", "")
+        is_allin = action == "AllIn"
+        is_huge_raise = action in ("Raise", "Bet") and amount >= self.big_blind * 10
+        if not (is_allin or is_huge_raise):
+            return
+        now = time.time()
+        if now - self._last_bot_chat_at < 18.0:
+            return
+        prob = 0.42 if is_allin else 0.18
+        if random.random() > prob:
+            return
+        # Pick another bot still in the hand (or any other seated bot) to react
+        candidates = [
+            p.name
+            for p in hand.players
+            if p.is_bot and p.name != actor_name and p.curbet != "Fold"
+        ]
+        if not candidates:
+            candidates = [p.name for p in self.table.seats if p.is_bot and p.name != actor_name]
+        if not candidates:
+            return
+        chosen = random.choice(candidates)
+        self._last_bot_chat_at = now
+        street = event.get("street", "PreFlop")
+        pot_total = int(event.get("pot_total") or 0)
+        board_str = " ".join(str(c) for c in hand.comcards) if hand.comcards else "preflop"
+        act_desc = f"went ALL-IN for {amount}" if is_allin else f"fired a huge {action.lower()} of {amount}"
+        prompt = (
+            f"Table: {self.name} ({self._blinds_label()} {self.game_type}). "
+            f"Mid-hand on {street} (board: {board_str}, pot: {pot_total}), "
+            f"{actor_name} just {act_desc}!\n"
+            f"React in character with one short poker table remark."
+        )
+        asyncio.create_task(
+            self._emit_bot_chat(chosen, prompt, delay=random.uniform(2.0, 4.2), allow_followup=False)
+        )
+
     def _maybe_schedule_bot_chat_for_hand(self, hand, all_p, gross_pot: int):
         now = time.time()
-        if now - self._last_bot_chat_at < 20.0:
+        if now - self._last_bot_chat_at < 18.0:
             return
         bots_in_hand = [p for p in all_p if p.is_bot]
         if not bots_in_hand:
             return
         is_showdown = not hand.over and bool(hand.showdown_entries)
+        voluntary_show = set(getattr(hand, "voluntary_show_players", set()) or set())
         big_pot = gross_pot >= self.big_blind * 12
-        prob = 0.38 if (is_showdown or big_pot) else 0.14
+        prob = 0.50 if voluntary_show else (0.42 if (is_showdown or big_pot) else 0.14)
         if random.random() > prob:
             return
 
@@ -1782,6 +1851,19 @@ class LiveTable:
         winner_names = ", ".join(p.name for p in winners) or "none"
         outcome = "showdown" if is_showdown else "everyone else folded"
         bot_role = "You won the pot" if chosen.hand_winnings > 0 else ("You folded" if chosen.curbet == "Fold" else "You lost at showdown")
+
+        # Include strictly public showdown hand ranks and voluntarily shown cards
+        shown_details = []
+        if is_showdown:
+            for p_obj, rank_name, _best_five in hand.showdown_entries:
+                cards_txt = " ".join(str(c) for c in p_obj.cards)
+                shown_details.append(f"{p_obj.name} showed {cards_txt} ({rank_name})")
+        elif voluntary_show:
+            for p_obj in all_p:
+                if p_obj.name in voluntary_show and p_obj.cards:
+                    cards_txt = " ".join(str(c) for c in p_obj.cards)
+                    shown_details.append(f"{p_obj.name} voluntarily flashed {cards_txt} after everyone folded")
+
         recent_chat = "\n".join(
             f"{m.get('display_name', m.get('user'))}: {m.get('text')}"
             for m in self.chat_messages[-3:]
@@ -1791,11 +1873,17 @@ class LiveTable:
             f"Hand #{self.table.hand_number} just ended ({outcome}). "
             f"Board: {board_str}. Pot: {gross_pot}. Winner(s): {winner_names}. "
             f"{bot_role}."
+            + (f"\nPublicly shown hands: {'; '.join(shown_details)}." if shown_details else "")
             + (f"\nRecent chat:\n{recent_chat}" if recent_chat else "")
-            + "\nWrite one brief, in-character table chat remark."
+            + "\nWrite one brief, in-character table chat remark reacting specifically to the hand."
         )
         asyncio.create_task(
-            self._emit_bot_chat(chosen.name, prompt, delay=random.uniform(2.5, 5.5))
+            self._emit_bot_chat(
+                chosen.name,
+                prompt,
+                delay=random.uniform(2.5, 5.5),
+                allow_followup=bool(is_showdown or big_pot or voluntary_show),
+            )
         )
 
     def maybe_schedule_bot_reply_to_chat(self, sender_name: str, text: str):
