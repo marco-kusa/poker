@@ -5954,6 +5954,12 @@ function fmtUptime(totalSeconds) {
 
 function fmtDollarDec(val) {
   const n = Number(val || 0);
+  if (Math.abs(n) >= 1_000_000) {
+    return `$${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, "")}M`;
+  }
+  if (Math.abs(n) >= 100) {
+    return `$${Math.round(n).toLocaleString()}`;
+  }
   return `$${n.toLocaleString(undefined, { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
@@ -6020,12 +6026,12 @@ async function loadRakeModalStats(tableId) {
         </div>
         <div class="rake-kpi-card">
           <span class="rake-kpi-label">Avg Hourly Rake</span>
-          <span class="rake-kpi-value">${fmtDollarDec(r.avg_hourly)}/hr</span>
+          <span class="rake-kpi-value" title="$${Number(r.avg_hourly || 0).toLocaleString()}/hr">${fmtDollarDec(r.avg_hourly)}<span class="rake-kpi-unit">/hr</span></span>
           <span class="rake-kpi-sub">Last 1h: ${fmtMoney(r.last_1h_rake)}</span>
         </div>
         <div class="rake-kpi-card">
           <span class="rake-kpi-label">Avg Daily Rake</span>
-          <span class="rake-kpi-value">${fmtDollarDec(r.avg_daily)}/day</span>
+          <span class="rake-kpi-value" title="$${Number(r.avg_daily || 0).toLocaleString()}/day">${fmtDollarDec(r.avg_daily)}<span class="rake-kpi-unit">/day</span></span>
           <span class="rake-kpi-sub">Last 24h: ${fmtMoney(r.last_24h_rake)}</span>
         </div>
         <div class="rake-kpi-card">

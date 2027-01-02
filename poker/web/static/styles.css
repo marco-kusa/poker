@@ -3646,31 +3646,50 @@ body.is-resizing-sidebar * {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .rake-kpi-label {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .rake-kpi-value {
-  font-size: 18px;
+  font-size: clamp(14px, 2vw, 17px);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--text-main);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .rake-kpi-value.is-gold {
   color: var(--gold);
 }
 
+.rake-kpi-unit {
+  font-size: 0.68em;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
 .rake-kpi-sub {
   font-size: 11px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .rake-section-title {
@@ -3723,6 +3742,23 @@ body.is-resizing-sidebar * {
   font-size: 12px;
   font-weight: 700;
   color: var(--text-main);
+}
+
+.rake-edit-form input[type="number"] {
+  width: 110px;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  color: var(--text-main);
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.rake-edit-form input[type="number"]:focus {
+  border-color: var(--gold);
 }
 
 @media (max-width: 600px) {
