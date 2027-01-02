@@ -1509,13 +1509,13 @@ body.is-resizing-sidebar * {
 /* Center Board & Pots */
 .table-center {
   position: absolute;
-  top: 51%;
+  top: 46.5%;
   left: 50%;
   transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   z-index: 5;
   width: 56%;
 }
@@ -1526,7 +1526,7 @@ body.is-resizing-sidebar * {
   justify-content: center;
   align-items: flex-end;
   gap: 10px;
-  min-height: 48px;
+  min-height: 40px;
 }
 
 .pots-bar.pot-absorb .pot-pill {

@@ -468,8 +468,8 @@ export function computeDealerButtonPosition(
   const boardHalfW = 204 * pxToSvgX;
   const boardL = FELT_CX - boardHalfW;
   const boardR = FELT_CX + boardHalfW;
-  const boardT = FELT_CY - 88 * pxToSvgY;
-  const boardB = FELT_CY + 112 * pxToSvgY;
+  const boardT = FELT_CY - 114 * pxToSvgY;
+  const boardB = FELT_CY + 84 * pxToSvgY;
   if (
     bx + btnRadiusX > boardL &&
     bx - btnRadiusX < boardR &&
@@ -504,12 +504,12 @@ export function computeTableBetPositions(
   const betHalfH = 18 * pxToSvgY;
   const forwardDist = 54 * Math.min(pxToSvgX, pxToSvgY);
 
-  // Center community board + pot exclusion zone (matches .table-center at top: 51%)
+  // Center community board + pot exclusion zone (matches .table-center at top: 46.5%)
   const boardHalfW = 234 * pxToSvgX;
   const boardL = FELT_CX - boardHalfW;
   const boardR = FELT_CX + boardHalfW;
-  const boardT = FELT_CY - 96 * pxToSvgY;
-  const boardB = FELT_CY + 116 * pxToSvgY;
+  const boardT = FELT_CY - 122 * pxToSvgY;
+  const boardB = FELT_CY + 84 * pxToSvgY;
 
   const raw = stackCoordsPct.map(([sxPct, syPct]) => {
     const sx = (sxPct / 100) * TABLE_W;
