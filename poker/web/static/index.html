@@ -293,26 +293,31 @@
           <div id="seat-panel" class="seat-panel"></div>
         </div>
 
-        <!-- Docked Table Chat Panel (below Table Seat) -->
+        <!-- Docked Table Chat Panel (below Table Seat, collapsible) -->
         <div id="sidebar-chat-section" class="sidebar-section sidebar-chat-section">
           <div class="sidebar-header">
-            <h2>Table Chat</h2>
+            <button id="btn-toggle-chat" type="button" class="chat-header-toggle" aria-expanded="true" title="Collapse or expand table chat">
+              <span class="chat-collapse-chevron" aria-hidden="true">▾</span>
+              <span>Table Chat</span>
+            </button>
             <div class="sidebar-header-right">
               <span id="chat-popup-count" class="pill pill-muted">0</span>
               <button id="btn-clear-chat" type="button" class="btn btn-ghost btn-xs hidden" title="Admin: clear table chat">Clear</button>
             </div>
           </div>
-          <div id="chat-log" class="chat-log"></div>
-          <div class="chat-quick-bar" aria-label="Quick chat">
-            <button type="button" class="chat-quick-pill" data-chat-quick="nh">nh</button>
-            <button type="button" class="chat-quick-pill" data-chat-quick="gg">gg</button>
-            <button type="button" class="chat-quick-pill" data-chat-quick="wp">wp</button>
-            <button type="button" class="chat-quick-pill" data-chat-quick="ty">ty</button>
+          <div id="chat-body" class="chat-body">
+            <div id="chat-log" class="chat-log"></div>
+            <div class="chat-quick-bar" aria-label="Quick chat">
+              <button type="button" class="chat-quick-pill" data-chat-quick="nh">nh</button>
+              <button type="button" class="chat-quick-pill" data-chat-quick="gg">gg</button>
+              <button type="button" class="chat-quick-pill" data-chat-quick="wp">wp</button>
+              <button type="button" class="chat-quick-pill" data-chat-quick="ty">ty</button>
+            </div>
+            <form id="chat-form" class="chat-form" autocomplete="off">
+              <input id="chat-input" type="text" maxlength="240" placeholder="Message table…" />
+              <button type="submit" class="btn btn-primary btn-xs">Send</button>
+            </form>
           </div>
-          <form id="chat-form" class="chat-form" autocomplete="off">
-            <input id="chat-input" type="text" maxlength="240" placeholder="Message table…" />
-            <button type="submit" class="btn btn-primary btn-xs">Send</button>
-          </form>
         </div>
 
         <!-- Slide-over Hand History Panel (slides from right edge over sidebar only) -->

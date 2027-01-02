@@ -209,6 +209,7 @@ const els = {
   btnPopupLiveHistory: document.getElementById("btn-popup-live-history"),
   btnCloseHistoryPopup: document.getElementById("btn-close-history-popup"),
   sidebarChatSection: document.getElementById("sidebar-chat-section"),
+  btnToggleChat: document.getElementById("btn-toggle-chat"),
   chatPopupCount: document.getElementById("chat-popup-count"),
   chatLog: document.getElementById("chat-log"),
   chatForm: document.getElementById("chat-form"),
@@ -6849,6 +6850,26 @@ function setupSidebarResizer() {
       const tid = state.selectedTab;
       if (!tid || !state.tableStates[tid]) return;
       sendMsg({ type: "CLEAR_TABLE_CHAT", table_id: tid });
+    });
+  }
+  if (els.btnToggleChat && els.sidebarChatSection) {
+    const applyChatCollapsed = (collapsed, persist = true) => {
+      els.sidebarChatSection.classList.toggle("is-collapsed", collapsed);
+      els.btnToggleChat.setAttribute("aria-expanded", String(!collapsed));
+      if (persist) {
+        try {
+          localStorage.setItem("poker_chat_collapsed", collapsed ? "1" : "0");
+        } catch {}
+      }
+    };
+    try {
+      if (localStorage.getItem("poker_chat_collapsed") === "1") {
+        applyChatCollapsed(true, false);
+      }
+    } catch {}
+    els.btnToggleChat.addEventListener("click", () => {
+      const next = !els.sidebarChatSection.classList.contains("is-collapsed");
+      applyChatCollapsed(next, true);
     });
   }
 
