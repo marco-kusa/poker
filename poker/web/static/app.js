@@ -4574,16 +4574,20 @@ function renderAdminLlmChat(llm) {
     els.adminLlmStatus.className = "pill pill-muted";
   }
 
+  const libsOk = llm.libraries_available !== false;
+  const canEnable = Boolean(llm.can_enable && st === "loaded");
+
   if (els.adminLlmModel && Array.isArray(llm.available_models)) {
-    const modelsKey = llm.available_models.map((m) => m.id).join("|");
+    const modelsKey = llm.available_models.map((m) => `${m.id}:${m.cached ? 1 : 0}`).join("|");
     if (els.adminLlmModel.dataset.populated !== modelsKey) {
+      const prevVal = els.adminLlmModel.value;
       els.adminLlmModel.innerHTML = llm.available_models
-        .map((m) => `<option value="${esc(m.id)}">${esc(m.label)}</option>`)
+        .map((m) => `<option value="${esc(m.id)}">${esc(m.label)}${m.cached ? " ✓" : ""}</option>`)
         .join("");
       els.adminLlmModel.dataset.populated = modelsKey;
-      els.adminLlmModel.value = llm.model_id || llm.available_models[0]?.id || "";
+      els.adminLlmModel.value = prevVal || llm.model_id || llm.available_models[0]?.id || "";
     }
-    els.adminLlmModel.disabled = st === "loading";
+    els.adminLlmModel.disabled = st === "loading" || !libsOk;
   }
 
   if (els.adminLlmDevice) {
@@ -4599,22 +4603,26 @@ function renderAdminLlmChat(llm) {
       els.adminLlmDevice.dataset.populated = devKey;
       els.adminLlmDevice.value = llm.device || devOpts[0].id;
     }
-    els.adminLlmDevice.disabled = st === "loading";
+    els.adminLlmDevice.disabled = st === "loading" || !libsOk;
   }
 
   if (els.btnAdminLlmLoad) {
-    els.btnAdminLlmLoad.disabled = st === "loading";
+    els.btnAdminLlmLoad.disabled = st === "loading" || !libsOk;
     els.btnAdminLlmLoad.textContent = st === "loading" ? "Loading…" : st === "loaded" ? "Reload Model" : "Load Model";
   }
   if (els.btnAdminLlmUnload) {
     els.btnAdminLlmUnload.disabled = st !== "loaded";
   }
   if (els.adminLlmEnabled) {
-    els.adminLlmEnabled.checked = Boolean(llm.enabled);
+    els.adminLlmEnabled.checked = canEnable && Boolean(llm.enabled);
+    els.adminLlmEnabled.disabled = !canEnable;
   }
   if (els.adminLlmMeta) {
-    if (st === "error") {
-      els.adminLlmMeta.textContent = `Load error: ${llm.error || "Unknown error"}`;
+    if (!libsOk) {
+      els.adminLlmMeta.textContent = "PyTorch / Transformers not installed — bot chat unavailable.";
+      els.adminLlmMeta.className = "muted";
+    } else if (st === "error") {
+      els.adminLlmMeta.textContent = `Load failed (bot chat disabled): ${llm.error || "Unknown error"}`;
       els.adminLlmMeta.className = "neg";
     } else if (st === "loaded") {
       const latTxt = llm.generations_count > 0 ? ` · Avg ${llm.avg_latency_ms} ms (${llm.generations_count} replies)` : " · Ready for table banter";
@@ -4625,7 +4633,7 @@ function renderAdminLlmChat(llm) {
       els.adminLlmMeta.textContent = `Loading ${llm.model_id} onto ${llm.device}…`;
       els.adminLlmMeta.className = "muted";
     } else {
-      els.adminLlmMeta.textContent = "Model unloaded — 0 GB GPU VRAM used.";
+      els.adminLlmMeta.textContent = "Model unloaded — 0 GB GPU VRAM used. Load a model to enable bot chat.";
       els.adminLlmMeta.className = "muted";
     }
   }

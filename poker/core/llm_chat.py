@@ -104,7 +104,7 @@ class BotChatLLMManager:
         self.device: str = _default_device()
         self.status: str = "unloaded"  # "unloaded" | "loading" | "loaded" | "error"
         self.error: Optional[str] = None
-        self.enabled: bool = True  # Can mute bot chat without unloading weights
+        self.enabled: bool = False  # Can only be enabled once a model is loaded
         self.loaded_at: Optional[float] = None
         self.generations_count: int = 0
         self.avg_latency_ms: float = 0.0
@@ -112,10 +112,33 @@ class BotChatLLMManager:
     def is_ready(self) -> bool:
         return self.status == "loaded" and self.enabled and self._model is not None
 
+    @staticmethod
+    def _libraries_available() -> bool:
+        try:
+            import torch  # noqa: F401
+            import transformers  # noqa: F401
+            return True
+        except Exception:
+            return False
+
+    @staticmethod
+    def _is_model_cached(model_id: str) -> bool:
+        try:
+            from huggingface_hub import try_to_load_from_cache
+
+            found = try_to_load_from_cache(model_id, "config.json")
+            return isinstance(found, str) and bool(found)
+        except Exception:
+            return False
+
     def get_status(self) -> dict:
         devs = _list_cuda_devices()
+        libs_ok = self._libraries_available()
+        can_enable = self.status == "loaded" and self._model is not None
+        if not can_enable and self.enabled:
+            self.enabled = False
         vram_used_gb = None
-        if self.status == "loaded" and self.device.startswith("cuda:"):
+        if can_enable and self.device.startswith("cuda:"):
             try:
                 import torch
 
@@ -123,9 +146,15 @@ class BotChatLLMManager:
                 vram_used_gb = round(torch.cuda.memory_allocated(dev_idx) / 1e9, 2)
             except Exception:
                 vram_used_gb = None
+        models_with_cache = [
+            {**m, "cached": self._is_model_cached(m["id"])}
+            for m in AVAILABLE_LLM_MODELS
+        ]
         return {
             "status": self.status,
-            "enabled": self.enabled,
+            "enabled": bool(self.enabled and can_enable),
+            "can_enable": can_enable,
+            "libraries_available": libs_ok,
             "model_id": self.model_id,
             "device": self.device,
             "error": self.error,
@@ -133,12 +162,15 @@ class BotChatLLMManager:
             "vram_used_gb": vram_used_gb,
             "generations_count": self.generations_count,
             "avg_latency_ms": round(self.avg_latency_ms, 1),
-            "available_models": list(AVAILABLE_LLM_MODELS),
+            "available_models": models_with_cache,
             "available_devices": devs,
         }
 
     def set_enabled(self, enabled: bool) -> dict:
-        self.enabled = bool(enabled)
+        if enabled and not (self.status == "loaded" and self._model is not None):
+            self.enabled = False
+        else:
+            self.enabled = bool(enabled)
         return self.get_status()
 
     def _load_sync(self, model_id: str, device: str):
@@ -173,6 +205,12 @@ class BotChatLLMManager:
         if self.status == "loading":
             return self.get_status()
 
+        if not self._libraries_available():
+            self.status = "error"
+            self.enabled = False
+            self.error = "PyTorch / Transformers not installed"
+            return self.get_status()
+
         # Unload any existing model first so VRAM never spikes
         if self._model is not None:
             await self.unload()
@@ -180,6 +218,7 @@ class BotChatLLMManager:
         self.model_id = target_model
         self.device = target_device
         self.status = "loading"
+        self.enabled = False
         self.error = None
 
         try:
@@ -190,6 +229,7 @@ class BotChatLLMManager:
                 self._model = model
                 self._tokenizer = tokenizer
                 self.status = "loaded"
+                self.enabled = True
                 self.loaded_at = time.time()
                 self.error = None
         except Exception as exc:
@@ -198,6 +238,7 @@ class BotChatLLMManager:
                 self._model = None
                 self._tokenizer = None
                 self.status = "error"
+                self.enabled = False
                 self.error = str(exc)[:240]
         return self.get_status()
 
@@ -223,6 +264,7 @@ class BotChatLLMManager:
             self._model = None
             self._tokenizer = None
             self.status = "unloaded"
+            self.enabled = False
             self.loaded_at = None
             self.error = None
 
