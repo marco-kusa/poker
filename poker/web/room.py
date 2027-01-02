@@ -3234,6 +3234,137 @@ class PokerRoom:
         lt = self.get_table(table_id)
         return lt.get_rake_stats()
 
+    def get_room_rake_overview(self) -> dict:
+        """Aggregate rake metrics across all active and archived cash tables for the Admin Console."""
+        from datetime import datetime, timezone
+
+        now = time.time()
+        total_rake = 0
+        active_rake = 0
+        archived_rake = 0
+        total_raked_hands = 0
+        total_hands = 0
+        total_uptime_seconds = 0.0
+        last_1h_rake = 0
+        last_24h_rake = 0
+        last_7d_rake = 0
+        by_day: Dict[str, dict] = {}
+        table_rows: List[dict] = []
+        active_cash_count = 0
+        archived_cash_count = 0
+
+        def _ingest_history(history_entries):
+            nonlocal last_1h_rake, last_24h_rake, last_7d_rake
+            for entry in history_entries or []:
+                ts = float(entry.get("ts", 0))
+                amt = int(entry.get("rake", 0))
+                age = now - ts
+                if age <= 3600:
+                    last_1h_rake += amt
+                if age <= 86400:
+                    last_24h_rake += amt
+                if age <= 7 * 86400:
+                    last_7d_rake += amt
+                day_key = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+                bucket = by_day.get(day_key)
+                if bucket is None:
+                    bucket = {"date": day_key, "rake": 0, "hands": 0}
+                    by_day[day_key] = bucket
+                bucket["rake"] += amt
+                bucket["hands"] += 1
+
+        for lt in self.tables.values():
+            if lt.game_type != "cash" or lt.is_simulation:
+                continue
+            active_cash_count += 1
+            st = lt.get_rake_stats()
+            total_rake += st["total_rake"]
+            active_rake += st["total_rake"]
+            total_raked_hands += st["raked_hands"]
+            total_hands += st["total_hands"]
+            total_uptime_seconds += st["uptime_seconds"]
+            _ingest_history(lt.rake_history)
+            table_rows.append(
+                {
+                    "table_id": lt.id,
+                    "table_name": lt.name,
+                    "blinds": st["blinds"],
+                    "status": "active",
+                    "rake_pct": st["rake_pct"],
+                    "rake_cap": st["rake_cap"],
+                    "uptime_seconds": st["uptime_seconds"],
+                    "total_rake": st["total_rake"],
+                    "raked_hands": st["raked_hands"],
+                    "total_hands": st["total_hands"],
+                    "avg_hourly": st["avg_hourly"],
+                }
+            )
+
+        for tid, arch in self.archived_tables.items():
+            if arch.get("game_type", "cash") != "cash":
+                continue
+            archived_cash_count += 1
+            snap = arch.get("snapshot") or {}
+            cfg = snap.get("config") or {}
+            a_rake = int(snap.get("rake_total", 0))
+            a_raked_hands = int(snap.get("raked_hands", 0))
+            a_hands = int(arch.get("hand_number", 0))
+            created_at = float(cfg.get("created_at") or arch.get("archived_at") or now)
+            archived_at = float(arch.get("archived_at") or now)
+            a_uptime = max(0.0, archived_at - created_at)
+            a_eff_hours = max(a_uptime / 3600.0, 1.0 / 60.0)
+            a_hourly = round(a_rake / a_eff_hours, 2) if a_rake > 0 else 0.0
+
+            total_rake += a_rake
+            archived_rake += a_rake
+            total_raked_hands += a_raked_hands
+            total_hands += a_hands
+            total_uptime_seconds += a_uptime
+            _ingest_history(snap.get("rake_history", []))
+            if a_rake > 0:
+                table_rows.append(
+                    {
+                        "table_id": tid,
+                        "table_name": arch.get("name", tid),
+                        "blinds": arch.get("blinds", ""),
+                        "status": "archived",
+                        "rake_pct": float(cfg.get("rake_pct", 0.0)),
+                        "rake_cap": int(cfg.get("rake_cap", 0)),
+                        "uptime_seconds": round(a_uptime, 1),
+                        "total_rake": a_rake,
+                        "raked_hands": a_raked_hands,
+                        "total_hands": a_hands,
+                        "avg_hourly": a_hourly,
+                    }
+                )
+
+        eff_hours = max(total_uptime_seconds / 3600.0, 1.0 / 60.0)
+        avg_hourly = round(total_rake / eff_hours, 2) if total_rake > 0 else 0.0
+        avg_daily = round(avg_hourly * 24.0, 2) if total_rake > 0 else 0.0
+        avg_per_hand = round(total_rake / total_hands, 2) if total_hands > 0 else 0.0
+        avg_per_raked_hand = round(total_rake / total_raked_hands, 2) if total_raked_hands > 0 else 0.0
+        daily_breakdown = sorted(by_day.values(), key=lambda x: x["date"], reverse=True)[:14]
+
+        return {
+            "total_rake": total_rake,
+            "active_rake": active_rake,
+            "archived_rake": archived_rake,
+            "active_cash_tables": active_cash_count,
+            "archived_cash_tables": archived_cash_count,
+            "total_raked_hands": total_raked_hands,
+            "total_hands": total_hands,
+            "total_uptime_seconds": round(total_uptime_seconds, 1),
+            "avg_hourly": avg_hourly,
+            "avg_daily": avg_daily,
+            "avg_per_hand": avg_per_hand,
+            "avg_per_raked_hand": avg_per_raked_hand,
+            "last_1h_rake": last_1h_rake,
+            "last_24h_rake": last_24h_rake,
+            "last_7d_rake": last_7d_rake,
+            "daily_breakdown": daily_breakdown,
+            "tables": table_rows,
+        }
+
     async def set_table_full_gpu(
         self,
         table_id: str,
@@ -3817,6 +3948,7 @@ class PokerRoom:
             summary["admin_bots"] = self.list_bots_admin()
             summary["archived_tables"] = self.list_archived_tables()
             summary["simulations"] = list_simulation_scenarios()
+            summary["admin_rake_overview"] = self.get_room_rake_overview()
         return summary
 
     def get_all_table_states(self, viewer: str) -> Dict[str, dict]:

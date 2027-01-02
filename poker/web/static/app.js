@@ -276,6 +276,9 @@ const els = {
   adminNewIsAdmin: document.getElementById("admin-new-isadmin"),
   adminUsersTotalCount: document.getElementById("admin-users-total-count"),
   adminUsersCount: document.getElementById("admin-users-count"),
+  adminRakeTablesBadge: document.getElementById("admin-rake-tables-badge"),
+  adminRakeOverview: document.getElementById("admin-rake-overview"),
+  btnAdminRakeRefresh: document.getElementById("btn-admin-rake-refresh"),
   adminAssetVersion: document.getElementById("admin-asset-version"),
   btnAdminSoftReload: document.getElementById("btn-admin-soft-reload"),
   btnAdminFullReload: document.getElementById("btn-admin-full-reload"),
@@ -4308,8 +4311,128 @@ async function applyHotAssetReload(assetVersion, mode = "soft") {
   }
 }
 
+function renderAdminRakeOverview(ov) {
+  if (!els.adminRakeOverview || !ov) return;
+  if (els.adminRakeTablesBadge) {
+    const aN = Number(ov.active_cash_tables || 0);
+    const archN = Number(ov.archived_cash_tables || 0);
+    els.adminRakeTablesBadge.textContent = `${aN} active${archN > 0 ? ` · ${archN} archived` : ""} cash`;
+  }
+  const tableRowsHtml = (ov.tables || []).length
+    ? ov.tables
+        .map((t) => {
+          const cfgTxt =
+            t.rake_pct > 0
+              ? `${t.rake_pct}%${t.rake_cap > 0 ? ` / ${fmtMoney(t.rake_cap)}` : ""}`
+              : "Off";
+          const statusPill =
+            t.status === "active"
+              ? `<span class="pill pill-accent" style="font-size:10px;">Active</span>`
+              : `<span class="pill pill-muted" style="font-size:10px;">Archived</span>`;
+          const inspectBtn =
+            t.status === "active"
+              ? `<button type="button" class="btn btn-ghost btn-xs" data-admin-inspect-rake="${esc(t.table_id)}">Inspect</button>`
+              : `<span class="muted" style="font-size:11px;">—</span>`;
+          return `
+            <tr>
+              <td><strong>${esc(t.table_name)}</strong> <span class="muted" style="font-size:11px;">${esc(t.blinds)}</span></td>
+              <td>${statusPill}</td>
+              <td>${esc(cfgTxt)}</td>
+              <td>${fmtUptime(t.uptime_seconds)}</td>
+              <td>${t.raked_hands}/${t.total_hands}</td>
+              <td>${fmtDollarDec(t.avg_hourly)}<span class="rake-kpi-unit">/hr</span></td>
+              <td class="pos"><strong>${fmtMoney(t.total_rake)}</strong></td>
+              <td>${inspectBtn}</td>
+            </tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="8" class="muted" style="text-align:center;">No cash tables yet.</td></tr>`;
+
+  const dailyRowsHtml = (ov.daily_breakdown || []).length
+    ? ov.daily_breakdown
+        .map(
+          (d) => `
+        <tr>
+          <td>${esc(d.date)}</td>
+          <td>${d.hands}</td>
+          <td class="pos">${fmtMoney(d.rake)}</td>
+        </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="3" class="muted" style="text-align:center;">No raked hands recorded yet.</td></tr>`;
+
+  els.adminRakeOverview.innerHTML = `
+    <div class="rake-kpi-grid">
+      <div class="rake-kpi-card">
+        <span class="rake-kpi-label">Total Room Rake</span>
+        <span class="rake-kpi-value is-gold">${fmtMoney(ov.total_rake)}</span>
+        <span class="rake-kpi-sub">Active: ${fmtMoney(ov.active_rake)} · Archived: ${fmtMoney(ov.archived_rake)}</span>
+      </div>
+      <div class="rake-kpi-card">
+        <span class="rake-kpi-label">Total Table Uptime</span>
+        <span class="rake-kpi-value">${fmtUptime(ov.total_uptime_seconds)}</span>
+        <span class="rake-kpi-sub">${ov.total_raked_hands} / ${ov.total_hands} hands raked</span>
+      </div>
+      <div class="rake-kpi-card">
+        <span class="rake-kpi-label">Avg Hourly Rake</span>
+        <span class="rake-kpi-value" title="$${Number(ov.avg_hourly || 0).toLocaleString()}/hr">${fmtDollarDec(ov.avg_hourly)}<span class="rake-kpi-unit">/hr</span></span>
+        <span class="rake-kpi-sub">Last 1h: ${fmtMoney(ov.last_1h_rake)}</span>
+      </div>
+      <div class="rake-kpi-card">
+        <span class="rake-kpi-label">Avg Daily Rake</span>
+        <span class="rake-kpi-value" title="$${Number(ov.avg_daily || 0).toLocaleString()}/day">${fmtDollarDec(ov.avg_daily)}<span class="rake-kpi-unit">/day</span></span>
+        <span class="rake-kpi-sub">Last 24h: ${fmtMoney(ov.last_24h_rake)}</span>
+      </div>
+      <div class="rake-kpi-card">
+        <span class="rake-kpi-label">Avg / Hand</span>
+        <span class="rake-kpi-value">${fmtDollarDec(ov.avg_per_hand)}</span>
+        <span class="rake-kpi-sub">Raked hand avg: ${fmtDollarDec(ov.avg_per_raked_hand)}</span>
+      </div>
+      <div class="rake-kpi-card">
+        <span class="rake-kpi-label">Last 7 Days</span>
+        <span class="rake-kpi-value">${fmtMoney(ov.last_7d_rake)}</span>
+        <span class="rake-kpi-sub">No Flop, No Drop</span>
+      </div>
+    </div>
+
+    <div style="overflow-x:auto;">
+      <div class="rake-section-title">Per-Table Rake Breakdown</div>
+      <table class="rake-table">
+        <thead>
+          <tr>
+            <th>Table</th>
+            <th>Status</th>
+            <th>Config</th>
+            <th>Uptime</th>
+            <th>Hands</th>
+            <th>Avg/Hr</th>
+            <th>Total Rake</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>${tableRowsHtml}</tbody>
+      </table>
+    </div>
+
+    <div>
+      <div class="rake-section-title">Room Daily Breakdown (UTC)</div>
+      <table class="rake-table">
+        <thead><tr><th>Date</th><th>Raked Hands</th><th>Rake</th></tr></thead>
+        <tbody>${dailyRowsHtml}</tbody>
+      </table>
+    </div>
+  `;
+
+  els.adminRakeOverview.querySelectorAll("[data-admin-inspect-rake]").forEach((btn) => {
+    btn.onclick = () => openRakeModal(btn.dataset.adminInspectRake);
+  });
+}
+
 function renderAdminScreen() {
   if (!state.room || !state.user?.is_admin) return;
+  if (state.room.admin_rake_overview) {
+    renderAdminRakeOverview(state.room.admin_rake_overview);
+  }
   if (els.adminAssetVersion && state.assetVersion) {
     els.adminAssetVersion.textContent = `v${String(state.assetVersion).slice(-6)}`;
   }
@@ -6082,6 +6205,18 @@ if (els.btnAdminRake) {
   els.btnAdminRake.addEventListener("click", () => {
     const tid = state.selectedTab;
     if (tid && state.tableStates[tid]) openRakeModal(tid);
+  });
+}
+if (els.btnAdminRakeRefresh) {
+  els.btnAdminRakeRefresh.addEventListener("click", async () => {
+    try {
+      const res = await apiFetch("/api/admin/rake");
+      if (res.ok) {
+        const data = await res.json();
+        if (state.room) state.room.admin_rake_overview = data.rake;
+        renderAdminRakeOverview(data.rake);
+      }
+    } catch (_) {}
   });
 }
 if (els.btnCloseRakeModal) {

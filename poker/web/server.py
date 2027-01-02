@@ -695,6 +695,11 @@ def create_app(
         await hub.broadcast_sync_all()
         return {"table": result}
 
+    @app.get("/api/admin/rake")
+    async def api_admin_get_room_rake(request: Request):
+        _require_admin(request)
+        return {"rake": hub.room.get_room_rake_overview()}
+
     @app.get("/api/admin/tables/{table_id}/rake")
     async def api_admin_get_table_rake(table_id: str, request: Request):
         _require_admin(request)

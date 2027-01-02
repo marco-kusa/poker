@@ -1509,6 +1509,21 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 self.assertEqual(len(stats["daily_breakdown"]), 1)
                 self.assertEqual(stats["daily_breakdown"][0]["rake"], 15)
                 self.assertEqual(len(stats["recent_rakes"]), 1)
+
+                # 6) Room-wide Admin Rake Overview (active -> archived preservation)
+                ov = room.get_room_rake_overview()
+                self.assertEqual(ov["total_rake"], 15)
+                self.assertEqual(ov["active_rake"], 15)
+                self.assertEqual(ov["archived_rake"], 0)
+                self.assertTrue(any(t["table_id"] == lt.id and t["total_rake"] == 15 for t in ov["tables"]))
+
+                # Close/archive the table and confirm room-wide total rake preserves archived rake
+                await room.close_table(lt.id, closed_by="admin")
+                ov_after = room.get_room_rake_overview()
+                self.assertEqual(ov_after["total_rake"], 15)
+                self.assertEqual(ov_after["active_rake"], 0)
+                self.assertEqual(ov_after["archived_rake"], 15)
+                self.assertEqual(ov_after["archived_cash_tables"], 1)
             finally:
                 await room.close()
 

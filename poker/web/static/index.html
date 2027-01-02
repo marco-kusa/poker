@@ -403,9 +403,22 @@
         <div class="bankroll-header">
           <div>
             <h2>Admin — Players &amp; Bankrolls</h2>
-            <p class="muted">Create human player accounts, manage passwords, and edit player bankrolls.</p>
+            <p class="muted">Create human player accounts, manage passwords, inspect rake, and edit player bankrolls.</p>
           </div>
         </div>
+
+        <section class="card-panel">
+          <div class="panel-header">
+            <h3>Total Rake Overview</h3>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <span id="admin-rake-tables-badge" class="pill pill-muted">0 cash tables</span>
+              <button id="btn-admin-rake-refresh" type="button" class="btn btn-ghost btn-xs" title="Refresh room rake metrics">↻ Refresh</button>
+            </div>
+          </div>
+          <div id="admin-rake-overview" class="rake-stats-body">
+            <div class="muted" style="font-size:12px;">No cash tables tracked yet.</div>
+          </div>
+        </section>
 
         <section class="card-panel">
           <div class="panel-header">
