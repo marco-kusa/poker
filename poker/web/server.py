@@ -130,25 +130,6 @@ class WebRoomHub(object):
 
     def start(self):
         self.room.start()
-        if self._llm_autoload_task is None or self._llm_autoload_task.done():
-            self._llm_autoload_task = asyncio.create_task(self._autoload_llm_chat())
-
-    async def _autoload_llm_chat(self):
-        try:
-            if not bot_chat_llm._libraries_available():
-                return
-            if not bot_chat_llm._is_model_cached(bot_chat_llm.model_id):
-                return
-            st = await bot_chat_llm.load(
-                model_id=bot_chat_llm.model_id,
-                device=bot_chat_llm.device,
-            )
-            if st.get("status") == "loaded":
-                await self.broadcast_sync_all()
-        except asyncio.CancelledError:
-            return
-        except Exception:
-            pass
 
     async def close(self):
         self.set_auto_reload(False)
