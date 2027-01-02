@@ -4311,13 +4311,35 @@ async function applyHotAssetReload(assetVersion, mode = "soft") {
   }
 }
 
-function renderAdminRakeOverview(ov) {
+function canRewriteAdminSection(el, keyName, nextKey, force = false) {
+  if (!el) return false;
+  if (!state.adminRenderKeys) state.adminRenderKeys = {};
+  if (!force) {
+    if (state.adminRenderKeys[keyName] === nextKey) return false;
+    if (el.querySelector("button:hover, a:hover")) return false;
+  }
+  state.adminRenderKeys[keyName] = nextKey;
+  return true;
+}
+
+function renderAdminRakeOverview(ov, { force = false } = {}) {
   if (!els.adminRakeOverview || !ov) return;
   if (els.adminRakeTablesBadge) {
     const aN = Number(ov.active_cash_tables || 0);
     const archN = Number(ov.archived_cash_tables || 0);
     els.adminRakeTablesBadge.textContent = `${aN} active${archN > 0 ? ` · ${archN} archived` : ""} cash`;
   }
+  const rakeKey = JSON.stringify({
+    total_rake: ov.total_rake,
+    active_rake: ov.active_rake,
+    archived_rake: ov.archived_rake,
+    total_hands: ov.total_hands,
+    total_raked_hands: ov.total_raked_hands,
+    uptime_bucket: Math.floor((ov.total_uptime_seconds || 0) / 15),
+    tables: (ov.tables || []).map((t) => [t.table_id, t.status, t.rake_pct, t.rake_cap, t.total_rake, t.raked_hands, t.total_hands]),
+    daily: ov.daily_breakdown,
+  });
+  if (!canRewriteAdminSection(els.adminRakeOverview, "rake", rakeKey, force)) return;
   const tableRowsHtml = (ov.tables || []).length
     ? ov.tables
         .map((t) => {
@@ -4450,7 +4472,8 @@ function renderAdminScreen() {
     document.activeElement &&
     els.adminUsersList.contains(document.activeElement);
 
-  if (!editingUsers) {
+  const usersKey = JSON.stringify(users);
+  if (!editingUsers && canRewriteAdminSection(els.adminUsersList, "users", usersKey)) {
     els.adminUsersList.innerHTML = users
       .map((u) => {
         const roleCls = u.is_admin ? "admin" : "user";
@@ -4577,7 +4600,8 @@ function renderAdminScreen() {
     document.activeElement &&
     els.adminBotsList.contains(document.activeElement);
 
-  if (els.adminBotsList && !editingBots) {
+  const botsKey = JSON.stringify(bots);
+  if (els.adminBotsList && !editingBots && canRewriteAdminSection(els.adminBotsList, "bots", botsKey)) {
     els.adminBotsList.innerHTML = bots
       .map((b) => {
         const netCls = b.net > 0 ? "pos" : b.net < 0 ? "neg" : "muted";
@@ -4623,12 +4647,14 @@ function renderAdminScreen() {
   // Animation Simulations (Admin Only)
   if (els.adminSimulationsList) {
     const sims = state.room.simulations || [];
-    if (!sims.length) {
-      els.adminSimulationsList.innerHTML = `<div class="muted" style="font-size:12px;">No simulation scripts configured.</div>`;
-    } else {
-      els.adminSimulationsList.innerHTML = sims
-        .map(
-          (sim) => `
+    const simsKey = JSON.stringify(sims);
+    if (canRewriteAdminSection(els.adminSimulationsList, "sims", simsKey)) {
+      if (!sims.length) {
+        els.adminSimulationsList.innerHTML = `<div class="muted" style="font-size:12px;">No simulation scripts configured.</div>`;
+      } else {
+        els.adminSimulationsList.innerHTML = sims
+          .map(
+            (sim) => `
           <div class="admin-user-row">
             <div>
               <strong>${esc(sim.name)}</strong>
@@ -4643,28 +4669,29 @@ function renderAdminScreen() {
               <button type="button" class="btn btn-primary btn-sm" data-run-sim="${esc(sim.id)}">▶ Run Simulation</button>
             </div>
           </div>`
-        )
-        .join("");
-      els.adminSimulationsList.querySelectorAll("[data-run-sim]").forEach((btn) => {
-        btn.onclick = async () => {
-          const simId = btn.dataset.runSim;
-          btn.disabled = true;
-          try {
-            const res = await apiFetch(`/api/admin/simulations/${encodeURIComponent(simId)}/spawn`, {
-              method: "POST",
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-              showToast(data.detail || "Failed to launch simulation");
-            } else if (data.table_id) {
-              showToast(`Running ${data.name || "simulation"}…`, true);
-              openTableInGame(data.table_id);
+          )
+          .join("");
+        els.adminSimulationsList.querySelectorAll("[data-run-sim]").forEach((btn) => {
+          btn.onclick = async () => {
+            const simId = btn.dataset.runSim;
+            btn.disabled = true;
+            try {
+              const res = await apiFetch(`/api/admin/simulations/${encodeURIComponent(simId)}/spawn`, {
+                method: "POST",
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) {
+                showToast(data.detail || "Failed to launch simulation");
+              } else if (data.table_id) {
+                showToast(`Running ${data.name || "simulation"}…`, true);
+                openTableInGame(data.table_id);
+              }
+            } finally {
+              btn.disabled = false;
             }
-          } finally {
-            btn.disabled = false;
-          }
-        };
-      });
+          };
+        });
+      }
     }
   }
 
@@ -4674,9 +4701,11 @@ function renderAdminScreen() {
   if (els.btnAdminPurgeAllHistory) {
     els.btnAdminPurgeAllHistory.disabled = archived.length === 0;
   }
-  if (!archived.length) {
-    els.adminHistoryList.innerHTML = `<div class="muted" style="font-size:12px;">Deleted tables will appear here with their unique ID so you can resume them anytime.</div>`;
-  } else {
+  const archivedKey = JSON.stringify(archived);
+  if (canRewriteAdminSection(els.adminHistoryList, "archived", archivedKey)) {
+    if (!archived.length) {
+      els.adminHistoryList.innerHTML = `<div class="muted" style="font-size:12px;">Deleted tables will appear here with their unique ID so you can resume them anytime.</div>`;
+    } else {
     els.adminHistoryList.innerHTML = archived
       .map((t) => {
         const dt = new Date(t.archived_at * 1000).toLocaleString();
@@ -4743,6 +4772,7 @@ function renderAdminScreen() {
         }
       };
     });
+    }
   }
 }
 
@@ -6214,7 +6244,7 @@ if (els.btnAdminRakeRefresh) {
       if (res.ok) {
         const data = await res.json();
         if (state.room) state.room.admin_rake_overview = data.rake;
-        renderAdminRakeOverview(data.rake);
+        renderAdminRakeOverview(data.rake, { force: true });
       }
     } catch (_) {}
   });
