@@ -2337,7 +2337,12 @@ body.is-resizing-sidebar * {
 }
 
 .seat-badge.folded { color: #94a3b8; }
-.seat-badge.sitting-out { color: #94a3b8; letter-spacing: 0.8px; font-weight: 800; }
+.seat-badge.sitting-out {
+  color: rgba(229, 193, 108, 0.88);
+  letter-spacing: 0.45px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
 .seat-badge.allin { color: var(--red); }
 .seat-badge.won { color: #4ade80; }
 

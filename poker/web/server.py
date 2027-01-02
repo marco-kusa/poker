@@ -274,6 +274,16 @@ class WebRoomHub(object):
                 }
             )
             return
+        if event.get("type") == "TABLE_CLOSED":
+            await self.broadcast_sync_all(
+                extra_message={
+                    "type": "TABLE_CLOSED",
+                    "table_id": table_id,
+                    "table_name": event.get("table_name", ""),
+                    "closed_by": event.get("closed_by"),
+                }
+            )
+            return
         if event.get("type") == "TOURNAMENT_FINISHED" or table_id not in self.room.tables:
             await self.broadcast_sync_all(
                 extra_message={
@@ -485,7 +495,9 @@ def create_app(
             hub.room._log("USER_LOGOUT", username=user.username)
             await hub.disconnect_user_sockets(user.username)
             await hub.room.on_user_disconnected(
-                user.username, hub.connected_usernames() - {user.username}
+                user.username,
+                hub.connected_usernames() - {user.username},
+                logged_out=True,
             )
         return {"authenticated": False}
 
@@ -686,15 +698,19 @@ def create_app(
     @app.delete("/api/admin/tables")
     async def api_admin_delete_all_tables(request: Request):
         admin = _require_admin(request)
-        deleted_ids = await hub.room.delete_all_tables(deleted_by=admin.username)
+        res = await hub.room.close_all_tables(closed_by=admin.username)
         await hub.broadcast_sync_all(
             extra_message={
-                "type": "ALL_TABLES_DELETED",
-                "deleted_ids": deleted_ids,
+                "type": "ALL_TABLES_CLOSED",
+                "closed_ids": res["closed_ids"],
+                "pending_ids": res["pending_ids"],
+                "deleted_ids": res["closed_ids"],
             }
         )
         return {
-            "deleted_ids": deleted_ids,
+            "closed_ids": res["closed_ids"],
+            "pending_ids": res["pending_ids"],
+            "deleted_ids": res["closed_ids"],
             "archived_tables": hub.room.list_archived_tables(),
         }
 
@@ -1231,26 +1247,38 @@ def create_app(
                                 **result,
                             },
                         )
-                    elif mtype == "DELETE_TABLE":
+                    elif mtype in ("CLOSE_TABLE", "DELETE_TABLE"):
                         if not user.is_admin:
-                            raise InvalidActionError("Only admins can delete tables")
-                        await hub.room.delete_table(table_id, deleted_by=username)
+                            raise InvalidActionError("Only admins can close tables")
+                        res = await hub.room.close_table(table_id, closed_by=username)
+                        if res["status"] == "pending_close":
+                            await hub.broadcast_sync_all(
+                                extra_message={
+                                    "type": "TABLE_CLOSING",
+                                    "table_id": table_id,
+                                    "table_name": res["table_name"],
+                                    "by": username,
+                                }
+                            )
+                        else:
+                            await hub.broadcast_sync_all(
+                                extra_message={
+                                    "type": "TABLE_CLOSED",
+                                    "table_id": table_id,
+                                    "table_name": res["table_name"],
+                                    "by": username,
+                                }
+                            )
+                    elif mtype in ("CLOSE_ALL_TABLES", "DELETE_ALL_TABLES"):
+                        if not user.is_admin:
+                            raise InvalidActionError("Only admins can close all tables")
+                        res = await hub.room.close_all_tables(closed_by=username)
                         await hub.broadcast_sync_all(
                             extra_message={
-                                "type": "TABLE_DELETED",
-                                "table_id": table_id,
-                            }
-                        )
-                    elif mtype == "DELETE_ALL_TABLES":
-                        if not user.is_admin:
-                            raise InvalidActionError("Only admins can delete all tables")
-                        deleted_ids = await hub.room.delete_all_tables(
-                            deleted_by=username
-                        )
-                        await hub.broadcast_sync_all(
-                            extra_message={
-                                "type": "ALL_TABLES_DELETED",
-                                "deleted_ids": deleted_ids,
+                                "type": "ALL_TABLES_CLOSED",
+                                "closed_ids": res["closed_ids"],
+                                "pending_ids": res["pending_ids"],
+                                "deleted_ids": res["closed_ids"],
                             }
                         )
                     elif mtype == "PING":

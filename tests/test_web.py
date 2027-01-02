@@ -1230,6 +1230,192 @@ class TestMultiUserWebRoom(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_cash_unresponsive_and_logout_away_then_removed(self):
+        async def run():
+            import time
+
+            async def noop_broadcast(_tid, _ev):
+                pass
+
+            room = PokerRoom(
+                table_configs=[
+                    {
+                        "id": "cash_away",
+                        "name": "Cash Away Test",
+                        "small_blind": 5,
+                        "max_seats": 2,
+                        "bot_count": 1,
+                        "min_buy_in": 100,
+                        "default_buy_in": 500,
+                        "max_buy_in": 1000,
+                        "starting_chips": 500,
+                    },
+                    {
+                        "id": "tourn_no_away",
+                        "name": "Tourn No Away",
+                        "game_type": "tournament",
+                        "small_blind": 25,
+                        "max_seats": 2,
+                        "bot_count": 1,
+                        "default_buy_in": 100,
+                        "min_buy_in": 100,
+                        "max_buy_in": 100,
+                        "starting_chips": 5000,
+                        "blind_level_minutes": 5,
+                    },
+                ],
+                on_broadcast=noop_broadcast,
+                bot_delay=None,
+                between_hand_delay=0.05,
+                sit_out_timeout=0.45,
+                cash_inactivity_timeout=0.35,
+                state_store=None,
+            )
+            try:
+                room.create_user("alice", "secret", balance=5000)
+                room.create_user("bob", "secret", balance=5000)
+
+                cash_lt = room.get_table("cash_away")
+                tourn_lt = room.get_table("tourn_no_away")
+                await cash_lt.sit_in("alice", 500)
+                await tourn_lt.sit_in("bob")
+                room.start()
+
+                # 1) Inactive for > cash_inactivity_timeout (2 min in prod) -> auto Sit Out (never paused)
+                deadline = time.monotonic() + 3.0
+                while time.monotonic() < deadline:
+                    info = cash_lt.human_seats.get("alice")
+                    if info and info.get("sitting_out"):
+                        break
+                    await asyncio.sleep(0.03)
+                self.assertFalse(cash_lt.paused)
+                self.assertIn("alice", cash_lt.human_seats)
+                self.assertTrue(cash_lt.human_seats["alice"].get("sitting_out"))
+
+                # 2) After sit_out_timeout (10 min in prod) -> removed from cash table and cashed out
+                deadline2 = time.monotonic() + 4.0
+                while time.monotonic() < deadline2:
+                    if "alice" not in cash_lt.human_seats:
+                        break
+                    await asyncio.sleep(0.03)
+                self.assertNotIn("alice", cash_lt.human_seats)
+                self.assertIsNone(cash_lt._find_seat("alice"))
+                self.assertGreater(room.get_bankroll("alice").balance, 4500)
+
+                # 3) Logout puts cash player into Sit Out -> removed after sit_out_timeout
+                await cash_lt.sit_in("alice", 500)
+                deadline3 = time.monotonic() + 2.0
+                while time.monotonic() < deadline3:
+                    if "alice" in cash_lt.human_seats:
+                        break
+                    await asyncio.sleep(0.03)
+                self.assertIn("alice", cash_lt.human_seats)
+                self.assertFalse(cash_lt.human_seats["alice"].get("sitting_out", False))
+
+                await room.on_user_disconnected("alice", set(), logged_out=True)
+                self.assertFalse(cash_lt.paused)
+
+                deadline4 = time.monotonic() + 4.0
+                while time.monotonic() < deadline4:
+                    info = cash_lt.human_seats.get("alice")
+                    if info and info.get("sitting_out"):
+                        break
+                    await asyncio.sleep(0.03)
+                self.assertIn("alice", cash_lt.human_seats)
+                self.assertTrue(cash_lt.human_seats["alice"].get("sitting_out"))
+
+                deadline5 = time.monotonic() + 4.0
+                while time.monotonic() < deadline5:
+                    if "alice" not in cash_lt.human_seats:
+                        break
+                    await asyncio.sleep(0.03)
+                self.assertNotIn("alice", cash_lt.human_seats)
+
+                # 4) Tournament player is NEVER sat out or removed by cash inactivity/logout
+                await room.on_user_disconnected("bob", set(), logged_out=True)
+                await asyncio.sleep(0.6)
+                self.assertIn("bob", tourn_lt.human_seats)
+                self.assertFalse(tourn_lt.human_seats["bob"].get("sitting_out", False))
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
+    def test_close_table_waits_for_hand_finish_warns_refunds_and_archives(self):
+        async def run():
+            import time
+
+            events = []
+
+            async def record_broadcast(tid, ev):
+                events.append((tid, ev))
+
+            room = PokerRoom(
+                table_configs=[
+                    {
+                        "id": "graceful_close",
+                        "name": "Graceful Close Cash",
+                        "small_blind": 5,
+                        "max_seats": 2,
+                        "bot_count": 0,
+                        "human_only": True,
+                        "min_buy_in": 100,
+                        "default_buy_in": 500,
+                        "max_buy_in": 1000,
+                        "starting_chips": 500,
+                    }
+                ],
+                on_broadcast=record_broadcast,
+                bot_delay=None,
+                between_hand_delay=0.05,
+                state_store=None,
+            )
+            try:
+                room.create_user("alice", "secret", balance=5000)
+                room.create_user("bob", "secret", balance=5000)
+                lt = room.get_table("graceful_close")
+                await lt.sit_in("alice", 500)
+                await lt.sit_in("bob", 500)
+                room.start()
+
+                # Wait for live hand to be dealt
+                deadline = time.monotonic() + 2.0
+                while time.monotonic() < deadline:
+                    if lt.table.current_hand and lt.table.current_hand.phase == "WAITING_FOR_ACTION":
+                        break
+                    await asyncio.sleep(0.02)
+                self.assertEqual(lt.table.current_hand.phase, "WAITING_FOR_ACTION")
+
+                # Admin requests close mid-hand -> enters pending_close, NOT immediately removed
+                res = await room.close_table("graceful_close", closed_by="admin")
+                self.assertEqual(res["status"], "pending_close")
+                self.assertIn("graceful_close", room.tables)
+                self.assertTrue(lt.pending_close)
+
+                # Current actor folds -> hand ends -> table finishes pause, refunds both players, archives & closes
+                actor = lt.table.current_hand.current_actor.name
+                await lt.submit_action(actor, "Fold")
+
+                deadline2 = time.monotonic() + 3.0
+                while time.monotonic() < deadline2:
+                    if "graceful_close" not in room.tables:
+                        break
+                    await asyncio.sleep(0.03)
+                self.assertNotIn("graceful_close", room.tables)
+                self.assertIn("graceful_close", room.archived_tables)
+                # Total chips across alice + bob must equal 10000 (all refunded cleanly)
+                total_wallets = (
+                    room.get_bankroll("alice").balance + room.get_bankroll("bob").balance
+                )
+                self.assertEqual(total_wallets, 10000)
+                self.assertTrue(
+                    any(ev.get("type") == "TABLE_CLOSED" for _tid, ev in events)
+                )
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

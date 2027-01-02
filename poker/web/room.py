@@ -269,6 +269,7 @@ def compute_tournament_payouts(
 
 
 SIT_OUT_TIMEOUT_SECONDS: float = 600.0  # 10 minutes
+CASH_INACTIVITY_SIT_OUT_SECONDS: float = 120.0  # 2 minutes inactive -> auto sit out (cash only)
 DEFAULT_BOT_BANKROLL: int = 50000
 
 
@@ -328,6 +329,7 @@ class LiveTable:
         turn_timeout: Optional[float] = 60.0,
         between_hand_delay: float = 5.0,
         sit_out_timeout: float = SIT_OUT_TIMEOUT_SECONDS,
+        cash_inactivity_timeout: float = CASH_INACTIVITY_SIT_OUT_SECONDS,
         persist: bool = False,
         get_user_chips_in_play: Optional[Callable[[str], int]] = None,
         get_bot_bankroll: Optional[Callable[[str], PlayerBankroll]] = None,
@@ -387,6 +389,7 @@ class LiveTable:
         self.bot_delay = bot_delay
         self.between_hand_delay = between_hand_delay
         self.sit_out_timeout = sit_out_timeout
+        self.cash_inactivity_timeout = cash_inactivity_timeout
         self.get_user_chips_in_play = get_user_chips_in_play or (lambda _u: 0)
 
         self._name_pool = list(BOT_NAMES)
@@ -405,6 +408,8 @@ class LiveTable:
         self.paused = False
         self.pause_reason: Optional[str] = None
         self.admin_frozen = False
+        self.pending_close = False
+        self.pending_close_by: Optional[str] = None
         self._paused_level_remaining: Optional[float] = None
         self.stats_tracker = OpponentStatsTracker()
 
@@ -579,6 +584,74 @@ class LiveTable:
                     expired_any = True
         return expired_any
 
+    def _apply_sit_out_locked(self, username: str, auto: bool = False) -> bool:
+        """Transition a cash-table human into Sit Out (same logic as manual sit-out). Must hold `controller.lock`."""
+        if self.game_type == "tournament":
+            return False
+        info = self.human_seats.get(username)
+        if info is None or info.get("pending_leave") or info.get("sitting_out"):
+            return False
+
+        hand = self.table.current_hand
+        me_in_hand = self._find_in_hand(username)
+        hand_live = hand is not None and hand.phase != "HAND_OVER"
+        can_sit_out_now = (
+            not hand_live
+            or me_in_hand is None
+            or me_in_hand.curbet == "Fold"
+        )
+        info["pending_sit_out"] = True
+        info["pending_return"] = False
+        if auto:
+            info["auto_sit_out"] = True
+        if not hand_live:
+            self._prepare_seats_for_next_hand()
+        elif can_sit_out_now:
+            seat = self._find_seat(username)
+            held = seat.stack.value if seat is not None else 0
+            if seat is not None:
+                info["sit_out_seat_idx"] = self.table.seats.index(seat)
+                self.table.seats.remove(seat)
+            info["sitting_out"] = True
+            info["pending_sit_out"] = False
+            info["pending_return"] = False
+            info.pop("auto_sit_out", None)
+            info["sit_out_stack"] = held
+            info["sit_out_until"] = time.time() + self.sit_out_timeout
+        elif auto:
+            # Auto-sit-out triggered mid-hand: fold/check out of current hand quickly
+            self.controller._sync_turn_timer()
+        return True
+
+    def _process_cash_inactivity_timers(self) -> bool:
+        """
+        Cash-only inactivity check (must hold `controller.lock`):
+        After `cash_inactivity_timeout` (default 2 min) without manual activity,
+        automatically sit the player out using the standard sit-out logic
+        (seat & chips held for `sit_out_timeout` = 10 min before removal).
+        """
+        if self.game_type == "tournament" or self.paused or self.cash_inactivity_timeout <= 0:
+            return False
+        now = time.time()
+        changed = False
+        for uname in list(self.human_seats.keys()):
+            info = self.human_seats.get(uname)
+            if (
+                info is None
+                or info.get("sitting_out")
+                or info.get("pending_sit_out")
+                or info.get("pending_leave")
+            ):
+                continue
+            last_active = info.get("last_active_at")
+            if last_active is None:
+                info["last_active_at"] = now
+                continue
+            if now - last_active >= self.cash_inactivity_timeout:
+                if self._apply_sit_out_locked(uname, auto=True):
+                    changed = True
+        return changed
+
     def _record_tournament_elimination(self, player_name: str, is_bot: bool, remaining_after: int):
         """Record an eliminated tournament player and credit any in-the-money prize payout."""
         if any(e["player"] == player_name for e in self.eliminations):
@@ -657,8 +730,10 @@ class LiveTable:
                     )
                 del self.human_seats[uname]
 
-        # 1a. Expire any sitting-out humans who exceeded the 10-minute sit-out limit
+        # 1a. Expire any sitting-out humans who exceeded the 10-minute sit-out limit,
+        # and auto-sit-out inactive cash players after 2 minutes
         self._expire_sit_outs()
+        self._process_cash_inactivity_timers()
 
         # 1b. Apply queued chip top-ups for seated or sitting-out humans
         for uname in list(self.pending_top_ups.keys()):
@@ -680,6 +755,7 @@ class LiveTable:
                 if info.get("pending_sit_out") and not info.get("sitting_out"):
                     seat = self._find_seat(uname)
                     info["pending_sit_out"] = False
+                    info.pop("auto_sit_out", None)
                     info["sitting_out"] = True
                     info["sit_out_until"] = time.time() + self.sit_out_timeout
                     info["sit_out_stack"] = seat.stack.value if seat is not None else int(info.get("sit_out_stack", 0))
@@ -832,7 +908,11 @@ class LiveTable:
             if self.game_type == "tournament":
                 self.prize_pool += buy_in
                 self.total_entrants += 1
-            self.human_seats[uname] = {"buy_in": buy_in, "pending_leave": False}
+            self.human_seats[uname] = {
+                "buy_in": buy_in,
+                "pending_leave": False,
+                "last_active_at": time.time(),
+            }
 
         # 4. Keep table playable (or start/finish tournament based on exact player count)
         if self.game_type == "tournament":
@@ -990,6 +1070,8 @@ class LiveTable:
             for info in self.human_seats.values():
                 if info.get("sitting_out") and info.get("sit_out_until"):
                     info["sit_out_remaining"] = max(0.0, info["sit_out_until"] - now_ts)
+                elif info.get("last_active_at") is not None:
+                    info["idle_elapsed"] = max(0.0, now_ts - info["last_active_at"])
         self.paused = True
         self.pause_reason = reason
         await self.controller.pause()
@@ -1009,6 +1091,9 @@ class LiveTable:
             rem = info.pop("sit_out_remaining", None)
             if rem is not None and info.get("sitting_out"):
                 info["sit_out_until"] = now_ts + rem
+            idle_elapsed = info.pop("idle_elapsed", None)
+            if idle_elapsed is not None and not info.get("sitting_out"):
+                info["last_active_at"] = now_ts - idle_elapsed
         self.paused = False
         self.pause_reason = None
         await self.controller.resume()
@@ -1028,6 +1113,16 @@ class LiveTable:
             now = time.monotonic()
             if not self.paused:
                 waited += max(0.0, now - last_tick)
+                changed = False
+                async with self.controller.lock:
+                    if self._expire_sit_outs():
+                        changed = True
+                    if self._process_cash_inactivity_timers():
+                        changed = True
+                if changed:
+                    await self.on_broadcast(
+                        self.id, {"type": "SEAT_UPDATED", "table_id": self.id}
+                    )
             last_tick = now
 
     async def _run_loop(self):
@@ -1077,7 +1172,29 @@ class LiveTable:
                         )
 
                     if not hand_in_progress:
+                        if self.pending_close:
+                            await self.on_broadcast(
+                                self.id,
+                                {
+                                    "type": "TABLE_CLOSE_READY",
+                                    "table_id": self.id,
+                                    "table_name": self.name,
+                                    "closed_by": self.pending_close_by,
+                                },
+                            )
+                            break
                         if not should_deal:
+                            changed = False
+                            async with self.controller.lock:
+                                if self._expire_sit_outs():
+                                    changed = True
+                                if self._process_cash_inactivity_timers():
+                                    changed = True
+                            if changed:
+                                await self.on_broadcast(
+                                    self.id,
+                                    {"type": "SEAT_UPDATED", "table_id": self.id},
+                                )
                             await asyncio.sleep(0.2)
                             continue
                         await self.controller.start_next_hand()
@@ -1089,6 +1206,8 @@ class LiveTable:
                         expired_now = False
                         async with self.controller.lock:
                             expired_now = self._expire_sit_outs()
+                            if self._process_cash_inactivity_timers():
+                                expired_now = True
                         if expired_now:
                             await self.on_broadcast(
                                 self.id, {"type": "SEAT_UPDATED", "table_id": self.id}
@@ -1102,6 +1221,18 @@ class LiveTable:
                         break
 
                     await self._wait_between_hands()
+
+                    if self.pending_close:
+                        await self.on_broadcast(
+                            self.id,
+                            {
+                                "type": "TABLE_CLOSE_READY",
+                                "table_id": self.id,
+                                "table_name": self.name,
+                                "closed_by": self.pending_close_by,
+                            },
+                        )
+                        break
 
                     if self.is_simulation:
                         async with self.controller.lock:
@@ -1154,6 +1285,8 @@ class LiveTable:
     async def sit_in(self, username: str, buy_in: Optional[int] = None):
         if self.is_simulation:
             raise InvalidActionError("Cannot sit in at an animation simulation table")
+        if self.pending_close:
+            raise InvalidActionError(f"{self.name} is closing after this hand")
         if self.game_type == "tournament":
             if self.tournament_status == "finished":
                 raise InvalidActionError("This tournament has already finished")
@@ -1193,6 +1326,8 @@ class LiveTable:
         """Queue additional chips from the player's bankroll to be added before the next hand."""
         if self.game_type == "tournament":
             raise InvalidActionError("Chip top-ups are not allowed in tournament tables")
+        if self.pending_close:
+            raise InvalidActionError(f"{self.name} is closing after this hand")
         if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
             raise InvalidActionError("Top-up amount must be a positive integer")
 
@@ -1298,10 +1433,12 @@ class LiveTable:
         )
 
     def is_user_absent(self, username: str) -> bool:
-        if self.game_type != "tournament":
-            return False
         info = self.human_seats.get(username)
-        return bool(info and info.get("absent"))
+        if not info:
+            return False
+        if self.game_type == "tournament":
+            return bool(info.get("absent"))
+        return bool(info.get("pending_sit_out") and info.get("auto_sit_out"))
 
     async def set_absent(self, username: str, absent: bool, auto: bool = False):
         """Toggle passive Absent mode in a tournament (always posts blinds, passively checks/folds turns)."""
@@ -1320,7 +1457,7 @@ class LiveTable:
             self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
         )
 
-    async def sit_out(self, username: str):
+    async def sit_out(self, username: str, auto: bool = False):
         """Sit out while holding the player's seat & chips at the table for 10 minutes."""
         if self.game_type == "tournament":
             raise InvalidActionError(
@@ -1334,30 +1471,7 @@ class LiveTable:
                 raise InvalidActionError("Already leaving the table")
             if info.get("sitting_out"):
                 return
-
-            hand = self.table.current_hand
-            me_in_hand = self._find_in_hand(username)
-            hand_live = hand is not None and hand.phase != "HAND_OVER"
-            can_sit_out_now = (
-                not hand_live
-                or me_in_hand is None
-                or me_in_hand.curbet == "Fold"
-            )
-            info["pending_sit_out"] = True
-            info["pending_return"] = False
-            if not hand_live:
-                self._prepare_seats_for_next_hand()
-            elif can_sit_out_now:
-                # Mid-hand sit-out for a folded/uninvolved player: transition ONLY this player
-                seat = self._find_seat(username)
-                held = seat.stack.value if seat is not None else 0
-                if seat is not None:
-                    self.table.seats.remove(seat)
-                info["sitting_out"] = True
-                info["pending_sit_out"] = False
-                info["pending_return"] = False
-                info["sit_out_stack"] = held
-                info["sit_out_until"] = time.time() + self.sit_out_timeout
+            self._apply_sit_out_locked(username, auto=auto)
 
         await self.on_broadcast(
             self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
@@ -1371,8 +1485,12 @@ class LiveTable:
                 raise InvalidActionError(f"Not seated at {self.name}")
             if info.get("pending_sit_out") and not info.get("sitting_out"):
                 info["pending_sit_out"] = False
+                info.pop("auto_sit_out", None)
+                info["last_active_at"] = time.time()
+                self.controller._sync_turn_timer()
             elif info.get("sitting_out"):
                 info["pending_return"] = True
+                info["last_active_at"] = time.time()
                 hand = self.table.current_hand
                 if hand is None or hand.phase == "HAND_OVER":
                     self._prepare_seats_for_next_hand()
@@ -1494,7 +1612,22 @@ class LiveTable:
     async def submit_action(self, username: str, action: str, amount=None):
         if self.paused:
             raise InvalidActionError("Table is currently paused")
-        return await self.controller.submit_action(username, action, amount=amount)
+        canceled_auto = False
+        if self.game_type != "tournament":
+            async with self.controller.lock:
+                info = self.human_seats.get(username)
+                if info is not None:
+                    info["last_active_at"] = time.time()
+                    if info.get("auto_sit_out") and info.get("pending_sit_out"):
+                        info["pending_sit_out"] = False
+                        info.pop("auto_sit_out", None)
+                        canceled_auto = True
+        events = await self.controller.submit_action(username, action, amount=amount)
+        if canceled_auto:
+            await self.on_broadcast(
+                self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
+            )
+        return events
 
     def _blinds_label(self) -> str:
         if self.game_type == "tournament":
@@ -1598,7 +1731,11 @@ class LiveTable:
                     "is_dealer": False,
                     "position": "",
                     "sitting_out": True,
-                    "sit_out_until": info.get("sit_out_until"),
+                    "sit_out_until": (
+                        time.time() + info["sit_out_remaining"]
+                        if (self.paused and info.get("sit_out_remaining") is not None)
+                        else info.get("sit_out_until")
+                    ),
                     "cards": [],
                     "folded": False,
                     "all_in": False,
@@ -1616,6 +1753,8 @@ class LiveTable:
         state["paused"] = self.paused
         state["pause_reason"] = self.pause_reason
         state["admin_frozen"] = self.admin_frozen
+        state["pending_close"] = self.pending_close
+        state["pending_close_by"] = self.pending_close_by
         state["card_style"] = self.card_style
         state["four_color"] = self.four_color
         state["human_only"] = self.human_only
@@ -1769,6 +1908,8 @@ class LiveTable:
             "paused": self.paused,
             "pause_reason": self.pause_reason,
             "admin_frozen": self.admin_frozen,
+            "pending_close": self.pending_close,
+            "pending_close_by": self.pending_close_by,
             "card_style": self.card_style,
             "four_color": self.four_color,
             "human_only": self.human_only,
@@ -1827,6 +1968,8 @@ class LiveTable:
             "last_recorded_hand_id": self._last_recorded_hand_id,
             "hand_archive": list(self.hand_archive),
             "admin_frozen": self.admin_frozen,
+            "pending_close": self.pending_close,
+            "pending_close_by": self.pending_close_by,
             "paused_level_remaining": self._paused_level_remaining,
             "paused_turn": (
                 {
@@ -1861,6 +2004,7 @@ class LiveTable:
         turn_timeout: Optional[float] = 60.0,
         between_hand_delay: float = 5.0,
         sit_out_timeout: float = SIT_OUT_TIMEOUT_SECONDS,
+        cash_inactivity_timeout: float = CASH_INACTIVITY_SIT_OUT_SECONDS,
         get_user_chips_in_play: Optional[Callable[[str], int]] = None,
         get_bot_bankroll: Optional[Callable[[str], PlayerBankroll]] = None,
     ) -> "LiveTable":
@@ -1872,6 +2016,7 @@ class LiveTable:
             turn_timeout=turn_timeout,
             between_hand_delay=between_hand_delay,
             sit_out_timeout=sit_out_timeout,
+            cash_inactivity_timeout=cash_inactivity_timeout,
             persist=False,
             get_user_chips_in_play=get_user_chips_in_play,
             get_bot_bankroll=get_bot_bankroll,
@@ -1885,6 +2030,8 @@ class LiveTable:
         lt.bot_gpu_pending = dict(snap.get("bot_gpu_pending", {}))
         lt._last_recorded_hand_id = snap["last_recorded_hand_id"]
         lt.hand_archive = list(snap.get("hand_archive", []))
+        lt.pending_close = bool(snap.get("pending_close", False))
+        lt.pending_close_by = snap.get("pending_close_by")
         tourn_st = snap.get("tournament_state")
         if tourn_st:
             lt.tournament_status = tourn_st.get("status", lt.tournament_status)
@@ -1945,10 +2092,6 @@ class LiveTable:
                 lt.controller._paused_duration = pt.get("duration")
                 lt.controller._paused_player = pt.get("player")
                 lt.controller._paused_hand_id = pt.get("hand_id")
-        elif lt.has_any_humans():
-            lt.paused = True
-            lt.pause_reason = "Waiting for player to return"
-            lt.controller._paused = True
 
         return lt
 
@@ -1982,6 +2125,7 @@ class PokerRoom:
         turn_timeout: Optional[float] = 60.0,
         between_hand_delay: float = 5.0,
         sit_out_timeout: float = SIT_OUT_TIMEOUT_SECONDS,
+        cash_inactivity_timeout: float = CASH_INACTIVITY_SIT_OUT_SECONDS,
         starting_balance: int = 15000,
         state_store: Optional[StateStore] = None,
     ):
@@ -1990,6 +2134,7 @@ class PokerRoom:
         self.turn_timeout = turn_timeout
         self.between_hand_delay = between_hand_delay
         self.sit_out_timeout = sit_out_timeout
+        self.cash_inactivity_timeout = cash_inactivity_timeout
         self.starting_balance = starting_balance
         self._external_broadcast = on_broadcast or self._noop_broadcast
         self._running = False
@@ -2025,17 +2170,25 @@ class PokerRoom:
                     turn_timeout=turn_timeout,
                     between_hand_delay=between_hand_delay,
                     sit_out_timeout=sit_out_timeout,
+                    cash_inactivity_timeout=cash_inactivity_timeout,
                     get_user_chips_in_play=self.user_chips_in_play,
                     get_bot_bankroll=self.get_bot_bankroll,
                 )
                 self.tables[lt.id] = lt
-            # On server restart, humans seated in live tournaments start auto-absent until they reconnect
+            # On server restart, never pause tables for absent humans:
+            # - Tournaments mark seated humans auto-absent until they reconnect
+            # - Cash tables start the 2-min inactivity timer from restore time
+            now_restore = time.time()
             for lt in self.tables.values():
                 if lt.game_type == "tournament" and lt.tournament_status == "running":
                     for uname, info in lt.human_seats.items():
                         if not info.get("absent"):
                             info["absent"] = True
                             info["auto_absent"] = True
+                elif lt.game_type != "tournament":
+                    for uname, info in lt.human_seats.items():
+                        if not info.get("sitting_out") and not info.get("pending_leave"):
+                            info["last_active_at"] = now_restore
             # Migrate legacy snapshots that predate bot_bankrolls: deduct bots' in-play table stacks
             if not had_saved_bot_bankrolls:
                 for lt in self.tables.values():
@@ -2066,6 +2219,7 @@ class PokerRoom:
                     turn_timeout=turn_timeout,
                     between_hand_delay=between_hand_delay,
                     sit_out_timeout=sit_out_timeout,
+                    cash_inactivity_timeout=cash_inactivity_timeout,
                     persist=False,
                     get_user_chips_in_play=self.user_chips_in_play,
                     get_bot_bankroll=self.get_bot_bankroll,
@@ -2134,8 +2288,20 @@ class PokerRoom:
             return
         self._log("TABLE_EVENT", table_id=table_id, event=event)
         if event.get("type") == "TOURNAMENT_FINISHED" and table_id in self.tables:
-            await self.delete_table(table_id, deleted_by="Tournament Complete")
+            await self._finalize_close_table(table_id, closed_by="Tournament Complete")
             await self._external_broadcast(table_id, event)
+            return
+        if event.get("type") == "TABLE_CLOSE_READY" and table_id in self.tables:
+            await self._finalize_close_table(table_id, closed_by=event.get("closed_by"))
+            await self._external_broadcast(
+                table_id,
+                {
+                    "type": "TABLE_CLOSED",
+                    "table_id": table_id,
+                    "table_name": event.get("table_name", ""),
+                    "closed_by": event.get("closed_by"),
+                },
+            )
             return
         self.save_state()
         await self._external_broadcast(table_id, event)
@@ -2167,6 +2333,12 @@ class PokerRoom:
                     info = lt.human_seats.get(username)
                     if info and info.get("auto_absent"):
                         await lt.set_absent(username, False, auto=False)
+                else:
+                    info = lt.human_seats.get(username)
+                    if info is not None:
+                        info["last_active_at"] = time.time()
+                        if info.get("auto_sit_out") and info.get("pending_sit_out") and not info.get("sitting_out"):
+                            await lt.sit_back_in(username)
                 if lt.paused and not lt.admin_frozen:
                     if (
                         (lt.game_type == "tournament" and lt.tournament_status == "running")
@@ -2212,10 +2384,18 @@ class PokerRoom:
         self.save_state()
         return lt
 
-    async def on_user_disconnected(self, username: str, connected_users: Set[str]):
+    async def on_user_disconnected(
+        self,
+        username: str,
+        connected_users: Set[str],
+        logged_out: bool = False,
+    ):
         """
         Mark user disconnected without pausing live tables.
-        The game continues with their allocated turn timer (auto-check/auto-fold on expiry).
+        - On tournaments: mark auto-absent so turns passively check/fold.
+        - On cash tables: if explicitly logged out, immediately put into Away state
+          (auto-check/fold for 5 min, then removed from table). Otherwise, the 5-min
+          unresponsive timer handles inactivity.
         """
         self.connected_users = set(connected_users)
         if username in self.connected_users:
@@ -2227,13 +2407,15 @@ class PokerRoom:
         ]
         for tid in affected:
             lt = self.tables.get(tid)
-            if (
-                lt is not None
-                and lt.game_type == "tournament"
-                and username in lt.human_seats
-                and not lt.human_seats[username].get("absent")
-            ):
-                await lt.set_absent(username, True, auto=True)
+            if lt is None or username not in lt.human_seats:
+                continue
+            if lt.game_type == "tournament":
+                if not lt.human_seats[username].get("absent"):
+                    await lt.set_absent(username, True, auto=True)
+            elif logged_out:
+                info = lt.human_seats[username]
+                if not info.get("sitting_out") and not info.get("pending_leave") and not info.get("pending_sit_out"):
+                    await lt.sit_out(username, auto=True)
         self._log("USER_DISCONNECTED", username=username, affected_tables=affected)
         for tid in affected:
             await self._external_broadcast(
@@ -2507,6 +2689,8 @@ class PokerRoom:
             bot_delay=self.bot_delay,
             turn_timeout=self.turn_timeout,
             between_hand_delay=self.between_hand_delay,
+            sit_out_timeout=self.sit_out_timeout,
+            cash_inactivity_timeout=self.cash_inactivity_timeout,
             persist=False,
             get_user_chips_in_play=self.user_chips_in_play,
             get_bot_bankroll=self.get_bot_bankroll,
@@ -2626,6 +2810,8 @@ class PokerRoom:
             bot_delay=self.bot_delay,
             turn_timeout=None,
             between_hand_delay=self.between_hand_delay,
+            sit_out_timeout=self.sit_out_timeout,
+            cash_inactivity_timeout=self.cash_inactivity_timeout,
             persist=False,
             get_user_chips_in_play=self.user_chips_in_play,
             get_bot_bankroll=self.get_bot_bankroll,
@@ -2635,9 +2821,46 @@ class PokerRoom:
             lt.start_autonomous_loop()
         return lt
 
-    async def delete_table(self, table_id: str, deleted_by: Optional[str] = None):
+    async def close_table(
+        self,
+        table_id: str,
+        closed_by: Optional[str] = None,
+        force: bool = False,
+    ) -> dict:
+        """
+        Gracefully close a table:
+        - If a hand is in progress (and not forced/simulation), mark the table `pending_close`
+          so it finishes the current hand, warns players, refunds chips, and then closes.
+        - Otherwise close, refund, and archive immediately.
+        """
         if table_id not in self.tables:
             raise InvalidActionError(f"Unknown table: {table_id!r}")
+
+        lt = self.tables[table_id]
+        if lt.is_simulation or force:
+            await self._finalize_close_table(table_id, closed_by=closed_by)
+            return {"status": "closed", "table_id": table_id, "table_name": lt.name}
+
+        hand = lt.table.current_hand
+        hand_live = hand is not None and hand.phase != "HAND_OVER"
+        if hand_live and not lt.paused:
+            async with lt.controller.lock:
+                lt.pending_close = True
+                lt.pending_close_by = closed_by
+            self._log("TABLE_CLOSE_PENDING", table_id=table_id, name=lt.name, by=closed_by)
+            self.save_state()
+            return {"status": "pending_close", "table_id": table_id, "table_name": lt.name}
+
+        await self._finalize_close_table(table_id, closed_by=closed_by)
+        return {"status": "closed", "table_id": table_id, "table_name": lt.name}
+
+    async def delete_table(self, table_id: str, deleted_by: Optional[str] = None):
+        """Alias for close_table (immediate when no live hand, pending-close when mid-hand)."""
+        return await self.close_table(table_id, closed_by=deleted_by, force=False)
+
+    async def _finalize_close_table(self, table_id: str, closed_by: Optional[str] = None):
+        if table_id not in self.tables:
+            return
 
         lt = self.tables[table_id]
         await lt.close()
@@ -2691,7 +2914,7 @@ class PokerRoom:
             lt.pending_sit_ins.clear()
             lt.pending_top_ups.clear()
         else:
-            # If deleted mid-hand, archive the interrupted hand and refund in-pot chips so no money vanishes
+            # If closed while a hand was interrupted (e.g. frozen mid-hand), archive & refund in-pot chips
             cur_hand = lt.table.current_hand
             if cur_hand is not None and cur_hand.phase != "HAND_OVER":
                 all_p = list(cur_hand.players) + list(cur_hand.folded_players)
@@ -2732,9 +2955,10 @@ class PokerRoom:
                         pobj = next((x for x in all_p if x.name == pname), None)
                         if pobj is not None:
                             pobj.stack.value += stake
-                    pot.value = 0
                     if hasattr(pot, "player_stakes"):
                         pot.player_stakes.clear()
+                    if hasattr(pot, "_value"):
+                        pot._value = 0
             lt.table.current_hand = None
 
             # Cash out seated bots back to their bankrolls before archiving
@@ -2777,20 +3001,31 @@ class PokerRoom:
             "card_style": lt.card_style,
             "four_color": lt.four_color,
             "archived_at": round(time.time(), 2),
-            "deleted_by": deleted_by,
+            "deleted_by": closed_by,
+            "closed_by": closed_by,
             "snapshot": snap,
         }
 
         del self.tables[table_id]
-        self._log("TABLE_ARCHIVED", table_id=table_id, name=lt.name, by=deleted_by)
+        self._log("TABLE_ARCHIVED", table_id=table_id, name=lt.name, by=closed_by)
         self.save_state()
 
+    async def close_all_tables(self, closed_by: Optional[str] = None) -> dict:
+        """Gracefully close all active tables (pending-close if mid-hand, immediate otherwise)."""
+        closed_ids: List[str] = []
+        pending_ids: List[str] = []
+        for tid in list(self.tables.keys()):
+            res = await self.close_table(tid, closed_by=closed_by)
+            if res["status"] == "pending_close":
+                pending_ids.append(tid)
+            else:
+                closed_ids.append(tid)
+        return {"closed_ids": closed_ids, "pending_ids": pending_ids}
+
     async def delete_all_tables(self, deleted_by: Optional[str] = None) -> List[str]:
-        """Archive and delete all currently active tables, refunding all seated humans."""
-        deleted_ids = list(self.tables.keys())
-        for tid in deleted_ids:
-            await self.delete_table(tid, deleted_by=deleted_by)
-        return deleted_ids
+        """Archive and close all currently active tables (returns closed + pending IDs)."""
+        res = await self.close_all_tables(closed_by=deleted_by)
+        return res["closed_ids"] + res["pending_ids"]
 
     async def kick_table_bots(
         self, table_id: str, acting_admin: Optional[str] = None

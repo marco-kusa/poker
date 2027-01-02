@@ -911,11 +911,19 @@ function connect() {
       } else {
         selectTab("tables");
       }
-    } else if (msg.type === "TABLE_DELETED") {
+    } else if (msg.type === "TABLE_CLOSING") {
+      const tName = msg.table_name || "Table";
+      showToast(`⚠ "${tName}" is closing after this hand — all chips will be refunded.`, false);
+      renderAll();
+    } else if (msg.type === "TABLE_CLOSED" || msg.type === "TABLE_DELETED") {
+      const tName = msg.table_name || "Table";
       state.openedTableIds = state.openedTableIds.filter((id) => id !== msg.table_id);
       state.closedTableIds.delete(msg.table_id);
       saveOpenedTables(state.openedTableIds);
       if (state.lastGameTableId === msg.table_id) state.lastGameTableId = null;
+      if (msg.type === "TABLE_CLOSED") {
+        showToast(`Table "${tName}" has closed — all chips have been returned to your wallet.`, true);
+      }
       if (state.selectedTab === msg.table_id) {
         state.selectedTab = state.openedTableIds[0] || "game";
         resetTableCaches();
@@ -934,14 +942,24 @@ function connect() {
         resetTableCaches();
       }
       renderAll();
-    } else if (msg.type === "ALL_TABLES_DELETED") {
-      state.openedTableIds = [];
-      state.closedTableIds.clear();
-      saveOpenedTables(state.openedTableIds);
-      state.lastGameTableId = null;
-      if (!isNonGameNavTab(state.selectedTab)) {
-        state.selectedTab = "game";
-        resetTableCaches();
+    } else if (msg.type === "ALL_TABLES_CLOSED" || msg.type === "ALL_TABLES_DELETED") {
+      const closedIds = new Set(msg.closed_ids || msg.deleted_ids || []);
+      const pendingIds = msg.pending_ids || [];
+      if (closedIds.size > 0) {
+        state.openedTableIds = state.openedTableIds.filter((id) => !closedIds.has(id));
+        closedIds.forEach((id) => state.closedTableIds.delete(id));
+        saveOpenedTables(state.openedTableIds);
+        if (closedIds.has(state.lastGameTableId)) state.lastGameTableId = null;
+        if (closedIds.has(state.selectedTab)) {
+          state.selectedTab = state.openedTableIds[0] || "game";
+          resetTableCaches();
+        }
+      }
+      if (pendingIds.length > 0) {
+        showToast(
+          `⚠ ${pendingIds.length} table(s) will close after their current hand — all chips will be refunded.`,
+          false
+        );
       }
       renderAll();
     } else if (msg.type === "BOTS_KICKED") {
@@ -1126,6 +1144,10 @@ function resetTableCaches() {
   if (state._sitOutTimerId) {
     clearInterval(state._sitOutTimerId);
     state._sitOutTimerId = null;
+  }
+  if (state._seatSitOutTickId) {
+    clearInterval(state._seatSitOutTickId);
+    state._seatSitOutTickId = null;
   }
   if (state._tournTimerId) {
     clearInterval(state._tournTimerId);
@@ -1865,6 +1887,19 @@ function renderSeats(table) {
   }
   const disconnectedSet = new Set(table.disconnected_players || []);
   const absentSet = new Set(table.absent_players || []);
+  const sitOutUntilByName = new Map();
+  for (const s of table.seats || []) {
+    if (s && s.sitting_out && typeof s.sit_out_until === "number") {
+      sitOutUntilByName.set(s.name, s.sit_out_until);
+    }
+  }
+  const fmtSeatHeld = (untilSec) => {
+    const rem = Math.max(0, Math.ceil(untilSec - Date.now() / 1000));
+    const m = Math.floor(rem / 60);
+    const s = rem % 60;
+    return `SITTING OUT · Held ${m}:${String(s).padStart(2, "0")}`;
+  };
+  let hasLiveSitOutCountdown = false;
   const streetBetActions = computeStreetBetActions(hand);
   let streetAggressorName = null;
   if (inHand && Array.isArray(hand.history)) {
@@ -2193,8 +2228,25 @@ function renderSeats(table) {
     let badgeText = "";
     let badgeClass = "seat-badge";
     if (isSittingOut) {
-      badgeText = "SITTING OUT";
+      const sitUntil =
+        typeof p.sit_out_until === "number"
+          ? p.sit_out_until
+          : sitOutUntilByName.get(p.name);
+      if (typeof sitUntil === "number" && sitUntil > 0) {
+        badgeText = fmtSeatHeld(sitUntil);
+        node.badgeEl.dataset.sitOutUntil = String(sitUntil);
+        node.badgeEl.title = `Sitting out — seat held before removal`;
+        hasLiveSitOutCountdown = true;
+      } else {
+        badgeText = "SITTING OUT";
+        delete node.badgeEl.dataset.sitOutUntil;
+      }
       badgeClass += " sitting-out";
+    } else {
+      delete node.badgeEl.dataset.sitOutUntil;
+    }
+    if (isSittingOut) {
+      // handled above
     } else if (isShowdownWinner) {
       badgeText = `★ ${showdownEntry.hand_name || "WINNER"}`;
       badgeClass += " won";
@@ -2392,6 +2444,27 @@ function renderSeats(table) {
     }
   }
 
+  if (state._seatSitOutTickId) {
+    clearInterval(state._seatSitOutTickId);
+    state._seatSitOutTickId = null;
+  }
+  if (hasLiveSitOutCountdown && !table.paused) {
+    state._seatSitOutTickId = setInterval(() => {
+      const elsHeld = els.seatsLayer.querySelectorAll(".seat-badge.sitting-out[data-sit-out-until]");
+      if (!elsHeld.length) {
+        clearInterval(state._seatSitOutTickId);
+        state._seatSitOutTickId = null;
+        return;
+      }
+      elsHeld.forEach((el) => {
+        const untilSec = Number(el.dataset.sitOutUntil);
+        if (Number.isFinite(untilSec) && untilSec > 0) {
+          el.textContent = fmtSeatHeld(untilSec);
+        }
+      });
+    }, 1000);
+  }
+
   state.lastHandId = handId;
   state.lastStreet = curStreet;
 
@@ -2549,15 +2622,23 @@ function renderBoardAndPots(table) {
           return `<span class="showdown-win-item"><strong>${esc(displayNameOf(w.name))}</strong> wins <span class="showdown-win-amt">${esc(fmtTableChip(w.hand_winnings, table))}</span>${rankPill}</span>`;
         })
         .join(`<span class="muted">•</span>`);
-      els.statusBanner.innerHTML = itemsHtml || "Showdown complete";
+      const closingSuffix = table.pending_close
+        ? ` <span class="muted">•</span> <strong style="color:var(--gold);">Closing table &amp; refunding chips…</strong>`
+        : "";
+      els.statusBanner.innerHTML = (itemsHtml || "Showdown complete") + closingSuffix;
       els.statusBanner.classList.add("is-showdown");
     } else {
       const summary = winners
         .map((w) => `${displayNameOf(w.name)} wins ${fmtTableChip(w.hand_winnings, table)} (uncontested)`)
         .join(" • ");
-      els.statusBanner.textContent = summary || "Hand complete — dealing next hand...";
+      const closingSuffix = table.pending_close ? " — Closing table & refunding chips…" : "";
+      els.statusBanner.textContent = (summary || "Hand complete — dealing next hand...") + closingSuffix;
       els.statusBanner.classList.remove("is-showdown");
     }
+    els.statusBanner.classList.remove("hidden");
+  } else if (table.pending_close) {
+    els.statusBanner.textContent = "⚠ TABLE CLOSING AFTER THIS HAND — All chips will be returned to your wallet";
+    els.statusBanner.classList.remove("is-showdown");
     els.statusBanner.classList.remove("hidden");
   } else {
     els.statusBanner.classList.remove("is-showdown");
@@ -2876,6 +2957,10 @@ function renderHistoryAndSeatPanel(table) {
   if (state._sitOutTimerId) {
     clearInterval(state._sitOutTimerId);
     state._sitOutTimerId = null;
+  }
+  if (state._seatSitOutTickId) {
+    clearInterval(state._seatSitOutTickId);
+    state._seatSitOutTickId = null;
   }
 
   if (table.is_simulation) {
@@ -4657,12 +4742,14 @@ function renderTablesLobby() {
             ${
               isOpened
                 ? `<button class="btn btn-ghost btn-sm" disabled>Open</button>
-                   <button class="btn btn-ghost btn-sm" data-lobby-close="${esc(t.id)}">Close</button>`
+                   <button class="btn btn-ghost btn-sm" data-lobby-close="${esc(t.id)}" title="Hide this table from your open tabs">Hide</button>`
                 : `<button class="btn btn-primary btn-sm" data-lobby-open="${esc(t.id)}">Open</button>`
             }
             ${
               isAdmin
-                ? `<button class="btn btn-danger btn-sm" data-lobby-del="${esc(t.id)}" data-lobby-name="${esc(t.name)}">Delete</button>`
+                ? t.pending_close
+                  ? `<button class="btn btn-danger btn-sm" disabled title="Waiting for current hand to finish before closing &amp; refunding">Closing…</button>`
+                  : `<button class="btn btn-danger btn-sm" data-lobby-del="${esc(t.id)}" data-lobby-name="${esc(t.name)}">Close Table</button>`
                 : ""
             }
           </div>
@@ -4693,8 +4780,13 @@ function renderTablesLobby() {
     btn.onclick = async () => {
       const tid = btn.dataset.lobbyDel;
       const tname = btn.dataset.lobbyName || tid;
-      if (await appConfirm(`Delete "${tname}"? Any seated players will have their chips returned to their wallet.`, { title: "Delete Table", confirmText: "Delete" })) {
-        sendMsg({ type: "DELETE_TABLE", table_id: tid });
+      if (
+        await appConfirm(
+          `Close "${tname}"? If a hand is in progress, it will finish first, warn players, return all chips to wallets, and archive the table.`,
+          { title: "Close Table", confirmText: "Close Table" }
+        )
+      ) {
+        sendMsg({ type: "CLOSE_TABLE", table_id: tid });
       }
     };
   });
@@ -4772,6 +4864,10 @@ function renderAll() {
       clearInterval(state._sitOutTimerId);
       state._sitOutTimerId = null;
     }
+    if (state._seatSitOutTickId) {
+      clearInterval(state._seatSitOutTickId);
+      state._seatSitOutTickId = null;
+    }
     if (state._tournTimerId) {
       clearInterval(state._tournTimerId);
       state._tournTimerId = null;
@@ -4835,8 +4931,8 @@ async function handleDeleteAllTables() {
   if (!count) return;
   if (
     !(await appConfirm(
-      `Delete ALL ${count} active table(s)? Any seated players will have their chips returned to their wallets, and all tables will be archived in Table History.`,
-      { title: "Delete All Tables", confirmText: "Delete All" }
+      `Close ALL ${count} active table(s)? Tables with a hand in progress will finish the current hand first, warn players, return all chips to wallets, and archive.`,
+      { title: "Close All Tables", confirmText: "Close All" }
     ))
   ) {
     return;
@@ -4844,9 +4940,18 @@ async function handleDeleteAllTables() {
   const res = await apiFetch("/api/admin/tables", { method: "DELETE" });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    showToast(err.detail || "Failed to delete all tables");
+    showToast(err.detail || "Failed to close all tables");
   } else {
-    showToast(`Deleted all ${count} table(s)`, true);
+    const data = await res.json().catch(() => ({}));
+    const closedN = (data.closed_ids || []).length;
+    const pendingN = (data.pending_ids || []).length;
+    if (pendingN > 0 && closedN > 0) {
+      showToast(`Closed ${closedN} table(s); ${pendingN} closing after current hand`, true);
+    } else if (pendingN > 0) {
+      showToast(`${pendingN} table(s) marked to close after current hand`, true);
+    } else {
+      showToast(`Closed all ${closedN || count} table(s)`, true);
+    }
   }
 }
 
