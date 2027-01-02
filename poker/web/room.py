@@ -468,9 +468,10 @@ class LiveTable:
             preferred_bots = list(config.get("selected_bots") or [])
             for idx in range(initial_bot_target):
                 pref = preferred_bots[idx] if idx < len(preferred_bots) else None
-                bot = self._make_bot(preferred_name=pref)
+                already = {p.name for p in seats}
+                bot = self._make_bot(preferred_name=pref, exclude_names=already)
                 if bot is None and pref is not None:
-                    bot = self._make_bot()
+                    bot = self._make_bot(exclude_names=already)
                 if bot is None:
                     break
                 seats.append(bot)
@@ -526,12 +527,18 @@ class LiveTable:
             bot.stack.value = 0
             self.get_bot_bankroll(bot.name).deposit_cash_out(amt, self.id, self.name)
 
-    def _make_bot(self, preferred_name: Optional[str] = None) -> Optional[Player]:
+    def _make_bot(
+        self,
+        preferred_name: Optional[str] = None,
+        exclude_names: Optional[Set[str]] = None,
+    ) -> Optional[Player]:
         used = (
             {p.name for p in self.table.seats}
             if hasattr(self, "table") and self.table is not None
             else set()
         )
+        if exclude_names:
+            used |= set(exclude_names)
         used |= set(self.human_seats.keys()) | set(self.pending_sit_ins.keys())
         min_needed = self.tournament_buy_in if self.game_type == "tournament" else self.min_buy_in
         bot_name = None
