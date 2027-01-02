@@ -295,6 +295,7 @@ const els = {
   adminAssetVersion: document.getElementById("admin-asset-version"),
   btnAdminSoftReload: document.getElementById("btn-admin-soft-reload"),
   btnAdminFullReload: document.getElementById("btn-admin-full-reload"),
+  btnAdminRestartEngine: document.getElementById("btn-admin-restart-engine"),
   adminAutoReloadToggle: document.getElementById("admin-auto-reload-toggle"),
   adminUsersList: document.getElementById("admin-users-list"),
   adminBotsCount: document.getElementById("admin-bots-count"),
@@ -931,6 +932,8 @@ function connect() {
       } else if (state.selectedTab === "admin") {
         renderAdminScreen();
       }
+    } else if (msg.type === "ENGINE_RESTARTING") {
+      showToast("Engine restarting — reconnecting automatically…", true);
     } else if (msg.type === "ASSETS_RELOADED") {
       applyHotAssetReload(msg.asset_version, msg.mode || "soft");
     } else if (msg.type === "TABLE_CREATED") {
@@ -5369,6 +5372,35 @@ if (els.btnAdminSoftReload) {
   });
 }
 
+if (els.btnAdminRestartEngine) {
+  els.btnAdminRestartEngine.addEventListener("click", async () => {
+    const ok = await appConfirm(
+      "Restart the backend engine in place? All tables and 24h sessions will be saved and your browser will reconnect automatically without reloading the UI.",
+      { title: "Restart Engine", confirmText: "Restart Engine" }
+    );
+    if (!ok) return;
+    els.btnAdminRestartEngine.disabled = true;
+    els.btnAdminRestartEngine.textContent = "Restarting…";
+    try {
+      const res = await apiFetch("/api/admin/restart-engine", { method: "POST" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.detail || "Failed to restart engine");
+      } else {
+        showToast("Engine restarting — reconnecting in a moment…", true);
+      }
+    } catch (_) {
+      showToast("Engine restarting — reconnecting in a moment…", true);
+    } finally {
+      setTimeout(() => {
+        if (els.btnAdminRestartEngine) {
+          els.btnAdminRestartEngine.disabled = false;
+          els.btnAdminRestartEngine.textContent = "Restart Engine";
+        }
+      }, 3000);
+    }
+  });
+}
 if (els.btnAdminFullReload) {
   els.btnAdminFullReload.addEventListener("click", async () => {
     els.btnAdminFullReload.disabled = true;

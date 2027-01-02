@@ -3,8 +3,10 @@ import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 from html import escape
+import os
 from pathlib import Path
 import re
+import sys
 import time
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -713,6 +715,39 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc))
         await hub.broadcast_sync_all()
         return {"table": result}
+
+    @app.post("/api/admin/restart-engine")
+    async def api_admin_restart_engine(request: Request):
+        admin = _require_admin(request)
+        hub.room._log("ENGINE_RESTART_REQUESTED", by=admin.username)
+        hub.room.save_state()
+        for client_ws in list(hub.connections.keys()):
+            await hub._send_safe(
+                client_ws,
+                {"type": "ENGINE_RESTARTING", "by": admin.username},
+            )
+
+        async def _perform_restart():
+            await asyncio.sleep(0.35)
+            try:
+                await bot_chat_llm.unload()
+            except Exception:
+                pass
+            try:
+                await hub.close()
+            except Exception:
+                pass
+            try:
+                sys.stdout.flush()
+                sys.stderr.flush()
+            except Exception:
+                pass
+            argv = list(sys.orig_argv) if getattr(sys, "orig_argv", None) else [sys.executable, "-m", "poker.web", *sys.argv[1:]]
+            os.execv(sys.executable, argv)
+
+        if auto_start:
+            asyncio.create_task(_perform_restart())
+        return {"ok": True, "restarting": True}
 
     @app.get("/api/admin/llm-chat")
     async def api_admin_get_llm_chat(request: Request):
