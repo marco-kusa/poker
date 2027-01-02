@@ -1375,6 +1375,9 @@ def create_app(
                                 **result,
                             },
                         )
+                    elif mtype == "USE_TIME_BANK":
+                        lt = hub.room.get_table(table_id)
+                        await lt.use_time_bank(username)
                     elif mtype == "TABLE_CHAT":
                         lt = hub.room.get_table(table_id)
                         settings = hub.room.get_user_settings(username)

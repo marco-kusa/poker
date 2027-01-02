@@ -4,6 +4,8 @@ import logging
 import random
 import time
 
+from poker.core.engine import InvalidActionError
+
 logger = logging.getLogger(__name__)
 
 
@@ -150,6 +152,40 @@ class AsyncTableController(object):
             await self._broadcast_async_only(events)
             self._ensure_bot_driver()
             self._ensure_runout_driver()
+
+    async def extend_turn_timer(self, player_name, extra_seconds):
+        """Extend the active turn timer for `player_name` by `extra_seconds` (Time Bank)."""
+        extra = float(extra_seconds or 0.0)
+        if extra <= 0:
+            raise InvalidActionError("Time bank extension must be positive")
+        async with self.lock:
+            if self._paused:
+                raise InvalidActionError("Table is currently paused")
+            hand = self.table.current_hand
+            if (
+                hand is None
+                or hand.phase != "WAITING_FOR_ACTION"
+                or hand.current_actor is None
+                or hand.current_actor.name != player_name
+            ):
+                raise InvalidActionError("It is not your turn")
+            if self._turn_deadline is None:
+                raise InvalidActionError("No active turn timer to extend")
+
+            now_mono = time.monotonic()
+            now_wall = time.time()
+            remaining = max(0.0, self._turn_deadline - now_mono) + extra
+            self._cancel_turn_timer()
+            self._turn_token += 1
+            token = self._turn_token
+            self._turn_player = player_name
+            self._turn_duration = max(float(self._turn_duration or self.turn_timeout or 60.0), remaining)
+            self._turn_deadline = now_mono + remaining
+            self._turn_deadline_wall = now_wall + remaining
+            self._timeout_task = asyncio.create_task(
+                self._handle_turn_timeout(hand.id, player_name, token, remaining)
+            )
+            return round(remaining, 2)
 
     async def start_next_hand(self):
         async with self.lock:

@@ -3586,6 +3586,8 @@ function renderActionDock(table) {
     activePreAmount,
     bbMode: state.displayInBB,
     shortcutsOpen: state.shortcutsOpen,
+    timeBank: Math.ceil(Number(table.time_bank ?? 0)),
+    paused: Boolean(table.paused),
   });
 
   // Left bottom bar: table specs + $/BB toggle + keyboard shortcuts (?)
@@ -3725,25 +3727,41 @@ function renderActionDock(table) {
     AllIn: "btn-allin",
   };
 
-  els.actionButtons.innerHTML = turn.options
-    .map((opt) => {
-      let label = opt === "AllIn" ? "All-In" : opt;
-      if (opt === "Call" && turn.to_call > 0) label = `Call ${fmtTableChip(turn.to_call, table)}`;
-      else if (opt === "Bet") label = `Bet ${fmtTableChip(turn.min_bet || 0, table)}`;
-      else if (opt === "Raise") label = `Raise ${fmtTableChip(heroCurbet + (turn.min_raise_add || 0), table)}`;
-      const key = ACTION_KEYS[opt] || "";
-      return `
-        <button class="btn ${btnStyle[opt] || "btn-ghost"}" data-action="${opt}">
-          <span class="kbd">${key}</span> <span class="btn-act-label">${label}</span>
-        </button>`;
-    })
-    .join("");
+  const timeBankSec = Math.max(0, Math.ceil(Number(table.time_bank ?? 0)));
+  const timeBankHtml =
+    timeBankSec > 0 && table.turn_timer && !table.paused
+      ? `<button type="button" class="btn btn-ghost" id="btn-use-time-bank" title="Add +15s from your reserve Time Bank (${timeBankSec}s left)" style="border-color:rgba(229,193,108,0.55); color:var(--gold);">
+          ⏱ +${Math.min(15, timeBankSec)}s <span class="muted" style="font-size:10.5px;">(${timeBankSec}s)</span>
+        </button>`
+      : "";
+
+  els.actionButtons.innerHTML =
+    turn.options
+      .map((opt) => {
+        let label = opt === "AllIn" ? "All-In" : opt;
+        if (opt === "Call" && turn.to_call > 0) label = `Call ${fmtTableChip(turn.to_call, table)}`;
+        else if (opt === "Bet") label = `Bet ${fmtTableChip(turn.min_bet || 0, table)}`;
+        else if (opt === "Raise") label = `Raise ${fmtTableChip(heroCurbet + (turn.min_raise_add || 0), table)}`;
+        const key = ACTION_KEYS[opt] || "";
+        return `
+          <button class="btn ${btnStyle[opt] || "btn-ghost"}" data-action="${opt}">
+            <span class="kbd">${key}</span> <span class="btn-act-label">${label}</span>
+          </button>`;
+      })
+      .join("") + timeBankHtml;
 
   els.actionButtons.querySelectorAll("button[data-action]").forEach((btn) => {
     btn.addEventListener("click", () => {
       submitPlayerAction(btn.dataset.action, turn);
     });
   });
+  const tbBtn = document.getElementById("btn-use-time-bank");
+  if (tbBtn) {
+    tbBtn.addEventListener("click", () => {
+      tbBtn.disabled = true;
+      sendMsg({ type: "USE_TIME_BANK", table_id: table.table_id });
+    });
+  }
   updateDefaultActionHighlight();
 }
 

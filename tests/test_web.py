@@ -1630,6 +1630,54 @@ class TestMultiUserWebRoom(unittest.TestCase):
                 me3 = client3.get("/api/me").json()
                 self.assertFalse(me3["authenticated"])
 
+    def test_time_bank_extends_active_turn_and_deducts_reserve(self):
+        async def run():
+            async def noop_broadcast(_tid, _ev):
+                pass
+
+            room = PokerRoom(
+                table_configs=[],
+                on_broadcast=noop_broadcast,
+                bot_delay=None,
+                turn_timeout=30.0,
+                between_hand_delay=0.05,
+                state_store=None,
+            )
+            try:
+                room.create_user("alice", "secret", balance=5000)
+                room.create_user("bob", "secret", balance=5000)
+                lt = room.create_table(
+                    name="Time Bank Table",
+                    small_blind=10,
+                    max_seats=2,
+                    human_only=True,
+                    created_by="admin",
+                )
+                await lt.sit_in("alice", 1000)
+                await lt.sit_in("bob", 1000)
+                await lt.controller.start_next_hand()
+
+                actor = lt.table.current_hand.current_actor.name
+                other = "bob" if actor == "alice" else "alice"
+                before_rem = lt.controller.get_state(viewer=actor)["turn_timer"]["remaining"]
+                self.assertEqual(lt.get_state(actor)["time_bank"], 60.0)
+
+                # Non-acting player cannot use time bank
+                with self.assertRaises(InvalidActionError):
+                    await lt.use_time_bank(other)
+
+                # Acting player extends turn by 15s
+                res = await lt.use_time_bank(actor)
+                self.assertEqual(res["added_seconds"], 15.0)
+                self.assertEqual(res["time_bank_remaining"], 45.0)
+                after_rem = lt.controller.get_state(viewer=actor)["turn_timer"]["remaining"]
+                self.assertGreater(after_rem, before_rem + 10.0)
+                self.assertEqual(lt.get_state(actor)["time_bank"], 45.0)
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

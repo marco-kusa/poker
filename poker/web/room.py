@@ -271,6 +271,8 @@ def compute_tournament_payouts(
 
 SIT_OUT_TIMEOUT_SECONDS: float = 600.0  # 10 minutes
 CASH_INACTIVITY_SIT_OUT_SECONDS: float = 120.0  # 2 minutes inactive -> auto sit out (cash only)
+DEFAULT_TIME_BANK_SECONDS: float = 60.0  # Per-seat reserve time bank
+TIME_BANK_STEP_SECONDS: float = 15.0  # Seconds granted per click
 DEFAULT_CASH_RAKE_PCT: float = 5.0  # 5% standard cash table rake
 DEFAULT_CASH_RAKE_CAP_BB: int = 3  # Capped at 3 BB by default
 MAX_RAKE_PCT: float = 20.0
@@ -939,6 +941,7 @@ class LiveTable:
                 "buy_in": buy_in,
                 "pending_leave": False,
                 "last_active_at": time.time(),
+                "time_bank": DEFAULT_TIME_BANK_SECONDS,
             }
 
         # 4. Keep table playable (or start/finish tournament based on exact player count)
@@ -1989,6 +1992,33 @@ class LiveTable:
             "recent_rakes": recent_rakes,
         }
 
+    async def use_time_bank(self, username: str, seconds: float = TIME_BANK_STEP_SECONDS) -> dict:
+        """Spend up to `seconds` from the player's reserve time bank to extend their active turn."""
+        if self.paused:
+            raise InvalidActionError("Table is currently paused")
+        info = self.human_seats.get(username)
+        if info is None:
+            raise InvalidActionError(f"Not seated at {self.name}")
+        avail = float(info.get("time_bank", DEFAULT_TIME_BANK_SECONDS))
+        if avail <= 0.0:
+            raise InvalidActionError("Your time bank is empty")
+        grant = min(float(seconds), avail)
+        new_rem = await self.controller.extend_turn_timer(username, grant)
+        async with self.controller.lock:
+            info["time_bank"] = round(max(0.0, avail - grant), 1)
+            info["last_active_at"] = time.time()
+            remaining_bank = info["time_bank"]
+        payload = {
+            "type": "TIME_BANK_USED",
+            "table_id": self.id,
+            "player": username,
+            "added_seconds": round(grant, 1),
+            "time_bank_remaining": remaining_bank,
+            "turn_remaining": new_rem,
+        }
+        await self.on_broadcast(self.id, payload)
+        return payload
+
     async def submit_action(self, username: str, action: str, amount=None):
         if self.paused:
             raise InvalidActionError("Table is currently paused")
@@ -2074,6 +2104,11 @@ class LiveTable:
         state["pending_sit_in"] = self.pending_sit_ins.get(viewer)
         state["pending_top_up"] = self.pending_top_ups.get(viewer, 0)
         state["pending_leave"] = seat_info["pending_leave"] if seat_info else False
+        state["time_bank"] = (
+            round(float(seat_info.get("time_bank", DEFAULT_TIME_BANK_SECONDS)), 1)
+            if seat_info is not None
+            else 0.0
+        )
         state["human_absent"] = bool(seat_info.get("absent")) if seat_info else False
         state["absent_players"] = sorted(
             u for u, info in self.human_seats.items() if info.get("absent")
