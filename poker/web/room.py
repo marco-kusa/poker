@@ -1795,7 +1795,7 @@ class LiveTable:
             + "\nWrite one brief, in-character table chat remark."
         )
         asyncio.create_task(
-            self._emit_bot_chat(chosen.name, prompt, delay=random.uniform(1.1, 2.6))
+            self._emit_bot_chat(chosen.name, prompt, delay=random.uniform(2.5, 5.5))
         )
 
     def maybe_schedule_bot_reply_to_chat(self, sender_name: str, text: str):
@@ -1837,7 +1837,7 @@ class LiveTable:
             + direct_instruction
         )
         asyncio.create_task(
-            self._emit_bot_chat(chosen.name, prompt, delay=random.uniform(1.0, 2.2))
+            self._emit_bot_chat(chosen.name, prompt, delay=random.uniform(3.5, 7.5))
         )
 
     def get_rake_stats(self) -> dict:
