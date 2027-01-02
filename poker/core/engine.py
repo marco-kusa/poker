@@ -396,6 +396,16 @@ class Pot(object):
 class Hand(object):
     """Non-blocking, event-driven Texas Hold'em hand state machine."""
 
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self.__dict__.setdefault("rake_pct", 0.0)
+        self.__dict__.setdefault("rake_cap", 0)
+        self.__dict__.setdefault("rake_taken", 0)
+        self.__dict__.setdefault("should_run_it_twice", None)
+        self.__dict__.setdefault("run_it_twice", False)
+        self.__dict__.setdefault("comcards_second", [])
+        self.__dict__.setdefault("showdown_entries_second", [])
+
     def __init__(
         self,
         debug=False,
@@ -1274,11 +1284,11 @@ class Hand(object):
             "phase": self.phase,
             "street": street_name,
             "board": [_card_to_str(c) for c in self.comcards],
-            "run_it_twice": bool(self.run_it_twice),
-            "board_second": [_card_to_str(c) for c in self.comcards_second] if self.run_it_twice else [],
+            "run_it_twice": bool(getattr(self, "run_it_twice", False)),
+            "board_second": [_card_to_str(c) for c in getattr(self, "comcards_second", [])] if getattr(self, "run_it_twice", False) else [],
             "pots": [pot.to_dict() for pot in self.pots],
             "pot_total": GetTotalPotsValue(self.pots),
-            "rake": self.rake_taken,
+            "rake": int(getattr(self, "rake_taken", 0) or 0),
             "small_blind": self.small_blind,
             "curbet": self.curbet,
             "minbet": self.minbet,
@@ -1303,7 +1313,7 @@ class Hand(object):
                     "hand_name": rank_name,
                     "best_five": list(best_five),
                 }
-                for p, rank_name, best_five in self.showdown_entries_second
+                for p, rank_name, best_five in getattr(self, "showdown_entries_second", [])
             ],
             "voluntary_show_players": sorted(voluntary_show),
             "over": self.over,
