@@ -3018,7 +3018,11 @@ body.is-resizing-sidebar * {
   border-color: var(--gold);
 }
 
-/* Floating on-table speech bubble when a seated player chats */
+/* Floating on-table speech bubble above the player's cards (and above the turn marker when active) */
+.seat:has(.seat-chat-bubble) {
+  z-index: 55;
+}
+
 .seat-chat-bubble {
   position: absolute;
   bottom: calc(100% + 10px);
@@ -3043,7 +3047,11 @@ body.is-resizing-sidebar * {
   pointer-events: none;
   z-index: 45;
   animation: chatBubblePop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-  transition: opacity 0.35s ease, transform 0.35s ease;
+  transition: bottom 0.18s ease, opacity 0.35s ease, transform 0.35s ease;
+}
+
+.seat.is-active .seat-chat-bubble {
+  bottom: calc(100% + 32px);
 }
 
 .seat-chat-bubble::after {
@@ -3056,25 +3064,9 @@ body.is-resizing-sidebar * {
   border-top-color: rgba(248, 250, 252, 0.96);
 }
 
-.seat-chat-bubble.is-below {
-  bottom: auto;
-  top: calc(100% + 10px);
-}
-
-.seat-chat-bubble.is-below::after {
-  top: auto;
-  bottom: 100%;
-  border-top-color: transparent;
-  border-bottom-color: rgba(248, 250, 252, 0.96);
-}
-
 .seat-chat-bubble.is-fading {
   opacity: 0;
   transform: translateX(-50%) translateY(-4px);
-}
-
-.seat-chat-bubble.is-below.is-fading {
-  transform: translateX(-50%) translateY(4px);
 }
 
 @keyframes chatBubblePop {

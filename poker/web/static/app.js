@@ -4031,17 +4031,13 @@ function showSeatChatBubble(username, text) {
   if (!username || !text) return;
   const node = state.seatNodes.get(username);
   if (!node || !node.boxEl) return;
-  const existing = node.boxEl.querySelector(".seat-chat-bubble");
+  const seatEl = node.boxEl.closest(".seat") || node.boxEl;
+  const existing = seatEl.querySelector(".seat-chat-bubble");
   if (existing) existing.remove();
   const bubble = document.createElement("div");
   bubble.className = "seat-chat-bubble";
-  const seatEl = node.boxEl.closest(".seat");
-  const topPct = parseFloat(seatEl?.style.top || "50");
-  if (!Number.isNaN(topPct) && topPct < 20) {
-    bubble.classList.add("is-below");
-  }
   bubble.textContent = text;
-  node.boxEl.appendChild(bubble);
+  seatEl.appendChild(bubble);
   setTimeout(() => bubble.classList.add("is-fading"), 4200);
   setTimeout(() => {
     if (bubble.parentNode) bubble.remove();
