@@ -3990,16 +3990,11 @@ function renderTableChat(table, { forceScroll = false } = {}) {
     .map((m) => {
       const isSelf = m.user === state.viewer;
       const senderCls = m.is_admin ? "is-admin" : isSelf ? "is-self" : "";
-      const tagHtml = m.is_bot
-        ? `<span class="chat-msg-tag">Bot</span>`
-        : !m.seated
-        ? `<span class="chat-msg-tag">Spec</span>`
-        : "";
       const dt = new Date((m.ts || 0) * 1000);
       const timeStr = `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
       return `
         <div class="chat-msg${isSelf ? " is-self" : ""}">
-          <span class="chat-msg-time">${timeStr}</span><span class="chat-msg-sender ${senderCls}">${esc(m.display_name || m.user)}</span>${tagHtml}: <span class="chat-msg-text">${esc(m.text)}</span>
+          <span class="chat-msg-time">${timeStr}</span> <span class="chat-msg-sender ${senderCls}">${esc(m.display_name || m.user)}</span>: <span class="chat-msg-text">${esc(m.text)}</span>
         </div>`;
     })
     .join("");

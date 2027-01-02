@@ -14,6 +14,7 @@ import asyncio
 import gc
 import logging
 import random
+import re
 import threading
 import time
 from typing import Dict, List, Optional
@@ -298,6 +299,7 @@ class BotChatLLMManager:
                 f"You are {bot_name}, a poker player at an online Texas Hold'em table. "
                 f"Personality: {persona} "
                 "Write ONE very short, natural poker table chat line (3 to 14 words max). "
+                "Do NOT prefix your message with your name or a colon. "
                 "No quotes, no hashtags, no roleplay asterisks, no emojis spam, no mention of being an AI or bot. "
                 "React naturally to the hand or chat message."
             )
@@ -332,6 +334,8 @@ class BotChatLLMManager:
 
         # Clean up output into a crisp single-line chat message
         line = " ".join(raw.replace("\n", " ").split()).strip()
+        line = line.strip('"\' ')
+        line = re.sub(rf"^(?:{re.escape(bot_name)})\s*:\s*", "", line, flags=re.IGNORECASE).strip()
         line = line.strip('"\' ')
         if not line:
             return None
