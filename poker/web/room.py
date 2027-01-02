@@ -1016,6 +1016,20 @@ class LiveTable:
             self.id, {"type": "TABLE_RESUMED", "table_id": self.id}
         )
 
+    async def _wait_between_hands(self):
+        """Wait `self.between_hand_delay` seconds of unpaused time after any hand ends."""
+        if self.between_hand_delay <= 0:
+            return
+        waited = 0.0
+        last_tick = time.monotonic()
+        while self._running and waited < self.between_hand_delay:
+            remaining = self.between_hand_delay - waited
+            await asyncio.sleep(min(0.15, remaining))
+            now = time.monotonic()
+            if not self.paused:
+                waited += max(0.0, now - last_tick)
+            last_tick = now
+
     async def _run_loop(self):
         if self.is_simulation:
             # Give the admin's UI a brief beat to open & focus the table before dealing
@@ -1033,12 +1047,15 @@ class LiveTable:
                         await asyncio.sleep(0.15)
                         continue
 
+                    hand_in_progress = False
                     should_deal = False
                     cleared_to_wait = False
                     async with self.controller.lock:
                         if not self.paused:
                             hand = self.table.current_hand
-                            if hand is None or hand.phase == "HAND_OVER":
+                            if hand is not None and hand.phase != "HAND_OVER":
+                                hand_in_progress = True
+                            else:
                                 if not self.is_simulation:
                                     self._prepare_seats_for_next_hand()
                                 if len(self.table.seats) >= 2 and (
@@ -1059,11 +1076,11 @@ class LiveTable:
                             {"type": "SEAT_UPDATED", "table_id": self.id},
                         )
 
-                    if not should_deal:
-                        await asyncio.sleep(0.2)
-                        continue
-
-                    await self.controller.start_next_hand()
+                    if not hand_in_progress:
+                        if not should_deal:
+                            await asyncio.sleep(0.2)
+                            continue
+                        await self.controller.start_next_hand()
 
                     while self._running:
                         if self.paused:
@@ -1084,12 +1101,7 @@ class LiveTable:
                     if not self._running:
                         break
 
-                    if self.between_hand_delay > 0:
-                        waited = 0.0
-                        while self._running and waited < self.between_hand_delay:
-                            await asyncio.sleep(min(0.15, self.between_hand_delay - waited))
-                            if not self.paused:
-                                waited += 0.15
+                    await self._wait_between_hands()
 
                     if self.is_simulation:
                         async with self.controller.lock:

@@ -1803,7 +1803,7 @@ function renderSeats(table) {
   }).map(([bx, by], idx) => {
     const [lx, ty] = layout[idx] || [50, 50];
     if (ty < 12) return [bx, Math.min(28.5, by + 2.5)];
-    if (ty >= 90 && lx === 50) return [bx, Math.min(64.5, by)];
+    if (ty >= 90 && lx === 50) return [bx, Math.min(67.5, by)];
     return [bx, by];
   });
   const inHand = hand !== null;

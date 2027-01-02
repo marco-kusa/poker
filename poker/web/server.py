@@ -31,7 +31,7 @@ DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 # Maximum time (in seconds) a player can think before auto-checking/folding (None disables)
 PLAYER_TURN_TIMEOUT: Optional[float] = 60.0
 
-# Pause between hands on autonomous tables so players/spectators can read showdown results
+# Pause between hands on autonomous tables after every hand (fold-out or showdown)
 BETWEEN_HAND_DELAY: float = 5.0
 
 

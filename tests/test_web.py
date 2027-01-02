@@ -1147,6 +1147,89 @@ class TestMultiUserWebRoom(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_between_hand_delay_applies_on_fold_out_and_resumed_hand(self):
+        async def run():
+            import time
+
+            async def noop_broadcast(_tid, _ev):
+                pass
+
+            delay = 0.55
+            room = PokerRoom(
+                table_configs=[
+                    {
+                        "id": "hu_fold",
+                        "name": "HU Fold Pause",
+                        "small_blind": 5,
+                        "max_seats": 2,
+                        "bot_count": 0,
+                        "human_only": True,
+                        "min_buy_in": 100,
+                        "default_buy_in": 500,
+                        "max_buy_in": 1000,
+                        "starting_chips": 500,
+                    }
+                ],
+                on_broadcast=noop_broadcast,
+                bot_delay=None,
+                between_hand_delay=delay,
+                state_store=None,
+            )
+            try:
+                room.create_user("alice", "secret", balance=5000)
+                room.create_user("bob", "secret", balance=5000)
+                lt = room.get_table("hu_fold")
+                await lt.sit_in("alice", 500)
+                await lt.sit_in("bob", 500)
+
+                # Simulate a restored in-progress hand before _run_loop starts
+                async with lt.controller.lock:
+                    lt._prepare_seats_for_next_hand()
+                await lt.controller.start_next_hand()
+                first_hand_id = lt.table.current_hand.id
+
+                room.start()
+                await asyncio.sleep(0.05)
+
+                # First actor folds -> hand ends by fold-out (not showdown)
+                actor = lt.table.current_hand.current_actor.name
+                t_fold = time.monotonic()
+                await lt.submit_action(actor, "Fold")
+                self.assertEqual(lt.table.current_hand.phase, "HAND_OVER")
+                self.assertTrue(lt.table.current_hand.over)
+
+                # Wait until next hand is dealt and verify full between_hand_delay elapsed
+                deadline = t_fold + 3.0
+                while time.monotonic() < deadline:
+                    cur = lt.table.current_hand
+                    if cur is not None and cur.id != first_hand_id:
+                        break
+                    await asyncio.sleep(0.02)
+                elapsed_1 = time.monotonic() - t_fold
+                self.assertNotEqual(lt.table.current_hand.id, first_hand_id)
+                self.assertGreaterEqual(elapsed_1, delay - 0.05)
+
+                # Second hand (dealt by _run_loop) also folds out -> must also wait full delay
+                second_hand_id = lt.table.current_hand.id
+                actor2 = lt.table.current_hand.current_actor.name
+                t_fold2 = time.monotonic()
+                await lt.submit_action(actor2, "Fold")
+                self.assertEqual(lt.table.current_hand.phase, "HAND_OVER")
+
+                deadline2 = t_fold2 + 3.0
+                while time.monotonic() < deadline2:
+                    cur = lt.table.current_hand
+                    if cur is not None and cur.id != second_hand_id:
+                        break
+                    await asyncio.sleep(0.02)
+                elapsed_2 = time.monotonic() - t_fold2
+                self.assertNotEqual(lt.table.current_hand.id, second_hand_id)
+                self.assertGreaterEqual(elapsed_2, delay - 0.05)
+            finally:
+                await room.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

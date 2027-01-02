@@ -64,7 +64,7 @@ def ensure_self_signed_cert(
         "-days",
         "365",
         "-subj",
-        "/CN=localhost/O=Holdem Room",
+        "/CN=localhost/O=Holdem.py",
         "-addext",
         f"subjectAltName={san_value}",
         "-keyout",
