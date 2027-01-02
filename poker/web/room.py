@@ -358,9 +358,9 @@ class LiveTable:
         self.min_buy_in = config["min_buy_in"]
         self.max_buy_in = config["max_buy_in"]
         self.max_seats = config.get("max_seats", 6)
-        self.card_style = config.get("card_style", "classic")
+        self.card_style = config.get("card_style", "tarot")
         if self.card_style not in VALID_CARD_STYLES:
-            self.card_style = "classic"
+            self.card_style = "tarot"
         self.four_color = bool(config.get("four_color", False))
         self.human_only = bool(config.get("human_only", False))
         self.full_gpu = bool(config.get("full_gpu", False)) and is_gpu_available()
@@ -3192,7 +3192,7 @@ class PokerRoom:
         default_buy_in: Optional[int] = None,
         min_buy_in: Optional[int] = None,
         max_buy_in: Optional[int] = None,
-        card_style: str = "classic",
+        card_style: str = "tarot",
         four_color: bool = False,
         human_only: bool = False,
         game_type: str = "cash",
@@ -4182,9 +4182,9 @@ class PokerRoom:
     def get_user_settings(self, username: str) -> dict:
         raw = self.user_settings.get(username, {})
         display_name = (raw.get("display_name") or "").strip() or username
-        card_style = raw.get("default_card_style", "classic")
+        card_style = raw.get("default_card_style", "tarot")
         if card_style not in VALID_CARD_STYLES:
-            card_style = "classic"
+            card_style = "tarot"
         back_style = raw.get("default_card_back_style", card_style)
         if back_style not in VALID_CARD_BACK_STYLES:
             back_style = card_style

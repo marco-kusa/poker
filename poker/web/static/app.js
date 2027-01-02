@@ -2057,7 +2057,7 @@ function renderSeats(table) {
       .filter(Boolean)
       .join(" ");
 
-    const cardStyle = table.card_style || "classic";
+    const cardStyle = table.card_style || "tarot";
     const cardBackStyle = table.card_back_style || cardStyle;
     const fourColor = Boolean(table.four_color);
     const showdownActive = winningCardsSet.size > 0;
@@ -2646,7 +2646,7 @@ function renderBoardAndPots(table) {
     state.lastPotsKey = potsKey;
   }
 
-  const cardStyle = table.card_style || "classic";
+  const cardStyle = table.card_style || "tarot";
   const cardBackStyle = table.card_back_style || cardStyle;
   const fourColor = Boolean(table.four_color);
   const board = hand.board || [];
@@ -3949,7 +3949,7 @@ function applyTableThemes(table) {
 
 function syncStyleModalUI(table) {
   if (!table || els.styleModal.classList.contains("hidden")) return;
-  const front = table.card_style || "classic";
+  const front = table.card_style || "tarot";
   const back = table.card_back_style || front;
   const fourColor = Boolean(table.four_color);
   const bgTheme = table.bg_theme || "midnight";
@@ -5192,8 +5192,8 @@ function renderOptionsScreen() {
   const s = state.room.settings || {};
   els.optDisplayName.value = s.display_name || state.user.username;
   els.optLoginHint.textContent = `Login account: ${state.user.username} (unchanged by table display name)`;
-  els.optCardStyle.value = s.default_card_style || "classic";
-  els.optCardBack.value = s.default_card_back_style || "classic";
+  els.optCardStyle.value = s.default_card_style || "tarot";
+  els.optCardBack.value = s.default_card_back_style || "tarot";
   els.optTableTheme.value = s.default_table_theme || "emerald";
   els.optBgTheme.value = s.default_bg_theme || "midnight";
   els.optBuyinBb.value = String(s.default_buyin_bb ?? 100);
