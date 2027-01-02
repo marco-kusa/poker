@@ -2851,6 +2851,7 @@ function renderHistoryAndSeatPanel(table) {
   const maxAdd = Math.min(wallet, Math.max(0, (table.max_buy_in || 0) - myStack - pendingTopUp));
   const seatKey = JSON.stringify({
     tid: table.table_id,
+    paused: Boolean(table.paused),
     isSim: Boolean(table.is_simulation),
     simFinished: Boolean(table.simulation_finished),
     seated: table.human_seated,
@@ -2923,7 +2924,7 @@ function renderHistoryAndSeatPanel(table) {
           <button id="btn-leave-table" class="btn btn-danger btn-sm">Leave</button>
         </div>
       `;
-      if (!table.pending_return && untilMs > 0) {
+      if (!table.pending_return && !table.paused && untilMs > 0) {
         state._sitOutTimerId = setInterval(() => {
           const el = document.getElementById("sitout-countdown");
           const bannerEl = document.getElementById("sitout-banner-cd");
@@ -3612,6 +3613,26 @@ function syncTurnTimer(table) {
     return;
   }
 
+  if (timer.paused || table.paused) {
+    state.activeTimer = null;
+    if (state.timerRafId !== null) {
+      cancelAnimationFrame(state.timerRafId);
+      state.timerRafId = null;
+    }
+    const frozenPct = Math.max(0, Math.min(100, (timer.remaining / timer.duration) * 100));
+    for (const [name, node] of state.seatNodes.entries()) {
+      if (name === timer.player) {
+        node.timerTrackEl.classList.remove("hidden");
+        node.timerFillEl.style.width = `${frozenPct.toFixed(2)}%`;
+        node.timerFillEl.classList.remove("warn", "danger");
+        node.timerFillEl.classList.add("is-frozen");
+      } else {
+        node.timerTrackEl.classList.add("hidden");
+      }
+    }
+    return;
+  }
+
   const key = `${table.table_id}:${timer.token}`;
   const receivedAt = typeof table._receivedAt === "number" ? table._receivedAt : Date.now();
   const elapsedSinceRecvMs = Math.max(0, Date.now() - receivedAt);
@@ -3650,6 +3671,7 @@ function tickTurnTimer() {
     if (name === active.player) {
       node.timerTrackEl.classList.remove("hidden");
       node.timerFillEl.style.width = `${pct.toFixed(2)}%`;
+      node.timerFillEl.classList.remove("is-frozen");
       node.timerFillEl.classList.toggle("warn", pct <= 40 && pct > 20);
       node.timerFillEl.classList.toggle("danger", pct <= 20);
     } else {
@@ -3764,15 +3786,17 @@ function renderTournamentHud(table) {
     <span class="t-sep">|</span>
     <span><strong>${t.players_remaining}/${t.total_entrants}</strong> Left</span>
   `;
-  state._tournTimerId = setInterval(() => {
-    const el = document.getElementById("tourn-level-cd");
-    if (!el) {
-      clearInterval(state._tournTimerId);
-      state._tournTimerId = null;
-      return;
-    }
-    el.textContent = fmtCd();
-  }, 1000);
+  if (!table.paused) {
+    state._tournTimerId = setInterval(() => {
+      const el = document.getElementById("tourn-level-cd");
+      if (!el) {
+        clearInterval(state._tournTimerId);
+        state._tournTimerId = null;
+        return;
+      }
+      el.textContent = fmtCd();
+    }, 1000);
+  }
 }
 
 function renderActiveTable() {

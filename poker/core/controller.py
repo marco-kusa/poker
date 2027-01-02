@@ -37,6 +37,10 @@ class AsyncTableController(object):
         self._turn_duration = None
         self._turn_player = None
         self._paused = False
+        self._paused_remaining = None
+        self._paused_duration = None
+        self._paused_player = None
+        self._paused_hand_id = None
 
     def subscribe(self, listener):
         return self.table.event_bus.subscribe(listener)
@@ -90,8 +94,24 @@ class AsyncTableController(object):
         self._turn_token += 1
         token = self._turn_token
         self._turn_player = actor.name
-        effective_timeout = self.absent_delay if is_absent else self.turn_timeout
-        self._turn_duration = effective_timeout
+        if (
+            self._paused_remaining is not None
+            and self._paused_hand_id == hand.id
+            and self._paused_player == actor.name
+        ):
+            effective_timeout = max(0.1, float(self._paused_remaining))
+            display_duration = float(
+                self._paused_duration
+                or (self.absent_delay if is_absent else self.turn_timeout)
+            )
+        else:
+            effective_timeout = self.absent_delay if is_absent else self.turn_timeout
+            display_duration = effective_timeout
+        self._paused_remaining = None
+        self._paused_duration = None
+        self._paused_player = None
+        self._paused_hand_id = None
+        self._turn_duration = display_duration
         self._turn_deadline = time.monotonic() + effective_timeout
         self._turn_deadline_wall = time.time() + effective_timeout
 
@@ -153,6 +173,27 @@ class AsyncTableController(object):
         state = self.table.get_state(viewer=viewer, reveal_all=reveal_all)
         hand = self.table.current_hand
         if (
+            self._paused
+            and self._paused_remaining is not None
+            and hand is not None
+            and hand.phase == "WAITING_FOR_ACTION"
+            and hand.current_actor is not None
+            and hand.id == self._paused_hand_id
+            and hand.current_actor.name == self._paused_player
+        ):
+            rem = max(0.0, float(self._paused_remaining))
+            dur = float(self._paused_duration or self.turn_timeout or 60.0)
+            now_wall = time.time()
+            state["turn_timer"] = {
+                "player": self._paused_player,
+                "duration": dur,
+                "remaining": round(rem, 3),
+                "server_now": round(now_wall, 3),
+                "deadline_at": round(now_wall + rem, 3),
+                "token": self._turn_token,
+                "paused": True,
+            }
+        elif (
             self.turn_timeout is not None
             and self.turn_timeout > 0
             and self._turn_deadline is not None
@@ -170,6 +211,7 @@ class AsyncTableController(object):
                 "server_now": round(now_wall, 3),
                 "deadline_at": round(self._turn_deadline_wall or (now_wall + remaining), 3),
                 "token": self._turn_token,
+                "paused": False,
             }
         else:
             state["turn_timer"] = None
@@ -225,9 +267,21 @@ class AsyncTableController(object):
                 await self._broadcast_async_only(events)
 
     async def pause(self):
-        """Suspend bot execution, all-in runout, and turn timers while preserving exact hand state."""
+        """Suspend bot execution, all-in runout, and turn timers while preserving exact remaining turn time."""
         async with self.lock:
             self._paused = True
+            hand = self.table.current_hand
+            if (
+                self._turn_deadline is not None
+                and hand is not None
+                and hand.phase == "WAITING_FOR_ACTION"
+                and hand.current_actor is not None
+                and hand.current_actor.name == self._turn_player
+            ):
+                self._paused_remaining = max(0.1, self._turn_deadline - time.monotonic())
+                self._paused_duration = self._turn_duration or self.turn_timeout
+                self._paused_player = self._turn_player
+                self._paused_hand_id = hand.id
             self._cancel_turn_timer()
             bot_task = self._bot_task
             self._bot_task = None

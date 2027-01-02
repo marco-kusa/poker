@@ -405,6 +405,7 @@ class LiveTable:
         self.paused = False
         self.pause_reason: Optional[str] = None
         self.admin_frozen = False
+        self._paused_level_remaining: Optional[float] = None
         self.stats_tracker = OpponentStatsTracker()
 
         seats = []
@@ -982,6 +983,13 @@ class LiveTable:
             self._auto_loop_task = asyncio.create_task(self._run_loop())
 
     async def pause(self, reason: str = "Waiting for player to return"):
+        now_ts = time.time()
+        if not self.paused:
+            if self.game_type == "tournament" and self.tournament_status == "running":
+                self._paused_level_remaining = max(0.0, self.next_level_at - now_ts)
+            for info in self.human_seats.values():
+                if info.get("sitting_out") and info.get("sit_out_until"):
+                    info["sit_out_remaining"] = max(0.0, info["sit_out_until"] - now_ts)
         self.paused = True
         self.pause_reason = reason
         await self.controller.pause()
@@ -991,8 +999,16 @@ class LiveTable:
         )
 
     async def resume(self):
-        if not self.paused:
+        if not self.paused or self.admin_frozen:
             return
+        now_ts = time.time()
+        if self._paused_level_remaining is not None:
+            self.next_level_at = now_ts + self._paused_level_remaining
+            self._paused_level_remaining = None
+        for info in self.human_seats.values():
+            rem = info.pop("sit_out_remaining", None)
+            if rem is not None and info.get("sitting_out"):
+                info["sit_out_until"] = now_ts + rem
         self.paused = False
         self.pause_reason = None
         await self.controller.resume()
@@ -1486,6 +1502,11 @@ class LiveTable:
         players_remaining = len(self.table.seats) + sum(
             1 for info in self.human_seats.values() if info.get("sitting_out")
         )
+        effective_next_level = (
+            time.time() + self._paused_level_remaining
+            if self.paused and self._paused_level_remaining is not None
+            else self.next_level_at
+        )
         return {
             "status": self.tournament_status,
             "buy_in": self.tournament_buy_in,
@@ -1493,7 +1514,7 @@ class LiveTable:
             "blind_level": self.blind_level,
             "blind_level_minutes": self.blind_level_minutes,
             "level_started_at": self.level_started_at,
-            "next_level_at": self.next_level_at,
+            "next_level_at": effective_next_level,
             "next_small_blind": next_sb,
             "next_big_blind": next_bb,
             "payout_structure": self.payout_structure,
@@ -1794,6 +1815,17 @@ class LiveTable:
             "last_recorded_hand_id": self._last_recorded_hand_id,
             "hand_archive": list(self.hand_archive),
             "admin_frozen": self.admin_frozen,
+            "paused_level_remaining": self._paused_level_remaining,
+            "paused_turn": (
+                {
+                    "remaining": self.controller._paused_remaining,
+                    "duration": self.controller._paused_duration,
+                    "player": self.controller._paused_player,
+                    "hand_id": self.controller._paused_hand_id,
+                }
+                if self.controller._paused_remaining is not None
+                else None
+            ),
             "stats_tracker": self.stats_tracker,
             "table": {
                 "seats": self.table.seats,
@@ -1894,6 +1926,13 @@ class LiveTable:
             lt.paused = True
             lt.pause_reason = "Table frozen by admin"
             lt.controller._paused = True
+            lt._paused_level_remaining = snap.get("paused_level_remaining")
+            pt = snap.get("paused_turn")
+            if isinstance(pt, dict) and pt.get("remaining") is not None:
+                lt.controller._paused_remaining = pt["remaining"]
+                lt.controller._paused_duration = pt.get("duration")
+                lt.controller._paused_player = pt.get("player")
+                lt.controller._paused_hand_id = pt.get("hand_id")
         elif lt.has_any_humans():
             lt.paused = True
             lt.pause_reason = "Waiting for player to return"
