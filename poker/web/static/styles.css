@@ -725,26 +725,26 @@ html, body {
   filter: drop-shadow(0 0 8px rgba(229, 193, 108, 0.35));
 }
 
-/* On light backgrounds, keep the exact Holdem.py gradient fill with a crisp dark outline for visibility */
+/* On light backgrounds, render the Holdem.py wordmark with rich dark charcoal & deep burnished-gold gradients */
 :root[data-bg-theme="ivory"] .brand-wordmark .brand-name,
 :root[data-bg-theme="alabaster"] .brand-wordmark .brand-name,
 :root[data-bg-theme="sage_light"] .brand-wordmark .brand-name,
-:root[data-bg-theme="sand"] .brand-wordmark .brand-name,
+:root[data-bg-theme="sand"] .brand-wordmark .brand-name {
+  background: linear-gradient(180deg, #0f172a 15%, #334155 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
 :root[data-bg-theme="ivory"] .brand-wordmark .brand-ext,
 :root[data-bg-theme="alabaster"] .brand-wordmark .brand-ext,
 :root[data-bg-theme="sage_light"] .brand-wordmark .brand-ext,
 :root[data-bg-theme="sand"] .brand-wordmark .brand-ext {
-  -webkit-text-stroke: 0.045em rgba(15, 20, 28, 0.92);
-  paint-order: stroke fill;
-}
-
-:root[data-bg-theme="ivory"] .brand-wordmark,
-:root[data-bg-theme="alabaster"] .brand-wordmark,
-:root[data-bg-theme="sage_light"] .brand-wordmark,
-:root[data-bg-theme="sand"] .brand-wordmark {
-  filter:
-    drop-shadow(0 0 0.6px rgba(15, 20, 28, 0.85))
-    drop-shadow(0 1px 1.5px rgba(15, 20, 28, 0.35));
+  background: linear-gradient(135deg, #b45309 0%, #9a5b13 55%, #78350f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: none;
 }
 
 .brand-heritage {
