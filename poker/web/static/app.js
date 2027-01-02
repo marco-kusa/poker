@@ -207,15 +207,11 @@ const els = {
   historyPopupHand: document.getElementById("history-popup-hand"),
   btnPopupLiveHistory: document.getElementById("btn-popup-live-history"),
   btnCloseHistoryPopup: document.getElementById("btn-close-history-popup"),
-  chatPopup: document.getElementById("chat-popup"),
+  sidebarChatSection: document.getElementById("sidebar-chat-section"),
   chatPopupCount: document.getElementById("chat-popup-count"),
   chatLog: document.getElementById("chat-log"),
   chatForm: document.getElementById("chat-form"),
   chatInput: document.getElementById("chat-input"),
-  chatPreview: document.getElementById("chat-preview"),
-  chatUnreadBadge: document.getElementById("chat-unread-badge"),
-  btnToggleChat: document.getElementById("btn-toggle-chat"),
-  btnCloseChatPopup: document.getElementById("btn-close-chat-popup"),
   btnClearChat: document.getElementById("btn-clear-chat"),
   handBadge: document.getElementById("hand-badge"),
   streetBadge: document.getElementById("street-badge"),
@@ -998,22 +994,13 @@ function connect() {
           tState.chat_messages = tState.chat_messages.slice(-100);
         }
       }
-      const isCurrentTable = state.selectedTab === msg.table_id;
-      const chatOpen = Boolean(els.chatPopup && els.chatPopup.classList.contains("is-open"));
-      if (!isCurrentTable || !chatOpen) {
-        if (msg.message.user !== state.viewer) {
-          if (!state.chatUnread) state.chatUnread = {};
-          state.chatUnread[msg.table_id] = (state.chatUnread[msg.table_id] || 0) + 1;
-        }
-      }
-      if (isCurrentTable && tState) {
+      if (state.selectedTab === msg.table_id && tState) {
         renderTableChat(tState, { forceScroll: true });
         showSeatChatBubble(msg.message.user, msg.message.text);
       }
     } else if (msg.type === "TABLE_CHAT_CLEARED" && msg.table_id) {
       const tState = state.tableStates[msg.table_id];
       if (tState) tState.chat_messages = [];
-      if (state.chatUnread) state.chatUnread[msg.table_id] = 0;
       if (state.selectedTab === msg.table_id && tState) {
         renderTableChat(tState);
       }
@@ -3979,21 +3966,6 @@ function renderTableChat(table, { forceScroll = false } = {}) {
   if (els.btnClearChat) {
     els.btnClearChat.classList.toggle("hidden", !isAdmin || msgs.length === 0);
   }
-  const unread = (state.chatUnread && state.chatUnread[tid]) || 0;
-  if (els.chatUnreadBadge) {
-    els.chatUnreadBadge.textContent = unread > 99 ? "99+" : String(unread);
-    els.chatUnreadBadge.classList.toggle("hidden", unread <= 0);
-  }
-  if (els.chatPreview) {
-    const last = msgs.length ? msgs[msgs.length - 1] : null;
-    if (last) {
-      els.chatPreview.innerHTML = `<strong>${esc(last.display_name || last.user)}:</strong> ${esc(last.text)}`;
-      els.chatPreview.classList.remove("hidden");
-    } else {
-      els.chatPreview.textContent = "";
-      els.chatPreview.classList.add("hidden");
-    }
-  }
 
   const chatKey = `${tid}:${msgs.length}:${msgs.length ? msgs[msgs.length - 1].id : ""}`;
   if (state.lastChatKey === chatKey && !forceScroll) return;
@@ -6467,41 +6439,8 @@ function setupSidebarResizer() {
     });
   };
 
-  const chatPopup = els.chatPopup || document.getElementById("chat-popup");
-  const toggleChatBtn = els.btnToggleChat || document.getElementById("btn-toggle-chat");
-  const closeChatPopupBtn = els.btnCloseChatPopup || document.getElementById("btn-close-chat-popup");
-
-  const setChatPopupOpen = (open) => {
-    if (!chatPopup) return;
-    if (open && historyPopup && historyPopup.classList.contains("is-open")) {
-      setHistoryPopupOpen(false);
-    }
-    chatPopup.classList.toggle("is-open", open);
-    chatPopup.setAttribute("aria-hidden", String(!open));
-    if (toggleChatBtn) {
-      toggleChatBtn.textContent = open ? "Hide" : "Chat";
-      toggleChatBtn.title = open ? "Close table chat" : "Open table chat";
-      toggleChatBtn.setAttribute("aria-expanded", String(open));
-      toggleChatBtn.classList.toggle("is-active", open);
-    }
-    if (open) {
-      const tid = state.selectedTab;
-      if (tid && state.chatUnread) {
-        state.chatUnread[tid] = 0;
-      }
-      const curTable = tid ? state.tableStates[tid] : null;
-      if (curTable) renderTableChat(curTable, { forceScroll: true });
-      if (els.chatInput) {
-        setTimeout(() => els.chatInput.focus({ preventScroll: true }), 60);
-      }
-    }
-  };
-
   const setHistoryPopupOpen = (open) => {
     if (!historyPopup) return;
-    if (open && chatPopup && chatPopup.classList.contains("is-open")) {
-      setChatPopupOpen(false);
-    }
     historyPopup.classList.toggle("is-open", open);
     historyPopup.setAttribute("aria-hidden", String(!open));
     if (toggleHistoryBtn) {
@@ -6512,17 +6451,6 @@ function setupSidebarResizer() {
     }
   };
 
-  if (toggleChatBtn && chatPopup) {
-    toggleChatBtn.addEventListener("click", () => {
-      setChatPopupOpen(!chatPopup.classList.contains("is-open"));
-    });
-  }
-  if (els.chatPreview && chatPopup) {
-    els.chatPreview.addEventListener("click", () => setChatPopupOpen(true));
-  }
-  if (closeChatPopupBtn && chatPopup) {
-    closeChatPopupBtn.addEventListener("click", () => setChatPopupOpen(false));
-  }
   if (els.chatForm && els.chatInput) {
     els.chatForm.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -6533,8 +6461,8 @@ function setupSidebarResizer() {
       els.chatInput.value = "";
     });
   }
-  if (chatPopup) {
-    chatPopup.querySelectorAll("[data-chat-quick]").forEach((btn) => {
+  if (els.sidebarChatSection) {
+    els.sidebarChatSection.querySelectorAll("[data-chat-quick]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const tid = state.selectedTab;
         const text = btn.dataset.chatQuick;
@@ -6560,13 +6488,8 @@ function setupSidebarResizer() {
     closeHistoryPopupBtn.addEventListener("click", () => setHistoryPopupOpen(false));
   }
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      if (historyPopup && historyPopup.classList.contains("is-open")) {
-        setHistoryPopupOpen(false);
-      }
-      if (chatPopup && chatPopup.classList.contains("is-open")) {
-        setChatPopupOpen(false);
-      }
+    if (e.key === "Escape" && historyPopup && historyPopup.classList.contains("is-open")) {
+      setHistoryPopupOpen(false);
     }
   });
 

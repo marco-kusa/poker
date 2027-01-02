@@ -2826,19 +2826,23 @@ body.is-resizing-sidebar * {
   margin-bottom: 0;
 }
 
-#btn-toggle-history.is-active,
-#btn-toggle-chat.is-active {
+#btn-toggle-history.is-active {
   border-color: var(--gold);
   color: var(--gold);
 }
 
 .sidebar-chat-section {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border-top: 1px solid var(--border-subtle);
 }
 
 .sidebar-chat-section .sidebar-header {
-  margin-bottom: 0;
+  margin-bottom: 6px;
+  flex-shrink: 0;
 }
 
 .chat-unread-badge {

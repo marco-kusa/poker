@@ -254,17 +254,6 @@
           </div>
         </div>
 
-        <div id="sidebar-chat-section" class="sidebar-section sidebar-chat-section">
-          <div class="sidebar-header">
-            <h2>Table Chat</h2>
-            <div class="sidebar-header-right">
-              <span id="chat-unread-badge" class="chat-unread-badge hidden">0</span>
-              <button id="btn-toggle-chat" type="button" class="btn btn-ghost btn-xs" title="Open or close table chat" aria-expanded="false">Chat</button>
-            </div>
-          </div>
-          <div id="chat-preview" class="chat-preview hidden"></div>
-        </div>
-
         <div class="sidebar-section sidebar-seat-controls">
           <div class="sidebar-header">
             <h2>Table Style</h2>
@@ -303,31 +292,13 @@
           <div id="seat-panel" class="seat-panel"></div>
         </div>
 
-        <!-- Slide-over Hand History Panel (slides from right edge over sidebar only) -->
-        <section id="history-popup" class="history-popup" role="dialog" aria-label="Hand History" aria-hidden="true">
-          <div class="history-popup-header">
-            <div class="history-popup-title-row">
-              <h3>Hand History</h3>
-              <span id="history-popup-hand" class="pill pill-muted">#0</span>
-            </div>
-            <div class="history-popup-actions">
-              <a id="btn-popup-live-history" class="btn btn-ghost btn-xs" href="#" target="_blank" rel="noopener" title="Open live full table history in a new tab">Full ↗</a>
-              <button id="btn-close-history-popup" type="button" class="btn btn-ghost btn-xs" title="Close hand history">Close</button>
-            </div>
-          </div>
-          <div id="history-log" class="history-log"></div>
-        </section>
-
-        <!-- Slide-over Table Chat Panel (same slide-over architecture as Hand History) -->
-        <section id="chat-popup" class="history-popup chat-popup" role="dialog" aria-label="Table Chat" aria-hidden="true">
-          <div class="history-popup-header">
-            <div class="history-popup-title-row">
-              <h3>Table Chat</h3>
+        <!-- Docked Table Chat Panel (below Table Seat) -->
+        <div id="sidebar-chat-section" class="sidebar-section sidebar-chat-section">
+          <div class="sidebar-header">
+            <h2>Table Chat</h2>
+            <div class="sidebar-header-right">
               <span id="chat-popup-count" class="pill pill-muted">0</span>
-            </div>
-            <div class="history-popup-actions">
               <button id="btn-clear-chat" type="button" class="btn btn-ghost btn-xs hidden" title="Admin: clear table chat">Clear</button>
-              <button id="btn-close-chat-popup" type="button" class="btn btn-ghost btn-xs" title="Close table chat">Close</button>
             </div>
           </div>
           <div id="chat-log" class="chat-log"></div>
@@ -341,6 +312,21 @@
             <input id="chat-input" type="text" maxlength="240" placeholder="Message table…" />
             <button type="submit" class="btn btn-primary btn-xs">Send</button>
           </form>
+        </div>
+
+        <!-- Slide-over Hand History Panel (slides from right edge over sidebar only) -->
+        <section id="history-popup" class="history-popup" role="dialog" aria-label="Hand History" aria-hidden="true">
+          <div class="history-popup-header">
+            <div class="history-popup-title-row">
+              <h3>Hand History</h3>
+              <span id="history-popup-hand" class="pill pill-muted">#0</span>
+            </div>
+            <div class="history-popup-actions">
+              <a id="btn-popup-live-history" class="btn btn-ghost btn-xs" href="#" target="_blank" rel="noopener" title="Open live full table history in a new tab">Full ↗</a>
+              <button id="btn-close-history-popup" type="button" class="btn btn-ghost btn-xs" title="Close hand history">Close</button>
+            </div>
+          </div>
+          <div id="history-log" class="history-log"></div>
         </section>
       </aside>
     </main>
