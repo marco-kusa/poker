@@ -1050,6 +1050,15 @@ function connect() {
       } else {
         showToast(`${msg.bot_name} GPU toggle cancelled (staying on ${msg.gpu_enabled ? "GPU" : "CPU"})`, true);
       }
+    } else if (msg.type === "BOT_REPLACE_UPDATED") {
+      if (msg.pending) {
+        showToast(
+          `${msg.old_bot} will cash out & be replaced by ${msg.new_bot} on the next hand`,
+          true
+        );
+      } else {
+        showToast(`${msg.old_bot} cashed out and was replaced by ${msg.new_bot}`, true);
+      }
     } else if (msg.type === "TABLE_GPU_UPDATED") {
       if (msg.full_gpu) {
         showToast(`Full GPU table enabled — bots will switch to RTX GPU on the next hand`, true);
@@ -1738,6 +1747,9 @@ function createSeatNode(name) {
   const root = document.createElement("div");
   root.className = "seat";
   root.dataset.player = name;
+  root.addEventListener("contextmenu", (e) => {
+    openPlayerContextMenu(e, name);
+  });
 
   const turnMarkerEl = document.createElement("div");
   turnMarkerEl.className = "seat-turn-marker";
@@ -6412,6 +6424,130 @@ if (els.btnClearBots) {
     renderBotPicker();
   });
 }
+
+const playerCtxMenuEl = document.getElementById("player-context-menu");
+
+function closePlayerContextMenu() {
+  if (!playerCtxMenuEl) return;
+  playerCtxMenuEl.classList.add("hidden");
+  playerCtxMenuEl.innerHTML = "";
+}
+
+function openPlayerContextMenu(event, playerName) {
+  if (!playerCtxMenuEl) return;
+  const tid = state.selectedTab;
+  const table = tid ? state.tableStates[tid] : null;
+  if (!table || table.is_simulation) return;
+  const seat = (table.seats || []).find((s) => s.name === playerName);
+  if (!seat) return;
+
+  const isAdmin = Boolean(state.user?.is_admin);
+  const canReplaceBot =
+    isAdmin &&
+    seat.is_bot &&
+    !(table.game_type === "tournament" && table.tournament?.status !== "registering");
+
+  if (!canReplaceBot) {
+    closePlayerContextMenu();
+    return;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+
+  const seatedNames = new Set((table.seats || []).map((s) => s.name));
+  const pendingMap = table.pending_bot_replacements || {};
+  const pendingTarget = Object.prototype.hasOwnProperty.call(pendingMap, playerName)
+    ? pendingMap[playerName] || "Random Bot"
+    : null;
+  const queuedTargets = new Set(
+    Object.entries(pendingMap)
+      .filter(([k, v]) => k !== playerName && Boolean(v))
+      .map(([, v]) => v)
+  );
+  const availableBots = getAvailableBotRoster().filter(
+    (b) => !seatedNames.has(b) && !queuedTargets.has(b)
+  );
+
+  playerCtxMenuEl.innerHTML = "";
+
+  const header = document.createElement("div");
+  header.className = "player-ctx-header";
+  header.innerHTML = `
+    <span class="player-ctx-name">${esc(playerName)}</span>
+    <span class="player-ctx-tag">${seat.is_bot ? "Bot" : "Player"}</span>
+  `;
+  playerCtxMenuEl.appendChild(header);
+
+  if (pendingTarget) {
+    const pend = document.createElement("div");
+    pend.className = "player-ctx-pending";
+    pend.textContent = `Queued next hand → ${pendingTarget}`;
+    playerCtxMenuEl.appendChild(pend);
+  }
+
+  const label = document.createElement("div");
+  label.className = "player-ctx-section-label";
+  label.textContent = "Replace Bot (Next Hand)";
+  playerCtxMenuEl.appendChild(label);
+
+  const list = document.createElement("div");
+  list.className = "player-ctx-list";
+
+  const makeItem = (labelText, targetBot, extraClass = "") => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "player-ctx-item" + (extraClass ? ` ${extraClass}` : "");
+    btn.textContent = labelText;
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      sendMsg({
+        type: "REPLACE_BOT",
+        table_id: tid,
+        bot_name: playerName,
+        new_bot_name: targetBot,
+      });
+      closePlayerContextMenu();
+    });
+    return btn;
+  };
+
+  list.appendChild(makeItem("🎲 Random Bot", null));
+  for (const bname of availableBots) {
+    list.appendChild(
+      makeItem(
+        bname === "SlickVic" ? "🔥 SlickVic" : bname,
+        bname,
+        bname === "SlickVic" ? "is-maniac" : ""
+      )
+    );
+  }
+  playerCtxMenuEl.appendChild(list);
+
+  playerCtxMenuEl.classList.remove("hidden");
+  const rect = playerCtxMenuEl.getBoundingClientRect();
+  const pad = 10;
+  let left = event.clientX;
+  let top = event.clientY;
+  if (left + rect.width + pad > window.innerWidth) {
+    left = Math.max(pad, window.innerWidth - rect.width - pad);
+  }
+  if (top + rect.height + pad > window.innerHeight) {
+    top = Math.max(pad, window.innerHeight - rect.height - pad);
+  }
+  playerCtxMenuEl.style.left = `${left}px`;
+  playerCtxMenuEl.style.top = `${top}px`;
+}
+
+document.addEventListener("click", (e) => {
+  if (playerCtxMenuEl && !playerCtxMenuEl.classList.contains("hidden") && !playerCtxMenuEl.contains(e.target)) {
+    closePlayerContextMenu();
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closePlayerContextMenu();
+});
+window.addEventListener("resize", closePlayerContextMenu);
 
 els.blindPresets.querySelectorAll(".choice-pill").forEach((btn) => {
   btn.addEventListener("click", () => {

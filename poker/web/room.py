@@ -431,6 +431,7 @@ class LiveTable:
         self.pending_sit_ins: Dict[str, int] = {}  # username -> buy_in
         self.pending_top_ups: Dict[str, int] = {}  # username -> queued top-up for next hand
         self.bot_gpu_pending: Dict[str, bool] = {}  # bot_name -> desired use_gpu on next hand
+        self.pending_bot_replacements: Dict[str, Optional[str]] = {}  # old_bot -> new_bot (or None for random) on next hand
         self._last_recorded_hand_id: Optional[str] = None
         self.hand_archive: List[dict] = []  # Full completed hand histories for this table
         self.chat_messages: List[dict] = []  # Recent per-table chat messages (capped at 100)
@@ -924,7 +925,32 @@ class LiveTable:
                     break
                 self.table.seats.append(new_bot)
 
-        # 2b. Apply queued per-bot GPU toggles for the following hand
+        # 2b. Apply queued per-bot replacements (outgoing bot cashes out; replacement takes its seat)
+        if getattr(self, "pending_bot_replacements", None):
+            for old_name, target_name in list(self.pending_bot_replacements.items()):
+                seat_idx = next(
+                    (i for i, p in enumerate(self.table.seats) if p.is_bot and p.name == old_name),
+                    None,
+                )
+                if seat_idx is None:
+                    continue
+                old_bot = self.table.seats[seat_idx]
+                self._cash_out_bot(
+                    old_bot, refund_tournament_entry=(self.game_type == "tournament")
+                )
+                self.bot_gpu_pending.pop(old_name, None)
+                new_bot = self._make_bot(
+                    preferred_name=target_name, exclude_names={old_name}
+                )
+                if new_bot is None and target_name is not None:
+                    new_bot = self._make_bot(exclude_names={old_name})
+                if new_bot is not None:
+                    self.table.seats[seat_idx] = new_bot
+                else:
+                    self.table.seats.pop(seat_idx)
+            self.pending_bot_replacements.clear()
+
+        # 2c. Apply queued per-bot GPU toggles for the following hand
         if self.bot_gpu_pending:
             for p in self.table.seats:
                 if p.is_bot and p.name in self.bot_gpu_pending and p.agent is not None:
@@ -1611,6 +1637,78 @@ class LiveTable:
         await self.on_broadcast(
             self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": username}
         )
+
+    async def replace_bot(
+        self, old_bot_name: str, new_bot_name: Optional[str] = None
+    ) -> dict:
+        """Replace a seated bot with another bot (or random) on the next hand, or immediately between hands."""
+        if self.is_simulation:
+            raise InvalidActionError("Cannot replace bots in a scripted simulation")
+        if self.game_type == "tournament" and self.tournament_status != "registering":
+            raise InvalidActionError("Cannot replace bots in a running tournament")
+        clean_old = (old_bot_name or "").strip()
+        clean_new = (new_bot_name or "").strip() or None
+        if clean_new is not None and clean_new not in BOT_NAMES:
+            raise InvalidActionError(f"Unknown bot: {clean_new!r}")
+        if clean_new == clean_old:
+            raise InvalidActionError("Replacement bot must be different from the current bot")
+
+        async with self.controller.lock:
+            seat_idx = next(
+                (i for i, p in enumerate(self.table.seats) if p.is_bot and p.name == clean_old),
+                None,
+            )
+            if seat_idx is None:
+                raise InvalidActionError(f"Bot '{clean_old}' is not seated at this table")
+
+            if clean_new is not None:
+                seated_names = {p.name for p in self.table.seats}
+                if clean_new in seated_names:
+                    raise InvalidActionError(f"Bot '{clean_new}' is already seated at this table")
+                queued_targets = {
+                    v for k, v in getattr(self, "pending_bot_replacements", {}).items()
+                    if k != clean_old and v is not None
+                }
+                if clean_new in queued_targets:
+                    raise InvalidActionError(f"Bot '{clean_new}' is already queued for another seat")
+                min_needed = self.tournament_buy_in if self.game_type == "tournament" else self.min_buy_in
+                if self.get_bot_bankroll(clean_new).balance < min_needed:
+                    raise InvalidActionError(f"Bot '{clean_new}' does not have enough bankroll for this table")
+
+            hand = self.table.current_hand
+            in_active_hand = hand is not None and hand.phase != "HAND_OVER"
+            if not in_active_hand:
+                old_bot = self.table.seats[seat_idx]
+                self._cash_out_bot(
+                    old_bot, refund_tournament_entry=(self.game_type == "tournament")
+                )
+                self.bot_gpu_pending.pop(clean_old, None)
+                self.pending_bot_replacements.pop(clean_old, None)
+                new_bot = self._make_bot(
+                    preferred_name=clean_new, exclude_names={clean_old}
+                )
+                if new_bot is None:
+                    self.table.seats.pop(seat_idx)
+                    raise InvalidActionError("No eligible replacement bot available")
+                self.table.seats[seat_idx] = new_bot
+                await self.on_broadcast(
+                    self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": new_bot.name}
+                )
+                return {
+                    "pending": False,
+                    "old_bot": clean_old,
+                    "new_bot": new_bot.name,
+                }
+
+            self.pending_bot_replacements[clean_old] = clean_new
+            await self.on_broadcast(
+                self.id, {"type": "SEAT_UPDATED", "table_id": self.id, "player": clean_old}
+            )
+            return {
+                "pending": True,
+                "old_bot": clean_old,
+                "new_bot": clean_new or "a random bot",
+            }
 
     async def kick_bots(self) -> dict:
         """Convert this table to human-only so all bots are kicked out on the next hand (or immediately if between hands)."""
@@ -2392,6 +2490,7 @@ class LiveTable:
             "admin_frozen": self.admin_frozen,
             "pending_close": self.pending_close,
             "pending_close_by": self.pending_close_by,
+            "pending_bot_replacements": dict(getattr(self, "pending_bot_replacements", {})),
             "rake_pct": self.rake_pct,
             "rake_cap": self.rake_cap,
             "rake_total": self.rake_total,
@@ -2454,12 +2553,14 @@ class LiveTable:
             "pending_sit_ins": dict(self.pending_sit_ins),
             "pending_top_ups": dict(self.pending_top_ups),
             "bot_gpu_pending": dict(self.bot_gpu_pending),
+            "pending_bot_replacements": dict(getattr(self, "pending_bot_replacements", {})),
             "last_recorded_hand_id": self._last_recorded_hand_id,
             "hand_archive": list(self.hand_archive),
             "chat_messages": list(self.chat_messages[-100:]),
             "admin_frozen": self.admin_frozen,
             "pending_close": self.pending_close,
             "pending_close_by": self.pending_close_by,
+            "pending_bot_replacements": dict(getattr(self, "pending_bot_replacements", {})),
             "rake_total": self.rake_total,
             "raked_hands": self.raked_hands,
             "rake_history": list(self.rake_history[-5000:]),
@@ -2521,6 +2622,7 @@ class LiveTable:
         lt.pending_sit_ins = dict(snap.get("pending_sit_ins", {}))
         lt.pending_top_ups = dict(snap.get("pending_top_ups", {}))
         lt.bot_gpu_pending = dict(snap.get("bot_gpu_pending", {}))
+        lt.pending_bot_replacements = dict(snap.get("pending_bot_replacements", {}))
         lt._last_recorded_hand_id = snap["last_recorded_hand_id"]
         lt.hand_archive = list(snap.get("hand_archive", []))
         lt.chat_messages = [dict(m) for m in snap.get("chat_messages", [])][-100:]
@@ -3573,6 +3675,19 @@ class PokerRoom:
         lt = self.get_table(table_id)
         result = await lt.kick_bots()
         self._log("TABLE_BOTS_KICKED", table_id=table_id, by=acting_admin, **result)
+        self.save_state()
+        return result
+
+    async def replace_table_bot(
+        self,
+        table_id: str,
+        old_bot_name: str,
+        new_bot_name: Optional[str] = None,
+        acting_admin: Optional[str] = None,
+    ) -> dict:
+        lt = self.get_table(table_id)
+        result = await lt.replace_bot(old_bot_name=old_bot_name, new_bot_name=new_bot_name)
+        self._log("TABLE_BOT_REPLACED", table_id=table_id, by=acting_admin, **result)
         self.save_state()
         return result
 

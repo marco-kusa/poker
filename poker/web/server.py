@@ -1366,6 +1366,27 @@ def create_app(
                                 **result,
                             },
                         )
+                    elif mtype == "REPLACE_BOT":
+                        if not user.is_admin:
+                            raise InvalidActionError("Only admins can replace bots")
+                        bot_name = str(msg.get("bot_name", "")).strip()
+                        raw_new = msg.get("new_bot_name")
+                        new_bot_name = str(raw_new).strip() if isinstance(raw_new, str) and raw_new.strip() else None
+                        result = await hub.room.replace_table_bot(
+                            table_id=table_id,
+                            old_bot_name=bot_name,
+                            new_bot_name=new_bot_name,
+                            acting_admin=username,
+                        )
+                        await hub.broadcast_sync_all()
+                        await hub._send_safe(
+                            ws,
+                            {
+                                "type": "BOT_REPLACE_UPDATED",
+                                "table_id": table_id,
+                                **result,
+                            },
+                        )
                     elif mtype == "TOGGLE_TABLE_GPU":
                         if not user.is_admin:
                             raise InvalidActionError("Only admins can toggle full-GPU table mode")

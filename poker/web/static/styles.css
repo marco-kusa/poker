@@ -4908,6 +4908,102 @@ body.is-resizing-sidebar * {
     inset 0 1px 0 rgba(247, 231, 186, 0.24);
 }
 
+/* Right-Click Player Context Menu */
+.player-ctx-menu {
+  position: fixed;
+  z-index: 260;
+  min-width: 210px;
+  max-width: 260px;
+  background: rgba(13, 18, 28, 0.97);
+  border: 1px solid rgba(216, 180, 100, 0.42);
+  border-radius: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+  padding: 6px;
+  backdrop-filter: blur(10px);
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+.player-ctx-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 4px;
+}
+
+.player-ctx-name {
+  font-weight: 800;
+  color: var(--gold);
+  font-size: 12.5px;
+}
+
+.player-ctx-tag {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.player-ctx-pending {
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  color: #fde68a;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 4px;
+}
+
+.player-ctx-section-label {
+  padding: 4px 8px 3px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-muted);
+}
+
+.player-ctx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.player-ctx-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.player-ctx-item:hover {
+  background: rgba(229, 193, 108, 0.16);
+  color: #fde68a;
+}
+
+.player-ctx-item.is-maniac {
+  color: #fdba74;
+}
+
+.player-ctx-item.is-maniac:hover {
+  background: rgba(249, 115, 22, 0.22);
+  color: #fed7aa;
+}
+
 /* Create Table Bot Lineup Picker */
 .bot-picker-header {
   display: flex;
