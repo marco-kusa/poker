@@ -1801,8 +1801,8 @@ function renderSeats(table) {
     canvasWidth: canvasW,
     canvasHeight: canvasH,
   }).map(([bx, by], idx) => {
-    const [lx, ty] = layout[idx] || [50, 50];
-    return lx === 50 && ty < 4 ? [bx, by - 1] : [bx, by];
+    const [, ty] = layout[idx] || [50, 50];
+    return ty < 12 ? [bx, Math.min(31, by + 3.5)] : [bx, by];
   });
   const inHand = hand !== null;
   const curStreet = hand ? hand.street : null;
