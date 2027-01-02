@@ -1801,35 +1801,43 @@ class LiveTable:
     def maybe_schedule_bot_reply_to_chat(self, sender_name: str, text: str):
         if not bot_chat_llm.is_ready() or self.is_simulation or self.paused:
             return
-        now = time.time()
-        if now - self._last_bot_chat_at < 10.0:
-            return
         seated_bots = [p for p in self.table.seats if p.is_bot]
         if not seated_bots:
             return
+        now = time.time()
         lower = text.lower()
         mentioned = [b for b in seated_bots if b.name.lower() in lower]
         if mentioned:
-            if random.random() > 0.88:
+            # Always respond when directly addressed by name (short 3s cooldown for back-and-forth)
+            if now - self._last_bot_chat_at < 3.0:
                 return
             chosen = random.choice(mentioned)
+            direct_instruction = (
+                f"{sender_name} just addressed you directly in table chat: \"{text}\"\n"
+                f"Reply directly to {sender_name} in character, reacting specifically to what they said to you."
+            )
         else:
-            if random.random() > 0.55:
+            if now - self._last_bot_chat_at < 5.0:
+                return
+            if random.random() > 0.70:
                 return
             chosen = random.choice(seated_bots)
+            direct_instruction = (
+                f"{sender_name} just said in table chat: \"{text}\"\n"
+                f"Reply naturally to {sender_name} in one short poker table chat line."
+            )
         self._last_bot_chat_at = now
         recent_chat = "\n".join(
             f"{m.get('display_name', m.get('user'))}: {m.get('text')}"
             for m in self.chat_messages[-4:]
         )
         prompt = (
-            f"Table: {self.name} ({self._blinds_label()} {self.game_type}). "
-            f"{sender_name} just said in table chat: \"{text}\"\n"
+            f"Table: {self.name} ({self._blinds_label()} {self.game_type}).\n"
             + (f"Recent chat:\n{recent_chat}\n" if recent_chat else "")
-            + "Reply naturally in one short poker table chat line."
+            + direct_instruction
         )
         asyncio.create_task(
-            self._emit_bot_chat(chosen.name, prompt, delay=random.uniform(1.3, 3.0))
+            self._emit_bot_chat(chosen.name, prompt, delay=random.uniform(1.0, 2.2))
         )
 
     def get_rake_stats(self) -> dict:
