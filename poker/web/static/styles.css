@@ -725,6 +725,28 @@ html, body {
   filter: drop-shadow(0 0 8px rgba(229, 193, 108, 0.35));
 }
 
+/* On light backgrounds, keep the exact Holdem.py gradient fill with a crisp dark outline for visibility */
+:root[data-bg-theme="ivory"] .brand-wordmark .brand-name,
+:root[data-bg-theme="alabaster"] .brand-wordmark .brand-name,
+:root[data-bg-theme="sage_light"] .brand-wordmark .brand-name,
+:root[data-bg-theme="sand"] .brand-wordmark .brand-name,
+:root[data-bg-theme="ivory"] .brand-wordmark .brand-ext,
+:root[data-bg-theme="alabaster"] .brand-wordmark .brand-ext,
+:root[data-bg-theme="sage_light"] .brand-wordmark .brand-ext,
+:root[data-bg-theme="sand"] .brand-wordmark .brand-ext {
+  -webkit-text-stroke: 0.045em rgba(15, 20, 28, 0.92);
+  paint-order: stroke fill;
+}
+
+:root[data-bg-theme="ivory"] .brand-wordmark,
+:root[data-bg-theme="alabaster"] .brand-wordmark,
+:root[data-bg-theme="sage_light"] .brand-wordmark,
+:root[data-bg-theme="sand"] .brand-wordmark {
+  filter:
+    drop-shadow(0 0 0.6px rgba(15, 20, 28, 0.85))
+    drop-shadow(0 1px 1.5px rgba(15, 20, 28, 0.35));
+}
+
 .brand-heritage {
   font-size: 10px;
   font-weight: 700;
