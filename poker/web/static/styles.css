@@ -4233,11 +4233,21 @@ body.is-resizing-sidebar * {
   z-index: 24;
 }
 
-/* Admin Table GPU corner toggle integrated in bottom-left of game area */
-.table-gpu-corner-toggle {
+/* Admin corner toggles integrated in bottom-left of game area */
+.admin-corner-toggles {
   position: absolute;
   bottom: 12px;
   left: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  z-index: 24;
+  pointer-events: none;
+}
+
+.table-gpu-corner-toggle {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -4254,8 +4264,8 @@ body.is-resizing-sidebar * {
   text-transform: uppercase;
   cursor: pointer;
   user-select: none;
+  pointer-events: auto;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
-  z-index: 24;
   transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 
@@ -4294,6 +4304,30 @@ body.is-resizing-sidebar * {
 .table-gpu-corner-toggle.is-on .table-gpu-dot {
   background: #34d399;
   box-shadow: 0 0 8px rgba(52, 211, 153, 0.95);
+}
+
+.table-gpu-corner-toggle.is-reveal-toggle.is-on {
+  background: rgba(66, 28, 92, 0.92);
+  border-color: rgba(192, 132, 252, 0.85);
+  color: #e9d5ff;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.42), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.table-gpu-corner-toggle.is-reveal-toggle.is-on .table-gpu-dot {
+  background: #c084fc;
+  box-shadow: 0 0 8px rgba(192, 132, 252, 0.95);
+}
+
+.table-gpu-corner-toggle.is-freeze-toggle.is-on {
+  background: rgba(12, 48, 74, 0.92);
+  border-color: rgba(56, 189, 248, 0.85);
+  color: #bae6fd;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.45), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.table-gpu-corner-toggle.is-freeze-toggle.is-on .table-gpu-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.95);
 }
 .sitout-floating-banner strong {
   color: var(--gold);

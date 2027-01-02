@@ -3826,8 +3826,12 @@ function renderActiveTable() {
     }
   }
   if (isAdmin) {
-    els.tableRevealCards.checked = Boolean(table.reveal_cards);
-    els.tableFreezeToggle.checked = Boolean(table.admin_frozen);
+    const revealOn = Boolean(table.reveal_cards);
+    const freezeOn = Boolean(table.admin_frozen);
+    els.tableRevealCards.checked = revealOn;
+    els.tableRevealWrap.classList.toggle("is-on", revealOn);
+    els.tableFreezeToggle.checked = freezeOn;
+    els.tableFreezeWrap.classList.toggle("is-on", freezeOn);
   }
   if (els.btnKickBots) {
     const botCount = Number(table.bot_count || 0);

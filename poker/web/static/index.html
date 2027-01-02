@@ -82,11 +82,23 @@
         <div id="tournament-hud" class="tournament-hud hidden"></div>
         <div id="admin-reveal-warning" class="admin-reveal-warning hidden" role="alert"></div>
         <div id="sitout-floating-banner" class="sitout-floating-banner hidden"></div>
-        <label id="table-full-gpu-wrap" class="table-gpu-corner-toggle hidden" title="Admin: toggle RTX GPU acceleration for all bots at this table on the next hand">
-          <input type="checkbox" id="table-full-gpu-toggle" />
-          <span class="table-gpu-dot" aria-hidden="true"></span>
-          <span class="table-gpu-label">Table GPU</span>
-        </label>
+        <div class="admin-corner-toggles">
+          <label id="table-full-gpu-wrap" class="table-gpu-corner-toggle hidden" title="Admin: toggle RTX GPU acceleration for all bots at this table on the next hand">
+            <input type="checkbox" id="table-full-gpu-toggle" />
+            <span class="table-gpu-dot" aria-hidden="true"></span>
+            <span class="table-gpu-label">Table GPU</span>
+          </label>
+          <label id="table-reveal-wrap" class="table-gpu-corner-toggle is-reveal-toggle hidden" title="Admin: reveal all hole cards at this table">
+            <input type="checkbox" id="table-reveal-cards" />
+            <span class="table-gpu-dot" aria-hidden="true"></span>
+            <span class="table-gpu-label">Reveal Cards</span>
+          </label>
+          <label id="table-freeze-wrap" class="table-gpu-corner-toggle is-freeze-toggle hidden" title="Admin: freeze or resume play at this table">
+            <input type="checkbox" id="table-freeze-toggle" />
+            <span class="table-gpu-dot" aria-hidden="true"></span>
+            <span class="table-gpu-label">Freeze Table</span>
+          </label>
+        </div>
         <div class="table-stage-top-right">
           <div class="table-zoom-stack">
             <div class="table-zoom-control" title="Zoom game elements (60%–200%, 0.5% steps)">
@@ -260,26 +272,15 @@
           </div>
         </div>
 
-        <details id="sidebar-admin-section" class="sidebar-section sidebar-seat-controls sidebar-admin-section hidden" open>
-          <summary class="sidebar-admin-summary">
+        <div id="sidebar-admin-section" class="sidebar-section sidebar-seat-controls hidden">
+          <div class="sidebar-header">
             <h2>Admin Controls</h2>
-            <span class="admin-caret">▾</span>
-          </summary>
-          <div class="sidebar-admin-body">
-            <label id="table-reveal-wrap" class="toggle-label admin-reveal-toggle hidden" title="Admin: reveal all hole cards at this table">
-              <input type="checkbox" id="table-reveal-cards" />
-              <span>Reveal All Cards</span>
-            </label>
-            <label id="table-freeze-wrap" class="toggle-label admin-reveal-toggle hidden" title="Admin: freeze or resume play at this table">
-              <input type="checkbox" id="table-freeze-toggle" />
-              <span>Freeze Table</span>
-            </label>
-            <div class="sidebar-admin-actions">
-              <button id="btn-rename-table-inline" type="button" class="btn btn-ghost btn-xs hidden" title="Admin: rename this table">Rename Table</button>
-              <button id="btn-kick-bots" type="button" class="btn btn-danger btn-xs hidden" title="Admin: remove all bots from this table on the next hand">Kick Bots</button>
-            </div>
           </div>
-        </details>
+          <div class="sidebar-admin-actions">
+            <button id="btn-rename-table-inline" type="button" class="btn btn-ghost btn-xs hidden" title="Admin: rename this table">Rename Table</button>
+            <button id="btn-kick-bots" type="button" class="btn btn-danger btn-xs hidden" title="Admin: remove all bots from this table on the next hand">Kick Bots</button>
+          </div>
+        </div>
 
         <div class="sidebar-section sidebar-seat-controls">
           <div class="sidebar-header">
