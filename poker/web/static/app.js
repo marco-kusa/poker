@@ -3958,10 +3958,11 @@ function syncStyleModalUI(table) {
   const fourColor = Boolean(table.four_color);
   const bgTheme = table.bg_theme || "midnight";
   const tableTheme = table.table_theme || "emerald";
-  const winnerStyle =
+  const rawWinnerStyle =
     table.winner_highlight_style ||
     state.room?.settings?.winner_highlight_style ||
     "yellow";
+  const winnerStyle = rawWinnerStyle === "yellow" ? rawWinnerStyle : "yellow";
 
   els.styleFrontPills.querySelectorAll("[data-front]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.front === front);
@@ -5200,7 +5201,10 @@ function renderOptionsScreen() {
   els.optTableTheme.value = s.default_table_theme || "emerald";
   els.optBgTheme.value = s.default_bg_theme || "midnight";
   els.optBuyinBb.value = String(s.default_buyin_bb ?? 100);
-  if (els.optWinnerStyle) els.optWinnerStyle.value = s.winner_highlight_style || "yellow";
+  if (els.optWinnerStyle) {
+    const val = s.winner_highlight_style === "yellow" ? s.winner_highlight_style : "yellow";
+    els.optWinnerStyle.value = val;
+  }
   els.optFourColor.checked = Boolean(s.default_four_color);
   els.optAutoFocus.checked = s.auto_focus_bet !== false;
   els.optSquaredUi.checked = Boolean(s.squared_ui);
