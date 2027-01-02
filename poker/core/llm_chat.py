@@ -123,11 +123,12 @@ class BotChatLLMManager:
 
     @staticmethod
     def _is_model_cached(model_id: str) -> bool:
+        """Return True only when the model's config AND weight shards are fully downloaded locally."""
         try:
-            from huggingface_hub import try_to_load_from_cache
+            from huggingface_hub import snapshot_download
 
-            found = try_to_load_from_cache(model_id, "config.json")
-            return isinstance(found, str) and bool(found)
+            snapshot_download(model_id, local_files_only=True)
+            return True
         except Exception:
             return False
 
@@ -178,8 +179,8 @@ class BotChatLLMManager:
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         t0 = time.monotonic()
-        logger.info("Loading Bot Chat LLM %s onto %s...", model_id, device)
-        tokenizer = AutoTokenizer.from_pretrained(model_id)
+        logger.info("Loading Bot Chat LLM %s onto %s (local_files_only=True)...", model_id, device)
+        tokenizer = AutoTokenizer.from_pretrained(model_id, local_files_only=True)
         if tokenizer.pad_token_id is None and tokenizer.eos_token_id is not None:
             tokenizer.pad_token_id = tokenizer.eos_token_id
 
@@ -188,6 +189,7 @@ class BotChatLLMManager:
             model_id,
             dtype=dtype,
             low_cpu_mem_usage=True,
+            local_files_only=True,
         )
         model.to(device)
         model.eval()
@@ -209,6 +211,14 @@ class BotChatLLMManager:
             self.status = "error"
             self.enabled = False
             self.error = "PyTorch / Transformers not installed"
+            return self.get_status()
+
+        if not self._is_model_cached(target_model):
+            self.model_id = target_model
+            self.device = target_device
+            self.status = "error"
+            self.enabled = False
+            self.error = "Model not fully downloaded locally yet"
             return self.get_status()
 
         # Unload any existing model first so VRAM never spikes
